@@ -1,6 +1,7 @@
 import numpy as np
 from .. import gpu
 from ..temperaturetk.defaults import kubo_temperature, mean_field_temperature
+from ..multicell import energy_unit
 from .rpa import chi_AB_RPA
 from .rpa import chi_ops_RPA
 
@@ -42,7 +43,9 @@ def _is_site_local(H,tol=1e-12):
     electron-hole PAIR index that a site-separable vertex has no place
     for, and the lattice-vector keys alone do not say whether one is
     there: an SCF stores every neighbor-shell key even at zero coupling,
-    and a 0D island keeps all of its bonds under (0,0,0)."""
+    and a 0D island keeps all of its bonds under (0,0,0). A spinless
+    Hamiltonian has one orbital per site in place of the 2x2 blocks."""
+    ns = 2 if H.has_spin else 1 # spin orbitals per site
     for V in _interaction_matrices(H):
         for d,m in V.items():
             m = np.array(m)
@@ -50,7 +53,8 @@ def _is_site_local(H,tol=1e-12):
                 if np.max(np.abs(m))>tol: return False
                 continue
             off = m.copy()
-            for i in range(m.shape[0]//2): off[2*i:2*i+2,2*i:2*i+2] = 0.
+            for i in range(m.shape[0]//ns):
+                off[ns*i:ns*(i+1),ns*i:ns*(i+1)] = 0.
             if np.max(np.abs(off))>tol: return False
     return True
 
@@ -122,7 +126,7 @@ _PAIR_ROUTE_KWARGS = ("energies","delta","nk","T","q","imode","ij_mode",
                       "chi_prec","integration")
 
 
-def _pair_route_kwargs(H,kwargs,also=(),emin=-3.0):
+def _pair_route_kwargs(H,kwargs,also=(),scan=False,what="spin"):
     """Translate the keyword arguments of the site-basis response into the
     pair-basis ones, keeping the site-basis defaults (chitk.chiAB.chiAB_q:
     energies from -3 to 3, delta=0.1, nk=60), except the temperature,
@@ -133,36 +137,46 @@ def _pair_route_kwargs(H,kwargs,also=(),emin=-3.0):
     call means the same response on either route. also
     names the keywords the caller takes itself (channel, for the pole
     search of magnon_bands), which are accepted and listed but not
-    returned. emin is where the default energies start: -3 for a response
-    function, and 0 for the pole search of magnon_bands, which reads its
-    channel at positive frequency (chitk.pairchi.pair_rpa_poles)."""
+    returned. scan=True is the pole search of magnon_bands and
+    plasmon_bands. Its default energies start at 0, since it reads its
+    channel at positive frequency (chitk.pairchi.pair_rpa_poles), and they
+    and delta are in units of the largest hopping, as in
+    chitk.rpa._scan_from_zero. what is the name of the response in the
+    messages, "spin" or "charge"."""
     accepted = list(_PAIR_ROUTE_KWARGS) + list(also)
     unknown = sorted(set(kwargs) - set(accepted))
     if len(unknown)>0:
         raise ValueError("this Hamiltonian's interaction couples different "
-            "sites, so its RPA spin response is summed in the pair basis "
+            "sites, so its RPA %s response is summed in the pair basis "
             "(chitk.pairchi), which does not take %s; the accepted "
-            "keyword arguments are %s"%(unknown,accepted))
+            "keyword arguments are %s"%(what,unknown,accepted))
     if kwargs.get("imode","mesh")!="mesh":
         raise NotImplementedError("imode=%r is not implemented for an "
-            "interaction that couples different sites, whose RPA spin "
+            "interaction that couples different sites, whose RPA %s "
             "response is summed in the pair basis (chitk.pairchi) on a "
-            "k-mesh; use imode='mesh'"%(kwargs["imode"],))
+            "k-mesh; use imode='mesh'"%(kwargs["imode"],what))
     if kwargs.get("integration","grid")!="grid":
         raise NotImplementedError("integration=%r is not implemented for an "
-            "interaction that couples different sites, whose RPA spin "
+            "interaction that couples different sites, whose RPA %s "
             "response is summed in the pair basis (chitk.pairchi) on the "
-            "uniform mesh; use integration='grid'"%(kwargs["integration"],))
+            "uniform mesh; use integration='grid'"
+            %(kwargs["integration"],what))
     if H.has_eh:
-        raise NotImplementedError("the RPA spin response of a Nambu "
+        raise NotImplementedError("the RPA %s response of a Nambu "
             "Hamiltonian whose interaction couples different sites is not "
             "implemented: the site-basis vertex drops the Fock rung of "
             "those bonds, and the pair basis (chitk.pairchi) does not "
-            "handle the Nambu basis")
-    delta = kwargs.get("delta",0.1)
+            "handle the Nambu basis. For a state without pairing, call "
+            "h.remove_nambu() first"%what)
+    unit = energy_unit(H) if scan else 1.
+    delta = kwargs.get("delta",None)
+    if delta is None: delta = 0.1*unit
+    energies = kwargs.get("energies",None)
+    if energies is None:
+        energies = np.linspace(0. if scan else -3.,3.,100)*unit
     T = kwargs.get("T",None)
     from .channelchi import loop_nk
-    return dict(energies=kwargs.get("energies",np.linspace(emin,3.0,100)),
+    return dict(energies=energies,
                 # the k-mesh of the loop, the one the state is
                 # self-consistent on
                 delta=delta,nk=loop_nk(H,kwargs.get("nk",None),60),
@@ -175,9 +189,10 @@ def _pair_route_kwargs(H,kwargs,also=(),emin=-3.0):
                 chi_prec=kwargs.get("chi_prec",None))
 
 
-def _pair_route_response(H,ops,opsB,**kwargs):
-    """The RPA response of the local spin operators ops/opsB (lists of 2x2
-    matrices) summed in the pair basis, in the layout of the site-basis
+def _pair_route_response(H,ops,opsB,what="spin",**kwargs):
+    """The RPA response of the local operators ops/opsB (lists of 2x2
+    matrices in the spin of a site, 1x1 when H is spinless) summed in the
+    pair basis, in the layout of the site-basis
     response: (energies, one (nop*N)x(nop*N) matrix per energy).
 
     q=None follows chitk.chiAB.chiAB: the response averaged over the q
@@ -190,7 +205,7 @@ def _pair_route_response(H,ops,opsB,**kwargs):
     that held its filling the number of electrons is held at the uniform
     point (pair_chi_rpa with fixed_number)."""
     from . import pairchi, channelchi
-    kw = _pair_route_kwargs(H,kwargs)
+    kw = _pair_route_kwargs(H,kwargs,what=what)
     # a loop that held its filling: the number of electrons is held at the
     # uniform point, as on the site basis (channelchi.fixed_number)
     held = channelchi.holds_number(H)
@@ -205,7 +220,8 @@ def _pair_route_response(H,ops,opsB,**kwargs):
     from .gridchi import cache_fits
     if cache_fits(H,kw["nk"]) and not gpu.get_gpu(): # within the budget
         from .simplexchi import MeshEigen
-        kw = dict(kw,eigen=MeshEigen(H,kw["nk"]))
+        h1 = pairchi._one_spin(H) if what=="charge" else None
+        kw = dict(kw,eigen=MeshEigen(H if h1 is None else h1,kw["nk"]))
     chis = [pair_chi_rpa(H,q=qi,ops=ops,opsB=opsB,**kw)[1] for qi in qs]
     return np.array(kw["energies"],dtype=np.float64),np.mean(chis,axis=0)
 
@@ -705,11 +721,13 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     different sites, density-density
     or exchange, is scanned with the pair-basis ladder instead
     (chitk.pairchi.magnon_bands_pair, see _use_pair_basis), with the
-    delta/nk/T defaults of this function and 100 energies from 0 to 3,
-    and channel= is passed
-    to its pole search (chitk.pairchi.pair_rpa_poles), with the names of
-    the TDHF magnons and "acoustic" by default. The names hold at
+    delta/nk/T defaults of this function and 100 energies from 0 to 3
+    times the largest hopping, and channel= is passed to its pole search
+    (chitk.pairchi.pair_rpa_poles), with the names of the TDHF magnons and "acoustic" by default. The names hold at
     positive frequency, which is why this grid starts at zero.
+
+    Only the modes inside the grid energies= are found. By default it goes
+    up to 3 times the largest hopping of H, with delta 0.1 times it.
 
     Returns (qs,ws,gammas): qs is the integer index of the q-point along
     the path (the same convention used by get_bands for the k-axis),
@@ -745,7 +763,7 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
         # passed here and not returned by _pair_route_kwargs, which the
         # response functions share. The default grid starts at zero: below
         # it a channel has minus the modes of the other one
-        kw = _pair_route_kwargs(H,kwargs,also=("channel",),emin=0.0)
+        kw = _pair_route_kwargs(H,kwargs,also=("channel",),scan=True)
         if "channel" in kwargs: kw["channel"] = kwargs["channel"]
         return magnon_bands_pair(H,qpath=qpath,nq=nq,write=write,**kw)
     v = _channel_interaction(H)

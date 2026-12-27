@@ -81,10 +81,20 @@ too.
 
 The integral is a sum over a k-mesh of `nk` points per direction, ten by
 default. The default sum counts the Berry phase around each small plaquette
-of the mesh, so it gives an integer at every `nk`. But the integer is only
-the right one if the mesh resolves the Berry curvature. Close to a gap
-closing, the curvature is sharply peaked near the gap minimum, and then
-`nk` must be larger.
+of the mesh, so it gives an integer at every `nk`. Close to a gap closing,
+the curvature is sharply peaked near the gap minimum, and a coarse mesh can
+give a wrong integer. A plaquette is therefore divided when its flux is large,
+or when the occupied states at two neighboring corners are very different.
+This corrects most of the coarse meshes, but it is not a proof. For a new
+model, check that the integer does not change with `nk`.
+
+The Chern number needs a gap between the occupied bands and the ones above
+them. In graphene the bands touch at the K points, and in a nodal
+superconductor at the nodes, so there is no Chern number, and the call raises
+`ValueError`. The same happens with a flat band exactly at the Fermi energy,
+which is neither occupied nor empty. In a metal the Fermi energy cuts a band.
+The number is then the Berry curvature of the occupied states, and it is not
+quantized.
 
 Keywords:
 
@@ -203,13 +213,9 @@ so increase `nk` until the result does not change.
 
 For the imbalance 0.05 or larger the default grid is faster. For the
 Chern number without an operator, use the default grid. In a gapped system it
-gives an exact integer on any mesh. It is the right integer when the Berry
-flux of each occupied state through each square of the mesh is below $\pi$.
-A small gap concentrates the flux of a Dirac point, close to $\pi$, in one
-square, and the default mesh is still right there: a Haldane coupling of
-$0.002$, a gap of $0.018t$, gives $C=2$. When two gaps close at nearby
-momenta their fluxes add up, so check that the integer does not change with
-`nk`.
+gives an integer on any mesh. A small gap concentrates the flux of a
+Dirac point, close to $\pi$, in one square of the mesh. This square is
+divided: a Haldane coupling of $0.002$, a gap of $0.018t$, gives $C=2$.
 
 Tensor cross interpolation can also replace the k-mesh sum of the density
 matrix in a mean-field calculation (see [Mean-field Hubbard models](mean-field.md)):
@@ -257,12 +263,11 @@ C = h.get_chern(integration="wannier") # winding of the hybrid Wannier centers
 The result is $C=2$, as with the grid. The winding is always an integer. The
 sum of the centers moves between two consecutive values of $k_2$ by the Berry
 flux through the strip between the two loops. The result is the right integer
-if the flux of each state through each square of the mesh is below $\pi$.
+if the flux of each state through each square of the mesh is below $\pi$. The
+squares are divided with the same criterion as in the default sum.
 There are `nt` values of $k_2$ (100 by default) and `nk` k-points along each
-Wilson loop (30 by default). The flux is largest where the gap is smallest,
-so a small gap can need a larger `nk` and `nt`. For the Dirac points of this
-model a coarse mesh is enough: with a Haldane coupling of $0.02$, `nk=10` and
-`nt=10` give 2 already.
+Wilson loop (30 by default). For the Dirac points of this model a coarse mesh is
+enough: with a Haldane coupling of $0.02$, `nk=10` and `nt=10` give 2 already.
 
 The flow of the centers, the curve one plots to see the pumping, is returned
 by `topology.z2_wannier_centers(h,full=True)`. Its first row is $k_2$, and
@@ -351,7 +356,9 @@ any temperature, $T=0$ included. With `integration="grid"` the Fermi
 function is summed on the mesh points, and in a metal this only converges
 when the energy spacing of the mesh is below $T$. At $T=10^{-3}$ the
 triangle gives $\sigma_{xy}$ to $10^{-3}$ at `nk=64`, while the grid needs
-`nk=192` or more. In a gap both give the same number.
+`nk=192` or more. In a gap that the mesh resolves both give the same
+number. When a gap or a Fermi pocket is smaller than the spacing of the mesh,
+the result is not an integer and there is a warning: increase `nk`.
 
 Keywords:
 
@@ -623,9 +630,10 @@ pumping steps, 60 each by default. `h.add_soc()` is the same term as
 `h.add_kane_mele()`.
 
 The invariant is defined only for a gapped system. At a transition the gap
-closes at a point, but the flow still returns $+1$ or $-1$, so the routine
-warns when it finds a closing. Close to a transition the gap is small and
-the centers move fast. If the sign changes with `nk` and `nt`, increase both.
+closes at a point, and the call raises `ValueError`. Close to a transition the
+gap is small and the centers move fast. The squares of the mesh are then
+divided as in `h.get_chern()`, and you can check that the sign does not change
+with `nk` and `nt`.
 
 The invariant counts Kramers pairs, so it needs spin and time-reversal
 symmetry. For a spinless Hamiltonian, or with a magnetic order, there are no
@@ -936,14 +944,19 @@ two-dimensional invariant, because the weak ones are the components of a
 vector. They are given in the reciprocal lattice vectors of the geometry, so
 the weak vector depends on the choice of unit cell, but $\nu_0$ does not.
 Each plane needs one two-dimensional invariant, with `nk` and `nt` as there,
-60 by default. The call raises an error if the strong index is different for
-the three directions, which means that the flow of some plane was not
-resolved, or that the gap closes.
+60 by default. The call raises an error if the occupied bands touch the ones
+above them anywhere in the Brillouin zone. This happens in the diamond lattice
+without spin-orbit coupling, a semimetal with nodal lines. It also raises
+an error if the strong index is different for the three directions, which means
+that the flow of some plane was not resolved.
 
 When time reversal is broken, or for a spinless crystal, the same call
 returns the Chern vector
 $(C_1,C_2,C_3)$: the Chern numbers of the planes at fixed $k_1$, $k_2$ and
-$k_3$. For Chern insulator layers stacked along $\vec a_3$ it is $(0,0,C)$,
+$k_3$. It needs an insulator. In a Weyl semimetal the Chern number of a plane
+changes when the plane crosses a Weyl point, so the call raises an error, and
+`topology.wannier_winding()` with `kfix` gives the number of one plane. For
+Chern insulator layers stacked along $\vec a_3$ it is $(0,0,C)$,
 with $C$ the Chern number of one layer, the Hall conductance of each layer in
 units of $e^2/h$. Both are also available as `topology.z2_invariant_3d(h)` and
 `topology.chern_vector(h)`. See `examples/3d/z2_diamond/main.py` for the
@@ -969,6 +982,11 @@ $z$ axis through the point `center`, or with
 `topology.inversion_operation(center)`. The momenta that the operation leaves
 invariant are given by `topology.invariant_momenta(h,op)`, in units of the
 reciprocal lattice vectors.
+
+The labels are read at a few momenta, but the invariants below need a gap in
+the whole Brillouin zone. In graphene the bands touch at K, and the parities at
+$\Gamma$ and M do not see it. So these methods look for the smallest direct
+gap in the zone, and they raise `ValueError` when it is zero.
 
 The Hamiltonian of a mean-field calculation keeps its symmetries only up to
 the error of the loop, which follows its tolerance `tol`. The labels are then

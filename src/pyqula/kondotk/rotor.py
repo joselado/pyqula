@@ -149,9 +149,9 @@ def rotor_transitions(state, cutoff=1e-12):
     dE = state.energies[:, None] - state.energies[None, :]
     keep = (wadd + wrem) > cutoff
     out = []
-    # degenerate on the scale of the energies of the thermal states
-    scale = 1. + np.max(np.abs(state.energies[p > cutoff]))
-    zero = keep & (np.abs(dE) < 1e-12*scale)
+    # degenerate up to the rounding of the diagonalization
+    scale = np.max(np.abs(state.energies))
+    zero = keep & (np.abs(dE) < 1e-14*scale)
     if np.any(zero):
         out.append((0.0, float(np.sum(wadd[zero])), float(np.sum(wrem[zero]))))
     for n, m in zip(*np.nonzero(keep & ~zero)):

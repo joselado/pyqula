@@ -97,8 +97,10 @@ def bott_index(h,tol=1e-8):
 
     The result is an integer for any sample, also one smaller than the
     localization length or close to a transition, where it can be the
-    wrong integer; that it does not change with the size of the supercell
-    is the sign that the sample is large enough"""
+    wrong integer. A gapless crystal, a semimetal or a nodal superconductor,
+    gives an integer too, which changes with the size of the supercell and
+    means nothing. That it does not change with the size is the sign that the
+    sample is large enough and that the index is defined"""
     m = _gamma_matrix(h)
     w = _occupied(m,tol)
     (ex,ey) = _phases(h,m.shape[0])

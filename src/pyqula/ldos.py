@@ -28,9 +28,11 @@ from .algebra import dagger
 from .topologytk.green import scaled_energy
 from .kpointstk.kmesh import mesh_broadening
 
-def ldos0d(h,e=0.0,delta=0.01,write=None):
+def ldos0d(h,e=0.0,delta=None,write=None):
   """Calculates the local density of states of a Hamiltonian and
-     writes it in file"""
+     writes it in file. delta is the broadening, by default 0.01 times the
+     largest hopping"""
+  if delta is None: delta = scaled_energy(h,0.01)
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality==0:  # only for 0d
     iden = np.identity(h.intra.shape[0],dtype=np.complex128) # create identity
@@ -46,7 +48,7 @@ def ldos0d(h,e=0.0,delta=0.01,write=None):
 
 
 def dos_site_kpm(h,energies=np.linspace(-1.,1.,1000),
-        delta=0.01,scale = 10.0,i=0,nk=5,sector=None):
+        delta=None,scale=None,i=0,nk=5,sector=None):
     """Local DOS at site i from a Chebyshev expansion seeded with the site
     vector, summed over the spin and Nambu components of the site and
     averaged over an nk k-mesh.
@@ -54,15 +56,22 @@ def dos_site_kpm(h,energies=np.linspace(-1.,1.,1000),
     delta: energy resolution, the half width at half maximum of the peak a
     single level gives, as the Lorentzian of the exact-diagonalization modes
     (see kpmtk.kernels.jackson_npol). It sets the number of polynomials,
-    about 1.85 scale/delta, and the width narrows as sqrt(1-(E/scale)^2)
-    away from E=0. The Jackson kernel makes each peak nearly a Gaussian,
-    about 1.5 times taller than the Lorentzian of the same half width.
-    scale: the whole spectrum must lie inside [-scale,scale]
+    about 1.85 scale/delta. By default it is 0.01 times the largest hopping.
+    The width narrows as sqrt(1-(E/scale)^2) away from E=0. The Jackson
+    kernel makes each peak nearly a Gaussian, about 1.5 times taller than the Lorentzian of the same half width.
+    scale: the whole spectrum must lie inside [-scale,scale]. By default it
+    is 10 times the largest hopping, or a bound of the spectrum when that is
+    larger (kpmtk.bandwidth.default_scale)
     sector: None for the whole Nambu site, "electron" for its electron part"""
     h = h.copy()
     h.turn_sparse()
-    from .kpmtk.kernels import jackson_npol
+    from .kpmtk.kernels import jackson_npol, warn_long_expansion
+    from .kpmtk.bandwidth import default_scale
+    given = delta is not None # the resolution of the caller
+    if delta is None: delta = scaled_energy(h,0.01)
+    if scale is None: scale = default_scale(h)
     npol = jackson_npol(scale,delta) # number of polynomials
+    if not given: warn_long_expansion(npol,scale,delta)
     if h.has_spin and h.has_eh: # spin with electron-hole
         if sector is None: orbitals = [4*i,4*i+1,4*i+2,4*i+3]
         elif sector=="electron": orbitals = [4*i,4*i+1]
@@ -242,8 +251,10 @@ slabldos = spatial_energy_profile # redefine
 
 
 
-def ldos1d(h,e=0.0,delta=0.001,nrep=3,write=None):
-  """ Calculate DOS for a 1d system"""
+def ldos1d(h,e=0.0,delta=None,nrep=3,write=None):
+  """Calculate the LDOS of a 1d system, with a broadening delta that is by
+  default 0.001 times the largest hopping"""
+  if delta is None: delta = scaled_energy(h,0.001)
   write = filewrite.resolve(write,True) # the call, else the global switch
   from . import green
   if h.dimensionality!=1: # only for 1d
@@ -404,9 +415,9 @@ def _default_route(h,delta=None,nk=None,operator=None,asked=False,
 def _mesh_delta(h,nk,delta0):
     """The broadening of a sum over the k-mesh nk that is given no delta: the
     width that the mesh resolves, 5/nk as in h.get_dos(), and delta0 for the
-    levels of a 0d system"""
-    if h.dimensionality==0: return delta0
-    return mesh_broadening(nk,h.dimensionality)
+    levels of a 0d system, both times the largest hopping"""
+    if h.dimensionality==0: return scaled_energy(h,delta0)
+    return scaled_energy(h,mesh_broadening(nk,h.dimensionality))
 
 
 def _green_operator_matrix(operator):
@@ -528,10 +539,10 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode=None,
     Hamiltonian, on the same default mesh when nk is not given.
 
     delta: the half width at half maximum of the Lorentzian of a level.
-        It is 0.001 by default in 0d and 1d, 0.05 in 2d and 1/6 in 3d, both
-        times the largest hopping, 5/nk for a sum over an nk-mesh that is
-        given, as in h.get_dos(), and 0.001 for a given ks. A sum over the
-        default mesh in 1d has 0.005 times the largest hopping. With num_bands it has to be small
+        By default it is, in units of the largest hopping, 0.001 in 0d and
+        1d, 0.05 in 2d and 1/6 in 3d, 5/nk for a sum over an nk-mesh that is
+        given, as in h.get_dos(), 0.001 for a given ks, and 0.005 for the sum
+        over the default mesh in 1d. With num_bands it has to be small
         against the energies that the computed states span, since the
         states left out are missing in the tail of every Lorentzian.
 
@@ -576,9 +587,10 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode=None,
         tetrahedron of the uniform nk^d mesh (nk=100 by default) and
         integrates the resolvent exactly, so the mesh only has to resolve
         the bands, and delta=0 (the default when integration="triangle" is
-        given) is the exact limit. It is wrong at an energy where the bands of
-        a folded cell cross, since the interpolation opens a gap there. The
-        site weights sum to the triangle DOS of
+        given) is the exact limit. It loses weight at an energy where two bands
+        touch at points or lines of the zone: 18 and 31 percent at the nodal
+        lines of the diamond lattice, with the default mesh and delta 0.05
+        and 0.02. The site weights sum to the triangle DOS of
         h.get_dos(integration="triangle"). "qtci" is the same in 2D on a
         2^R mesh whose fields come from a quantics tensor cross
         interpolation with the given tolerance (nk=128 by default). Both
@@ -618,8 +630,9 @@ def get_ldos_tb(h,e=0.0,delta=None,nrep=5,nk=None,ks=None,mode=None,
             nk,width = _default_mesh(h) if h.dimensionality>0 else (1,None)
             if ks is None and delta is None: delta = width
         if delta is None and mode!="KPM": # Lorentzian
-            if ks is not None or nk is None: delta = 0.001 # no mesh
-            elif mode=="green" and h.dimensionality==3: delta = 0.001
+            if ks is not None or nk is None or \
+                    (mode=="green" and h.dimensionality==3): # no mesh
+                delta = scaled_energy(h,0.001)
             else: delta = _mesh_delta(h,nk,0.001)
         if delta is not None: check_delta(delta)
         if ks is not None and mode=="green":
@@ -749,7 +762,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
   Green's function or from a Chebyshev expansion
 
   With neither mode nor integration the k-integral is the default one of
-  get_ldos (_default_route), with delta=0.01 in 1d. mode="diagonalization"
+  get_ldos (_default_route), with delta of 0.01 times the largest hopping in
+  1d. mode="diagonalization"
   is taken when the call gives nk, random or num_bands, and for an operator
   that depends on k or is not linear. The DOS written beside the
   maps is at the energies of the maps for the Green's function and for the
@@ -763,7 +777,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       that mode (delta or npol, kpm_radius, scale, kpm_prec).
   delta: 5/nk for a sum over an nk-mesh, as in h.get_dos(), the one of
       get_ldos for the default mesh of a 2d and of a 3d system, and 0.01 for
-      the levels of a 0d system and where no mesh has to resolve it.
+      the levels of a 0d system and where no mesh has to resolve it, all in
+      units of the largest hopping.
   nk: k-points per direction. None is the default mesh of get_ldos for
       mode="diagonalization", and for mode="KPM" 100 for a cell of up to 4 sites and the same density of
       k-points per site for a larger cell (dos.default_kpm_nk). For
@@ -789,8 +804,8 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       uniform nk^d mesh, with delta=0 (the exact limit) by default: one
       diagonalization of the mesh gives the map at every energy, and the
       DOS written beside the maps comes from the same band energies.
-      num_bands does not apply to them, and they are wrong at an energy where
-      the bands of a folded cell cross (get_ldos).
+      num_bands does not apply to them, and they lose weight at an energy
+      where two bands touch at points or lines (get_ldos).
   verbose: print the progress of the diagonalization and of the files
       written (True, the default); False prints nothing.
   """
@@ -814,7 +829,7 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
       nk = default_kpm_nk(h)
   elif nk is None and integration!="grid": nk = 100
   elif nk is None and mode=="diagonalization":
-      nk,width = _default_mesh(h) if h.dimensionality>0 else (1,0.01)
+      nk,width = _default_mesh(h) if h.dimensionality>0 else (1,None)
       if delta is None: delta = width
   if integration!="grid":
     if mode!="diagonalization":
@@ -847,7 +862,7 @@ def multi_ldos_tb(h,energies=np.linspace(-1.0,1.0,100),delta=None,
               "and operator")
     if delta is None: # as get_ldos, on a mesh only with nk in 1d and 2d
       mesh = nk is not None and h.dimensionality<3
-      delta = _mesh_delta(h,nk,0.01) if mesh else 0.01
+      delta = _mesh_delta(h,nk,0.01) if mesh else scaled_energy(h,0.01)
     (outs,es2,ys) = _multi_ldos_green(h,energies,delta,nk=nk,
             operator=operator)
   elif mode=="diagonalization":
@@ -1006,11 +1021,14 @@ def write_ldos(x,y,dos,output_file="LDOS.OUT",z=None):
 
 
 
-def ldos_finite(h,e=0.0,n=10,nwf=4,delta=0.0001,write=None):
-  """Calculate the density of states for a finite system"""
+def ldos_finite(h,e=0.0,n=10,nwf=4,delta=None,write=None):
+  """Calculate the density of states for a finite system, with a broadening
+  delta that is by default 0.0001 times the largest hopping"""
+  if delta is None: delta = scaled_energy(h,0.0001)
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=1: # if it is not one dimensional
     raise ValueError("ldos_finite is only for 1d Hamiltonians")
+  if h.is_multicell: h = h.get_no_multicell() # the cells below need h.inter
   intra = csc(h.intra) # convert to sparse
   inter = csc(h.inter) # convert to sparse
   interH = dagger(inter) # hermitian

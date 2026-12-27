@@ -60,8 +60,14 @@ class LatticeIsing():
         self._adjacency = None # pairs/j changed, invalidate cache
     def add_field(self,h):
         """Add an external (Zeeman-like) field: either a scalar
-        (applied uniformly) or a per-site array"""
-        self.b = self.b + np.zeros(self.nsites) + h
+        (applied uniformly) or one number per site. Several calls add up"""
+        h = np.array(h)
+        if h.dtype==object or np.iscomplexobj(h) or \
+                h.shape not in [(),(self.nsites,)]:
+            raise ValueError("the field of an Ising model is a real number or "
+                "one per site, an array of shape "+str((self.nsites,))
+                +", got shape "+str(h.shape)+" of type "+str(h.dtype))
+        self.b = self.b + h
     def _get_adjacency(self):
         """CSR adjacency of self.pairs/self.j, cached since it only
         depends on the (rarely-changing) interaction terms, not on the

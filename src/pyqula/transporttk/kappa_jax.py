@@ -51,7 +51,8 @@ and Heterostructure (as opposed to LocalProbe) objects.
 import numpy as np
 
 from .. import algebra
-from .localprobe import LocalProbe, delta_smatrix as _delta_smatrix
+from .localprobe import LocalProbe
+from .smatrix import delta_smatrix, lead_units
 from .didv import _lead_is_superconducting
 
 dagger = algebra.dagger
@@ -86,10 +87,10 @@ def _branch_arrays(ht, energy):
     the jax-side T-dependent tail needs. Assumes ht.T is already the
     reference coupling to build the coupling block at (kappa_branch sets
     it before calling this)."""
-    delta = ht.delta
-    if delta > _delta_smatrix: delta = _delta_smatrix
-    selfl = ht.get_selfenergy(energy, delta=delta, lead=0, pristine=True)
-    selfr = ht.get_selfenergy(energy, delta=delta, lead=1, pristine=True)
+    # the broadening of each lead, as smatrix.get_smatrix takes it
+    delta = np.minimum(ht.delta, delta_smatrix*lead_units(ht))
+    selfl = ht.get_selfenergy(energy, delta=delta[0], lead=0, pristine=True)
+    selfr = ht.get_selfenergy(energy, delta=delta[1], lead=1, pristine=True)
     T0 = ht.T
     hlist = ht.get_central_gmatrix(selfl=selfl, selfr=selfr, energy=energy)
     A = np.array(algebra.todense(hlist[0][0]))
@@ -150,8 +151,8 @@ def _reference_G(ht, energy, T, delta, selfl, selfr):
     prev_flag, prev_cache = ht.reuse_selfenergy, ht._selfenergy_cache
     ht.reuse_selfenergy = True
     ht._selfenergy_cache = {
-        ht.selfenergy_key(energy, lead=0, delta=delta): selfl,
-        ht.selfenergy_key(energy, lead=1, delta=delta): selfr,
+        ht.selfenergy_key(energy, lead=0, delta=delta[0]): selfl,
+        ht.selfenergy_key(energy, lead=1, delta=delta[1]): selfr,
     }
     try:
         s = get_smatrix(ht, energy=energy, check=True)

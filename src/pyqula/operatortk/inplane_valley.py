@@ -1,6 +1,7 @@
 import numpy as np
 from .. import check
 from .sharpen import get_sharpen
+from ..peierls import add_phase_of
 from .valley import valley_coupling
 
 # The in-plane valley pseudospin (tau_x, tau_y) is a plane wave on the
@@ -286,6 +287,7 @@ def get_inplane_valley(h,angle=0.0,delta=None,**kwargs):
     honeycomb cell) for dimensionality>0 Hamiltonians; for 0-dimensional
     (finite flake) Hamiltonians no such commensurability is required."""
     ho = _inplane_valley_hamiltonian(h,angle=angle)
+    add_phase_of(ho,h) # with an orbital field
     hkgen = ho.get_hk_gen() # cos(angle)*tau_x + sin(angle)*tau_y
     sharpen = get_sharpen(delta=delta) # renormalize eigenvalues to +-1
     if h.dimensionality==0: return sharpen(hkgen(None)) # return a matrix

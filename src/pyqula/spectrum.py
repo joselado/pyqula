@@ -775,7 +775,13 @@ def get_filling_spinful_nambu(h,nk=None,T=None,**kwargs):
     At T=0 a paired state is counted with the smearing of its density
     matrix (densitymatrix.step_smearing), as get_vev and set_filling do: a
     level at zero energy, which a gapless state can have, is then filled in
-    part, and a gapped state does not see it"""
+    part, and a gapped state does not see it.
+
+    Without a pairing the electrons are the ones of the normal state, so
+    they are counted as get_filling counts it"""
+    from .temperaturetk.occupations import normal_state
+    h0 = normal_state(h)
+    if h0 is not None: return get_filling(h0,nk=nk,T=T,**kwargs)
     from . import operators
     pe = operators.get_electron(h) # electron projector, sparse
     nk = readout_nk(h,nk,10) # the mesh of the loop, if any
@@ -783,7 +789,8 @@ def get_filling_spinful_nambu(h,nk=None,T=None,**kwargs):
     ws = np.array(ws) # one state per row
     fac = h.intra.shape[0]/len(es) # one over the number of kpoints in hand
     T = _filling_temperature(h,T)
-    if (T is None or T<=0.) and _is_paired(h): T = densitymatrix.step_smearing(h)
+    if (T is None or T<=0.) and not h.non_hermitian: # paired, from above
+        T = densitymatrix.step_smearing(h)
     occ = _occupations(es,T) # occupations
     we = np.real(np.sum(np.conjugate(ws)*(pe@ws.T).T,axis=1)) # electron weights
     ne = np.sum(occ*we) # number of electrons per unit cell

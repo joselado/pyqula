@@ -29,8 +29,10 @@ $\rho_n(E) = -\frac{1}{\pi}\,{\rm Im}\, G_{nn}(E)$, and around the defect it
 is what STM measures near a single adatom or vacancy.
 
 In pyqula, `h` is the pristine Hamiltonian and `m` is a Hamiltonian with the
-defect; only its intracell matrix is used as $V$. Here the defect is an
-onsite energy $1.0$ on one site of a chain:
+defect; only its intracell matrix is used as $V$. Its hoppings to the other
+cells have to be the ones of `h`. For a defect that changes them, take a larger
+cell with the changed bonds inside. Here the defect is an onsite energy $1.0$
+on one site of a chain:
 
 ```python
 from pyqula import geometry
@@ -62,10 +64,11 @@ momentum along one lattice vector. A small `delta` makes the Green's
 function sharp in momentum, so by default this sum is an adaptive
 integration, which puts more points where the function is sharp, and `nk`
 is not used. The sum is on a fixed mesh of `nk` points only with
-`eb.gf_mode = "renormalization"` or `"full"`. By default the mesh has $8/\delta$
-points, and at least 100. For hoppings of order one this gives the Green's
+`eb.gf_mode = "renormalization"` or `"full"`. By default the mesh has $8t/\delta$
+points, with $t$ the largest hopping, and at least 100. This gives the Green's
 function to about $10^{-3}$, and a value of `nk` that you pass is used as it
-is. The call also writes `LDOS.OUT`; pass `write=False` to avoid it.
+is. The default broadening is $\delta=0.01\,t$. The call also writes
+`LDOS.OUT`; pass `write=False` to avoid it.
 
 ![Local density of states around a single onsite defect in an infinite chain, as a function of position and energy.](img/embedding_ldos.png#only-light)
 ![Local density of states around a single onsite defect in an infinite chain, as a function of position and energy.](img/embedding_ldos-dark.png#only-dark)
@@ -105,3 +108,69 @@ scripts in `examples/embedding/` for vacancies, boundaries and
 Yu-Shiba-Rusinov states, and
 `jupyter-notebooks/functionalities/spectral_functions/04_single_impurities_infinite.ipynb`
 for an executed notebook.
+
+## Mean field of an embedded cell
+
+An impurity with a repulsion $U$ between its electrons can have a magnetic
+moment in a metal without order. We take the simplest case, a repulsion only
+in the embedded cell,
+
+$$H = H_{\rm def} + U\sum_{i} n_{i\uparrow}n_{i\downarrow},$$
+
+with $H_{\rm def}$ the infinite crystal with the defect, and $i$ the sites of the
+embedded cell. In the mean-field approximation each
+electron feels the average density of the other ones. An up electron has the
+additional energy $U\langle n_{i\downarrow}\rangle$, and a down electron
+$U\langle n_{i\uparrow}\rangle$. The densities follow from the Green's
+function of the embedded cell,
+
+$$\langle n_{is}\rangle = -\frac{1}{\pi}\int_{-\infty}^{\mu}
+{\rm Im}\,G_{is,is}(E)\,dE,$$
+
+and we iterate until they do not change. [Mean-field Hubbard
+models](mean-field.md) explains this approximation for a periodic system.
+Here the crystal is infinite, so it sets the chemical potential $\mu$, and
+one gives `fermi=` and not a filling. For concreteness we take $U=5$ on one
+site of a metallic chain, with the level of this site at $-U/2$:
+
+```python
+import numpy as np
+from pyqula import geometry
+from pyqula import embedding
+from pyqula import meanfield
+h = geometry.chain().get_hamiltonian() # pristine, infinite Hamiltonian
+hd = h.copy()
+U = 5.0
+hd.add_onsite(-U/2) # the level of the impurity
+eb = embedding.Embedding(h,m=hd) # embed the impurity in the infinite system
+scf = meanfield.VJinteraction(eb,U=U,mf="ferro",fermi=0.0) # mean field of the impurity
+n = np.diag(scf.dm[(0,0,0)]).real # densities of the up and the down electrons
+```
+
+`n` is `[0.2,0.8]`, so the impurity has a magnetic moment of $0.6$ electrons.
+The two spins feel the energies $-U/2+4=1.5$ and $-U/2+1=-1.5$. With $U=2$ we
+get `[0.5,0.5]`, meaning that there is no moment. The hopping to the chain
+moves the electrons away from the site, and this wins for a small $U$. In this
+chain the moment appears at $U=4$. Close to this value the loop needs many
+iterations. The initial guess `mf="ferro"` has a small moment, since a loop
+that starts without one stays in the state without a moment.
+
+`scf.hamiltonian` is again an embedding, with the mean field in its cell, so
+the methods above work on it. Let us compute the DOS of the impurity:
+
+```python
+es = np.linspace(-3.0,3.0,301) # energies
+(es,d) = scf.hamiltonian.get_dos(energies=es,delta=2e-2) # DOS of the impurity
+```
+
+You see two sharp peaks at $E=-2.5$ and $E=2.5$, outside the band of the chain,
+which goes from $-2$ to $2$. They are the bound states of the two spins, at
+$\pm\sqrt{4t^2+1.5^2}$. In an STM experiment this splitting is a signature of
+the magnetic moment.
+
+The mean field changes only the embedded cell, and the rest of the crystal
+stays as it is. When the defect also changes its neighbors, take a larger cell
+with `g.get_supercell()`. The loop gives no total energy, `scf.total_energy`
+is `None`, since the energy of the infinite crystal around the cell is not
+computed. See `examples/2d/embedding_scf/main.py` for a repulsion in one cell
+of the honeycomb lattice, where $U=3$ gives no moment.

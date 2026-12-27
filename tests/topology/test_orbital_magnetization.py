@@ -62,3 +62,14 @@ def test_streda_slope_is_the_chern_number(t2,tmp_path,monkeypatch):
         m = h.get_orbital_magnetization(fermi=efs,T=0.02,mode="ED")
         ratios.append(np.polyfit(efs,m,1)[0]/(c*area/(2.*np.pi)))
     assert 0.85 < ratios[0] < ratios[1] < 1.
+
+
+def test_the_default_resolution_follows_the_unit_of_energy():
+    """The slope dM/dE_F in the gap has no unit of energy, so with the
+    defaults it is the one of the eigenstates for hoppings of 1e-2 too"""
+    h = _flake(4,0.1)
+    for s in [1.,1e-2]:
+        kw = dict(fermi=np.array([-0.3*s,0.3*s]))
+        m = (h*s).get_orbital_magnetization(trace="exact",**kw)
+        ref = (h*s).get_orbital_magnetization(mode="ED",**kw)
+        assert abs((m[1]-m[0])/(ref[1]-ref[0]) - 1.) < 1e-3, s

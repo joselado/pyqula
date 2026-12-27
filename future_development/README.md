@@ -76,6 +76,10 @@ already reached once.
   input (Nambu, sparse, supercells, units of energy, orbitals per site, non-Hermitian) and by the snippets of the
   guide and the examples. 158 findings, none refuted, all closed the same day. "What users will see" lists the numbers that
   change and the calls that raise. Open: its "What stays open", entry 37 of `open_items.md`.
+- [`bug_audit_19.md`](bug_audit_19.md): 27 December 2026, what the eighteenth sweep left open, and three searches (topology
+  and model builders, the responses, the order of operations). 64 findings, all repaired but one, which is repaired in
+  part. "What users will see" lists the numbers that change, the calls that raise and the calls that are slower, and
+  "Choices, with their reasons" the decisions taken. Open: its "What stays open", entry 38 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

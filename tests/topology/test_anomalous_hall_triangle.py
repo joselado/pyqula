@@ -58,3 +58,27 @@ def test_refuses_a_nambu_hamiltonian():
     h.setup_nambu_spinor()
     with pytest.raises(NotImplementedError, match="Nambu"):
         h.get_anomalous_hall_conductivity(nk=8)
+
+
+def test_supercell_of_a_metal_gives_the_primitive_cell():
+    """The folded bands of a 3x3 cell cross at the Fermi level, and they
+    are followed through the crossings, so on the same k-points the cell
+    gives the Hall conductivity of the primitive one"""
+    h = _haldane()
+    one = h.get_anomalous_hall_conductivity(nk=12, fermi=-0.8)
+    nine = h.get_supercell(3).get_anomalous_hall_conductivity(nk=4,
+                                                              fermi=-0.8)
+    assert abs(one) > 0.1
+    assert abs(one-nine) < 1e-8, (one, nine)
+
+
+def test_small_mass_at_a_dirac_point_on_the_mesh():
+    """A Haldane mass m gives the Dirac points of the mesh the curvature
+    1/m^2 in a region of size m/v. In a metal the Hall conductivity is linear
+    in m, also when the Fermi level cuts the triangles around these points"""
+    out = [_haldane(m, 0.).get_anomalous_hall_conductivity(nk=12, fermi=0.3)/m
+           for m in (1e-6, 1e-4, 1e-2)]
+    ref = _haldane(1e-2, 0.).get_anomalous_hall_conductivity(nk=101,
+                                                             fermi=0.3)/1e-2
+    assert abs(out[1]/out[0]-1.) < 1e-2, out
+    assert np.max(np.abs(np.array(out)/ref-1.)) < 0.5, (out, ref)

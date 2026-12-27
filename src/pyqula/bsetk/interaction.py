@@ -59,9 +59,13 @@ def bare_interaction(h,V=None,sparse=False):
           - after SxSx/SySy, h.V is the laboratory z channel, which is
             zero, and the Ising matrix is recorded as the x (or y) channel
             of h.Vchannels, the frame interaction_channels reads it in
-        In both cases h.V alone is not the interaction: use
-        interaction_channels, which reads h.Vchannels too, or
+        In both cases this function alone is not the interaction: use
+        interaction_channels, which reads the x and y channels too, or
         exciton_interaction for the kernel of the excitons.
+
+        A loop in the Nambu basis stores the z channel of the exchange
+        alone in h.V, and the density-density part is added here, see
+        laboratory_interaction.
       - a dict / MultiHopping {(n1,n2,n3): matrix}: taken as W (NOT
         halved -- a user-supplied interaction is taken at face value, in
         the H_int convention above).
@@ -80,9 +84,32 @@ def bare_interaction(h,V=None,sparse=False):
                 "returned by a mean-field calculation "
                 "(get_mean_field_hamiltonian), which stores the "
                 "interaction it converged with as h.V")
-        v = {d: 2.*m for d,m in V2dict(h.V,sparse=sparse).items()}
+        v = {d: 2.*m for d,m in
+             V2dict(laboratory_interaction(h),sparse=sparse).items()}
     else: v = V2dict(V,sparse=sparse) # explicit, taken at face value
     return _symmetrize(_require_shape(h,_require_real(v)))
+
+
+def laboratory_interaction(h):
+    """The interaction of the mean field of h in the laboratory frame, in
+    the convention of h.V. This is h.V, except for a loop in the Nambu
+    basis. That loop decouples the density-density part on its own, so its
+    h.V is the z channel of the exchange alone, zero without an exchange,
+    and the density part of h.Vchannels is added. An h.V that is not the
+    recorded z channel, for example one changed by hand, is taken as it
+    is. h.remove_nambu() and the sum of two Hamiltonians store the result
+    as h.V, the record of a loop without the Nambu basis"""
+    ch = getattr(h,"Vchannels",None)
+    if not h.has_eh or h.V is None or ch is None: return h.V
+    if ch.get("d",None) is None: return h.V
+    v = V2dict(h.V,sparse=True)
+    z = {} if ch.get("z",None) is None else V2dict(ch["z"],sparse=True)
+    scale = max([abs(m).max() for m in [*v.values(),*z.values()]],default=0.)
+    for d in {*v,*z}:
+        diff = z[d] if d not in v else (v[d]-z[d] if d in z else v[d])
+        if abs(diff).max() > 1e-10*scale: return h.V
+    from ..algebratk.loopterms import add_interactions
+    return add_interactions([(1.,h.V),(1.,ch["d"])])
 
 
 def _symmetrize(W):

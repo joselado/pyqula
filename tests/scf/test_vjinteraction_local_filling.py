@@ -74,3 +74,17 @@ def test_equal_fillings_undo_a_staggered_onsite_energy():
             filling=[0.5, 0.5])
     assert np.allclose(scf.local_occupation, 0.5, atol=1e-5)
     assert abs((scf.lam[0] - scf.lam[1]) - (on[0] - on[1])) < 1e-3
+
+
+def test_the_filling_per_site_of_a_band_much_narrower_than_U():
+    """With U=0.5 and a hopping of 0.03, the Hartree shift U n moves the
+    charge between the sites by more than the change it comes from, and the
+    loop from a ferromagnetic guess went from one side of the solution to the
+    other forever. It reaches the state of the antiferromagnetic guess, which
+    converges without that"""
+    h = 0.03*geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    kw = dict(U=0.5, filling=[0.4, 0.6], nk=10)
+    a, b = [meanfield.VJinteraction(h, mf=mf, **kw)
+            for mf in ["ferro", "antiferro"]]
+    assert np.allclose(a.local_occupation, [0.4, 0.6], atol=1e-4)
+    assert abs(a.total_energy - b.total_energy) < 1e-5

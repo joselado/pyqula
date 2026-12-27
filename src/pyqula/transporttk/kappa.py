@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import numpy as np
 from ..parallel import pcall
+from .smatrix import lead_units
 
 def get_single(HT=None,c=1.0,energies=[0.0],**kwargs):
     """Get a single conductance"""
@@ -52,8 +53,9 @@ def get_conductances(T=1e-2,**kwargs):
         Gs = np.array([get_single(c=t,**kwargs) for t in ts]) # compute conductance
     return ts,Gs
 
-# the last broadening that zero_broadening tries, and the relative change
-# of the conductances that it accepts from one broadening to the next
+# the last broadening that zero_broadening tries, in units of the hopping of
+# the leads, and the relative change of the conductances that it accepts from
+# one broadening to the next
 delta_kappa_min = 1e-10
 tol_kappa_delta = 1e-2
 
@@ -78,8 +80,9 @@ def zero_broadening(conductances,HT=None,energies=[0.0],delta=None,**kwargs):
         return conductances(HT=HT,energies=energies,**kwargs)
     def single(energy): # the conductances at one energy
         delta = HT.delta
+        delta_min = delta_kappa_min*np.min(lead_units(HT))
         ts,Gs = conductances(HT=HT,energies=[energy],**kwargs)
-        while delta>delta_kappa_min:
+        while delta>delta_min:
             delta,old = delta/10.,Gs
             ts,Gs = conductances(HT=HT.with_lead_delta(delta),
                                  energies=[energy],**kwargs)

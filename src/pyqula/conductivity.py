@@ -132,6 +132,7 @@ from . import limits
 from .temperaturetk.defaults import kubo_temperature
 
 from .conductivitytk import kubo
+from .kpointstk.bandsearch import Search,closest_level
 
 
 def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
@@ -152,20 +153,22 @@ def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
       for the diagonal components.
     nk : int
       number of k-points per periodic direction (a 2D calculation uses
-      nk*nk points, a 3D one nk^3). None (the default) is 100 in 1D, 34 in
+      nk*nk points, a 3D one nk^3). None (the default) is 100 in 1D, 58 in
       2D and 28 in 3D. At the default T and delta the error of these meshes
-      is below 0.1% of the largest conductivity in 1D, and up to about 20%
-      in 2D and 7% in 3D, largest at the Drude peak of a metal; at nk=60 in
-      2D it is about 2%
+      is below 0.1% of the largest conductivity for a metal with a simple
+      Fermi surface, and up to about 2% in 2D and 3% in 3D when bands touch
+      close to the Fermi level. When the mesh is so coarse
+      that the Drude weight comes out negative, only its positive part is
+      kept, with a warning, and the f-sum rule does not hold on that mesh
     T : float
       temperature of the Fermi occupations. Defaults to delta, following
       the same convention as chitk/chiAB.py. T = 0 gives sharp step
-      occupations, but then the intraband/Drude channel (which is weighted
-      by -df/dE, a Dirac delta at T = 0) vanishes: a metal needs T > 0,
-      and in practice T larger than the k-mesh level spacing
-      (bandwidth/nk) for the Drude weight to be resolved. The weight alone
-      is more accurate on the same mesh from drude_weight, which sums over
-      the occupied states.
+      occupations. The Drude term is i D/(omega + i delta), with D the
+      weight of drude_weight on the same mesh, a sum over the occupied
+      states, so the mesh does not have to resolve T. With a band window or
+      integration="qtci" D is the sum over the Fermi surface weighted by
+      -df/dE, which vanishes at T = 0, where a metal gives a warning, and
+      needs T larger than the level spacing of the mesh (bandwidth/nk).
     delta : float
       Lorentzian broadening eta of the retarded response
     intraband, interband : bool
@@ -209,7 +212,8 @@ def optical_conductivity(h,energies=None,nk=None,T=None,delta=0.1,
       need delta > 0. Neither removes the mesh requirement set by T: the
       occupation factors of a metal have a step of width T at the Fermi
       surface, which the linear interpolation resolves only to first
-      order, and the Drude term is the grid sum in all three.
+      order. The Drude term has no transition energy to interpolate, and
+      "triangle" takes the one of the grid.
     tolerance : float
       relative tolerance of the tensor cross interpolations, one of all
       the band energies and one of all the products of velocities, each
@@ -296,13 +300,19 @@ def drude_weight(h,nk=None,T=None,degeneracy_tol=1e-6):
     For an insulator the Fermi-surface sum is taken, which has the thermal
     carriers only and does not need the mesh to resolve the gap.
 
+    A mesh so coarse that it misses the Fermi surface, usually of a large
+    cell, can leave a W_ab minus the interband weight that is not a positive
+    matrix. Its positive part is then returned, with a warning when the
+    negative one is above 1e-2 of W_ab, and the f-sum rule does not hold on
+    that mesh.
+
     nk is the number of k-points per periodic direction, and None is 200 in
     1D and 40 in 2D and 3D. T=None is 0.05 times the largest hopping, the
     default of the Fermi-surface routines. At these defaults the error is
     at most about 1e-2 of W_ab in 1D and 2e-2 in 2D and 3D, the largest where
-    bands touch, or almost touch, at the Fermi level. At a lower T a pocket with the size of a few
-    mesh spacings has an error of the order of 0.1 W_ab, and a larger nk is
-    needed."""
+    bands touch, or almost touch, at the Fermi level. At a lower T a pocket
+    with the size of a few mesh spacings has an error of the order of
+    0.1 W_ab, and a larger nk is needed."""
     return kubo.drude_weight(h,nk=nk,T=T,degeneracy_tol=degeneracy_tol)
 
 
@@ -367,9 +377,9 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     metal is allowed at T > 0, with the same caveat on T and nk as the
     Drude part of optical_conductivity.
 
-    On the grid, the cancellation of the 1/w^2 prefactor leaves the mesh
-    error of the k-sum multiplied by 1/|w + i delta|^2. It vanishes with
-    time reversal, and in a magnet it can be larger than the response at
+    The cancellation of the 1/w^2 prefactor leaves the mesh error of the
+    k-sum multiplied by 1/|w + i delta|^2, on the grid and on the
+    triangles. It vanishes with time reversal, and in a magnet it can be larger than the response at
     low frequency, where nk has to be converged again for each delta. A
     warning is given when an upper estimate of it is above 1% of the result,
     for an insulator whose bands are all further than T from the Fermi level
@@ -1268,10 +1278,10 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
     when it is below 1% of the rest at w = delta, or when the thermal
     occupation of the band edges is below 1e-3, a distance of about 7 T from
     the Fermi level. The band edges are searched off the k-mesh too, so a
-    semimetal raises also when its crossing is not a point of the mesh. The
-    Drude term needs thermal carriers on the mesh: with T far below the
-    energy spacing of the mesh a semimetal has none, and w = 0 gives a
-    finite number that grows with nk.
+    semimetal raises also when its crossing is not a point of the mesh, at
+    any T. A matrix above limits.densedimension has no such search: there a
+    semimetal with T far below the energy spacing of the mesh gives at w = 0
+    a finite number that grows with nk.
 
     The result is dimensionless and needs the physical units of the model:
     length_unit is the length unit of the geometry in Angstrom and
@@ -1344,10 +1354,11 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
             return np.where(w==0.,0.,1j*fac*s/np.where(w==0.,1.,w))
         # both parts from one diagonalization; an unknown integration
         # name goes to optical_conductivity, which lists every accepted one
+        bands,level = None,None # when the grid already has them
         both = kwargs["integration"] in kubo.get_integration_names()
         if inter and intra and both:
-            s1,s0 = kubo.optical_conductivity_parts(h,energies=energies,
-                    **kwargs)[1:]
+            s1,s0,(bands,level) = kubo.optical_conductivity_parts(h,
+                    energies=energies,bands=True,**kwargs)[1:]
         else: # one part, or an unknown name
             if inter: s1 = optical_conductivity(h,energies=energies,
                     intraband=False,interband=True,**kwargs)[1]
@@ -1391,20 +1402,30 @@ def dielectric_function(h,energies=None,thickness=None,length_unit=1.0,
                 # thermal Drude weight of order exp(-gap/2T); it is dropped
                 # at w = 0 when that term is below 1% of the rest, or when
                 # the thermal occupation at the band edges, searched also
-                # between the points of the mesh, is below 1e-3
+                # between the points of the mesh, is below 1e-3. With no gap
+                # there is no static constant, also when T is below the
+                # spacing of the mesh and the Drude term does not show it.
+                # The search only asks if an edge is closer than that
                 drude = np.max(np.abs(fac*s0[zero]/delta))
                 rest = np.max(np.abs(eps[zero] + eps_inf*np.eye(3)))
-                if drude>1e-2*rest:
-                    T = kubo_temperature(kwargs.get("T",None),delta)
-                    if h.intra.shape[0]>limits.densedimension: edge = 0.
-                    else: edge = kubo.insulator_edge(h,
-                            kubo.conductivity_nk(h,kwargs.get("nk")))
-                    if not kubo._fermi(edge,T)<1e-3: raise ValueError(
-                        "the dielectric function of a metal diverges at w=0 "
-                        "(the Drude term near w=delta is "+str(drude)
-                        +" against "+str(rest)+" for the rest), so w=0 is "
-                        "accepted only for an insulator with a gap well "
-                        "above the temperature")
+                T = kubo_temperature(kwargs.get("T",None),delta)
+                limit = kubo.gapless_limit(h)
+                thermal = drude>1e-2*rest
+                if thermal: limit = max(limit,T*np.log(1e3-1.))
+                if h.intra.shape[0]>limits.densedimension: # no search
+                    level = Search(0.,None,thermal)
+                elif level is None or (thermal and not level.closed):
+                    level = closest_level(h,
+                        kubo.conductivity_nk(h,kwargs.get("nk")),limit,
+                        energies=bands)
+                if level.closed: raise ValueError(
+                    "the dielectric function of a metal or a semimetal "
+                    "diverges at w=0, so w=0 is accepted only for an "
+                    "insulator with a gap well above the temperature. Here "
+                    "there is a level at "+str(level.value)+" from the "
+                    "Fermi level, the temperature is "+str(T)+", and the "
+                    "Drude term near w=delta is "+str(drude)+" against "
+                    +str(rest)+" for the rest")
             eps = eps + over_w(s0)
     eps = eps + eps_inf*np.eye(3)[None,:,:]
     if component is not None:

@@ -30,6 +30,8 @@ from numba import jit, prange
 from .. import parallel
 from ..temperaturetk.defaults import kubo_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
+from ..htk.eigenvectors import peigvalsh_bloch
+from ..kpointstk.bandsearch import closest_level
 from . import kubo
 from . import shg
 from .shg import _wblock, _nchunks
@@ -542,7 +544,8 @@ def _omegas(energies,frequencies,order,delta):
     return energies[:,None]*c[None,:] + 1j*delta
 
 
-def _trace_part_at_zero(h,order,components,nk,delta):
+def _trace_part_at_zero(h,order,components,nk,delta,response=None,
+        rounding=1e-13):
     """The trace part F = sigma*w1...wn of the conductivity at zero
     frequency and T = 0, the largest over the components. It vanishes in an
     insulator, so on a mesh it is the error of the k-sum. Below the rounding
@@ -552,23 +555,29 @@ def _trace_part_at_zero(h,order,components,nk,delta):
     are combined so that a Hall response, linear in s, drops out. What is
     left of the response goes at least as s^2, 1e-3 of its value at delta.
     With two frequencies only the recursion stays on the CPU, in double
-    precision, whatever the backend"""
+    precision, whatever the backend.
+
+    response(ss,labels) gives the conductivity at the field frequencies i s,
+    one row per s of ss, from another integration, whose mesh error is not the
+    one of the grid, and rounding is its relative precision"""
     labels = _labels(components,order)
     labels = [labels[i] for i in kubo.nonflat_components(h,labels)]
     if not labels: return 0. # every component is exactly zero
     s = 0.03*delta
     omegas = 1j*s*np.array([[1.]*order,[2.]*order])
-    F = _nonlinear_sum(h,order,omegas,labels,nk,0.,"double",device=False)
+    if response is None: F = _nonlinear_sum(h,order,omegas,labels,nk,0.,
+            "double",device=False)
+    else: F = response([s,2.*s],labels)
     F = F*np.prod(omegas,axis=1)[:,None]
     F = np.max(np.abs(2.*F[0] - F[1]))
     # the size of the terms of the traces, n bands with n+1 bond vectors
     tms,dirs,d,hkgen,cellvol,scale = shg._derivative_tensors(h)
     bond = np.max(np.abs(d*(np.abs(tms)>0.)[:,None]))
     size = tms.shape[1]*scale*bond**(order+1)/cellvol
-    return F if F>1e-13*size else 0.
+    return F if F>rounding*size else 0.
 
 
-def warn_mesh_error(h,order,omegas,components,sigma,nk,T,delta):
+def warn_mesh_error(h,order,omegas,components,sigma,nk,T,delta,**kwargs):
     """Warn when the k-mesh is too coarse for the 1/(w1...wn) prefactor.
 
     In an insulator the trace part F of the conductivity vanishes at zero
@@ -582,18 +591,24 @@ def warn_mesh_error(h,order,omegas,components,sigma,nk,T,delta):
     the Drude term, and with a band closer than T to the Fermi level the
     thermal smearing makes the k-sum smoother than at T = 0, so there is no
     warning in these cases. For a band a few T away the estimate, taken at
-    T = 0, is an upper one, several times the error at T"""
+    T = 0, is an upper one, several times the error at T. The keywords
+    are the ones of _trace_part_at_zero, for an integration that is not the
+    grid"""
     if len(omegas)==0 or sigma.shape[1]==0: return
-    F0 = _trace_part_at_zero(h,order,components,nk,delta)
+    w = np.sum(np.abs(omegas.real),axis=1)
+    def above(energy): # whether the band edges are at more than this energy
+        limit = max(energy,T,kubo.gapless_limit(h))
+        level = closest_level(h,nk,limit,energies=es)
+        return not level.closed
+    es = peigvalsh_bloch(h.get_hk_gen(),kubo._kmesh(h,nk))
+    if not above(np.min(w)/2.): return
+    F0 = _trace_part_at_zero(h,order,components,nk,delta,**kwargs)
     error = F0/np.abs(np.prod(omegas,axis=1))
     size = np.max(np.abs(sigma),axis=1)
-    bad = error>1e-2*size
-    if not np.any(bad): return
-    edge = kubo.insulator_edge(h,nk) # zero in a metal
-    if not edge>max(T,0.): return
-    bad = bad & (np.sum(np.abs(omegas.real),axis=1)<2.*edge)
-    if not np.any(bad): return
-    i = np.argmax(np.where(bad,error/np.maximum(size,1e-300),0.))
+    bad = np.flatnonzero(error>1e-2*size)
+    if len(bad)==0: return
+    i = bad[np.argmin(w[bad])] # the frequency that is surely below the gap
+    if w[i]>np.min(w) and not above(w[i]/2.): return
     warnings.warn("the k-mesh nk="+str(nk)+" is too coarse for the order-"
         +str(order)+" conductivity at low frequency: its error, multiplied "
         "by 1/(w1...wn), can be as large as %.2g in a result of %.2g at the "

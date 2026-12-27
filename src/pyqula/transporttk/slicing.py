@@ -10,7 +10,7 @@ conductance does not change; it needs the sites of the supercell ordered
 cell by cell, as get_supercell orders them, and hoppings that reach only
 the next cell."""
 import numpy as np
-from scipy.sparse import coo_matrix,issparse
+from scipy.sparse import coo_matrix,issparse,kron
 from ..algebra import dagger
 
 tol_slicing = 1e-10 # a matrix element above this is a real hopping
@@ -132,3 +132,33 @@ def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):
         hc[a][a+1] = upper[a]
         hc[a+1][a] = lower[a]
     return hc
+
+
+def lead_coupling(coupling,inter,h_central,side):
+    """The coupling between the central Hamiltonian h_central and the lead on
+    a side, a matrix with one row per orbital of the central region and one
+    column per orbital of the lead cell. coupling is the one that was asked
+    for, and None is the hopping of the lead, inter, on the lead cell of the
+    central region that touches the lead, the first cell for the left lead
+    and the last one for the right lead"""
+    n = inter.shape[0] # dimension of the lead cell
+    d = h_central.intra.shape[0]
+    if coupling is not None:
+        if np.shape(coupling)!=(d,n):
+            raise ValueError(side+"_coupling needs one row per orbital of "
+              +"the central region and one column per orbital of the lead, "
+              +"the shape "+str((d,n))+", and it has the shape "
+              +str(np.shape(coupling)))
+        return coupling
+    if d==n: return inter
+    if d%n!=0:
+        raise ValueError("the central region has dimension "+str(d)+", which "
+          +"is not a multiple of the dimension "+str(n)+" of the lead cell, "
+          +"so the hopping of the lead does not give the coupling between "
+          +"the two; give "+side+"_coupling, a matrix of shape "+str((d,n)))
+    _check_band(h_central.intra,n,1,"the onsite matrix of the central "
+                +"Hamiltonian")
+    cells = np.zeros((d//n,1)) # one row per lead cell of the region
+    cells[0 if side=="left" else -1] = 1.
+    if issparse(inter): return kron(cells,inter,format="csc")
+    return np.kron(cells,inter)

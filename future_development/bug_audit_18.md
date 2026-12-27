@@ -134,7 +134,8 @@ Calls that raise now, with what the message asks for:
 
 ## What stays open
 
-Every finding below is closed. The finishing pass left these points:
+Every finding below is closed. The finishing pass left these points. Most of them were closed on 27 December 2026, and
+"What stays open" of `bug_audit_19.md` says which ones and with which numbers:
 
 - `integration="triangle"` loses weight at the energy where folded bands touch on a surface, since the linear interpolation of +|e| and
   -|e| never reaches zero. At E=0 the square lattice with 4 sites gives 0.31 at nk=100 for 0.49, and the cubic lattice in

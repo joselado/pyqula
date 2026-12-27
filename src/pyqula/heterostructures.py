@@ -1,11 +1,9 @@
 from __future__ import print_function
 from . import filewrite
 import numpy as np
-import pylab as py
 from copy import deepcopy as dc
 import scipy.linalg as lg
 from scipy.sparse import bmat,coo_matrix,csc_matrix
-from . import green
 from .algebra import dagger
 
 dag = dagger
@@ -25,11 +23,10 @@ class Heterostructure():
       self.is_sparse = False
       self.dimensionality = 1 # default is one dimensional
       self.coupling = None # the c of set_coupling, the default T of get_kappa
-      self.delta = 1e-4
+      self.delta = 1e-4 # for a hopping of 1, see default_broadening
       self.extra_delta_central = 0. # additional delta in the central region
       self.extra_delta_right = 0. # additional delta in the right region
       self.extra_delta_left = 0. # additional delta in the left region
-      self.interpolated_selfenergy = False
       self.use_minimal_selfenergy = False # use a model selfenergy
       self.minimal_selfenergy_gamma = 1.0 # the Gamma of the leads
       self.block_diagonal = False
@@ -49,6 +46,8 @@ class Heterostructure():
         # additional degrees of freedom
         self.has_spin = h.has_spin   # spin degree of freedom
         self.has_eh = h.has_eh   # electron hole pairs
+        self.Hl = self.Hr = h # the Hamiltonian of both leads
+        self.delta = default_broadening(self)
     def surface_dos(self,**kwargs):
         from .transporttk import sdos
         return sdos.surface_dos(self,**kwargs)
@@ -100,21 +99,15 @@ class Heterostructure():
         """ Replaces the central part by the second argument"""
         self.central_intra = ht_replacement.central_intra  # make the change
         self.central_geometries = ht_replacement.central_geometries
-    def calculate_surface_green(self,energy=0.0,delta=0.0001,error=0.0000001):
-        """Calculate the surface Green function"""
-        delta = self.delta
-        # Right
-        intra = self.right_intra
-        inter = self.right_inter
-        gbulk,g = green.green_renormalization(intra,inter,error=error,
-                                               energy=energy,delta=delta)
-        self.right_green = g # save green function
-        # Left
-        intra = self.left_intra
-        inter = self.left_inter
-        gbulk,g = green.green_renormalization(intra,inter,error=error,
-                                               energy=energy,delta=delta)
-        self.left_green = g # save green function
+    def calculate_surface_green(self,energy=0.0,delta=None):
+        """Calculate the surface Green's functions of the two leads, with
+        the broadening of the junction by default"""
+        if delta is None: delta = self.delta
+        from .transporttk.selfenergy import lead_green
+        self.right_green = lead_green(self.right_intra,self.right_inter,
+                                      energy=energy,delta=delta)[1]
+        self.left_green = lead_green(self.left_intra,self.left_inter,
+                                     energy=energy,delta=delta)[1]
         self.energy_green = energy # energy of the Green function
     def copy_surface_green(self,ht):
         """Copy the surface Green fucntions"""
@@ -168,17 +161,6 @@ class Heterostructure():
        self.scale_lc = np.sqrt(c)
        self.scale_rc = np.sqrt(c)
        self.coupling = c
-    def setup_selfenergy_interpolation(self,es=np.linspace(-4.0,4.0,100),
-             delta=0.0001,pristine=False):
-        """Create the functions that interpolate the selfenergy"""
-        from .interpolation import intermatrix
-        self.interpolated_selfenergy = False # set as False
-        fsl = lambda e: self.get_selfenergy(e,delta=delta,lead=0,pristine=pristine)
-        fsr = lambda e: self.get_selfenergy(e,delta=delta,lead=1,pristine=pristine)
-        fun_sr = intermatrix(fsr,xs=es) # get the function
-        fun_sl = intermatrix(fsl,xs=es) # get the function
-        self.selfgen = [fun_sl,fun_sr] # store functions
-        self.interpolated_selfenergy = True # set as true
     def didv(self,**kwargs):
         from .transporttk.didv import generic_didv
         return generic_didv(self,**kwargs)
@@ -235,6 +217,15 @@ class Heterostructure():
   
 
 
+
+
+def default_broadening(HT):
+  """The broadening of a junction that is given none, 1e-4 times the largest
+  hopping of its leads, the smaller one for two different leads, and at most
+  1e-2 times the pairing of a superconducting lead, so that it does not fill
+  a small gap. In this way the junction gives the same in any unit of energy"""
+  from .transporttk.didv import smallest_scale
+  return smallest_scale(HT,1e-4,1e-2)
 
 
 def create_leads_and_central(h_right,h_left,h_central,num_central=1,
@@ -356,32 +347,13 @@ def create_leads_and_central(h_right,h_left,h_central,num_central=1,
   ht.central_geometries = ht.central_geometries*num_central
   ht.Hr = h_right.copy()
   ht.Hl = h_left.copy()
+  ht.delta = default_broadening(ht) # of the final leads
   return ht
 
 HTstructure = Heterostructure
 
 from .transporttk import dos
 device_dos = dos.device_dos
-
-
-def plot_central_dos(ht,energies=[0.0],num_rep=100,
-                      mixing=0.7,eps=0.0001,green_guess=None,max_error=0.0001):
-   """ Plots the density of states by using a 
-    green function approach"""
-   # get the dos
-   dos = central_dos(ht,energies=energies,
-             num_rep=num_rep,mixing=mixing,
-             eps=eps,green_guess=green_guess,max_error=max_error)
-   # plot the figure
-   fig = py.figure() # create figure
-   fig.set_facecolor("white") # face in white
-   sp = fig.add_subplot(111) # create subplot
-   sp.set_xlabel("Energy",size=20)
-   sp.set_ylabel("Central DOS",size=20)
-   sp.plot(energies,dos) # create the plot
-   return fig
-
-
 
 
 from .transporttk.landauer import landauer
@@ -461,6 +433,11 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     from .transporttk import slicing
     sliced = (right_coupling is None and left_coupling is None and
               slicing.needs_slicing(h_right,h_left,list_h_central))
+    if not sliced and len(list_h_central)>0: # a region of any size
+      right_coupling = slicing.lead_coupling(right_coupling,h_right.inter,
+                                             list_h_central[-1],"right")
+      left_coupling = slicing.lead_coupling(left_coupling,
+                             dagger(h_left.inter),list_h_central[0],"left")
     if len(list_h_central)==1 and not sliced: # only one central part
       ht = create_leads_and_central(h_right,h_left,list_h_central[0])
       # the couplings to the leads, as in the case of several cells below
@@ -519,6 +496,7 @@ def create_leads_and_central_list(h_right,h_left,list_h_central,
     ht.central_geometries = [h.geometry for h in list_h_central]
 #    # put if it si sparse
 #    ht.is_sparse = list_h_central[0].is_sparse
+    ht.delta = default_broadening(ht) # of the final leads
     return ht
 
 
@@ -577,12 +555,13 @@ def eigenvalues(HT,numeig=10,effective=False,gf=None,full=False):
 
 
 
-def effective_central_hamiltonian(HT,energy=0.0,delta=0.0001,write=None):
+def effective_central_hamiltonian(HT,energy=0.0,delta=None,write=None):
    """The Hamiltonian of the central part plus the selfenergies of the two
    leads, with the couplings that the junction has now. It is also kept in
    HT.heff, as a sparse matrix for a block-diagonal central part, and
    write=True writes that one to a file"""
    write = filewrite.resolve(write,False) # the call, else the global switch
+   if delta is None: delta = HT.delta # that of the junction
    selfl = HT.get_selfenergy(energy,lead=0,delta=delta,pristine=False)
    selfr = HT.get_selfenergy(energy,lead=1,delta=delta,pristine=False)
    # central green function
@@ -636,35 +615,26 @@ def get_tmatrix(ht,energy=0.0,delta=None):
 
 
 
-def get_surface_green(HT,energy=0.0,delta=1e-5):
-   """Calculate left and right greeen functions"""
-   from .green import green_renormalization
-   # right lead
-   intra = HT.right_intra
-   inter = HT.right_inter
-   ggg,gr = green_renormalization(intra,inter,energy=energy,delta=delta)
-#   HT.right_green = gr # save green function
-   # left lead
-   intra = HT.left_intra
-   inter = HT.left_inter
-   ggg,gl = green_renormalization(intra,inter,energy=energy,delta=delta)
+def get_surface_green(HT,energy=0.0,delta=None):
+   """The surface Green's functions of the left and of the right lead. The
+   broadening delta is by default a tenth of the one of the junction,
+   default_broadening"""
+   from .transporttk.selfenergy import lead_green
+   if delta is None: delta = default_broadening(HT)/10.
+   gr = lead_green(HT.right_intra,HT.right_inter,energy=energy,delta=delta)[1]
+   gl = lead_green(HT.left_intra,HT.left_inter,energy=energy,delta=delta)[1]
    return (gl,gr)
 
 
 
 
-def get_bulk_green(HT,energy=0.0,delta=0.0001):
-   """Calculate left and right bulk green functions"""
-   from .green import green_renormalization
-   # right lead
-   intra = HT.right_intra
-   inter = HT.right_inter
-   gr,gr2 = green_renormalization(intra,inter,energy=energy,delta=delta)
-#   HT.right_green = gr # save green function
-   # left lead
-   intra = HT.left_intra
-   inter = HT.left_inter
-   gl,gl2 = green_renormalization(intra,inter,energy=energy,delta=delta)
+def get_bulk_green(HT,energy=0.0,delta=None):
+   """The bulk Green's functions of the left and of the right lead, with the
+   broadening of the junction by default"""
+   from .transporttk.selfenergy import lead_green
+   if delta is None: delta = HT.delta
+   gr = lead_green(HT.right_intra,HT.right_inter,energy=energy,delta=delta)[0]
+   gl = lead_green(HT.left_intra,HT.left_inter,energy=energy,delta=delta)[0]
    return (gl,gr)
 
 
@@ -675,8 +645,10 @@ def get_bulk_green(HT,energy=0.0,delta=0.0001):
 
 
 
-def get_surface_selfenergies(HT,energy=0.0,delta=0.0001,pristine=False):
-   """Calculate left and right selfenergies"""
+def get_surface_selfenergies(HT,energy=0.0,delta=None,pristine=False):
+   """The selfenergies of the left and of the right lead, with the broadening
+   of the junction by default"""
+   if delta is None: delta = HT.delta
    (gl,gr) = get_surface_green(HT,energy=energy,delta=delta)
    if pristine:
      inter = HT.left_inter

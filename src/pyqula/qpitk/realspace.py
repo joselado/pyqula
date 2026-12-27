@@ -9,7 +9,7 @@ from .fourier import ldos_fourier_transform,commensurate_qmesh
 
 
 def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
-        delta=0.05,nk=2,write=None,output_folder="QPI_IMPURITY"):
+        delta=None,nk=2,write=None,output_folder="QPI_IMPURITY"):
     """Real-space-impurity QPI: build a supercell of h, add a handful of
     real-space impurities (see qpitk.impurity.build_impurity_hamiltonian
     for the impurity spec format), compute the real-space LDOS map from
@@ -30,6 +30,8 @@ def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
     nsuper1*nsuper2 independent q values are available, fixed by the
     commensurate mesh, not by a separate free plotting resolution.
 
+    delta is the broadening, by default 0.05 times the largest hopping of h.
+
     Returns (r,ldos_r,q,qpi_q):
       r: (nsites,3) real-space positions of the supercell, in the frame
         of h.geometry
@@ -41,6 +43,9 @@ def get_qpi_impurity(h,nsuper=10,impurities=[],energies=0.0,
         (nenergies,nsuper1*nsuper2), matching ldos_r's shape"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=2: raise ValueError("get_qpi_impurity is only implemented for 2D Hamiltonians")
+    if delta is None: # of h, before the impurities
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(h,0.05)
     g0 = h.geometry # primitive geometry, needed for the commensurate q-mesh
     hs = build_impurity_hamiltonian(h,nsuper,impurities)
     scalar_energy = np.ndim(energies)==0

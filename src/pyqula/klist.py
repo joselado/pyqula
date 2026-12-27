@@ -257,6 +257,21 @@ def kmesh_spacings(kmesh,d=2):
     return ss
 
 
+def kmesh_lines(kmesh):
+    """The momenta (k1s,k2s) of the lines of an evenly spaced product grid
+    n1 x n2 along each direction, and the position of every point of kmesh in
+    the grid with k1 slowest"""
+    ks = np.array(kmesh,dtype=float)
+    lines,index = [],[]
+    for (i,s) in enumerate(kmesh_spacings(ks,d=2)):
+        j = np.rint((ks[:,i]-np.min(ks[:,i]))/s).astype(int)
+        line = np.zeros(np.max(j)+1)
+        line[j] = ks[:,i]
+        lines.append(line)
+        index.append(j)
+    return lines,index[0]*len(lines[1])+index[1]
+
+
 def infer_kmesh_dk(ks,d=2):
     """Half the spacing of the kmesh along each direction, the step of a
     plaquette that closes on the mesh"""

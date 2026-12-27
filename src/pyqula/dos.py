@@ -14,16 +14,20 @@ from . import parallel
 from numba import jit
 from .klist import kmesh
 from .kpointstk.kmesh import mesh_broadening
+from .topologytk.green import scaled_energy
+from .kpmtk.bandwidth import default_scale
 
 from .dostk.eigtodos import calculate_dos
 
 
 
 def dos_surface(h,output_file="DOS.OUT",
-                 energies=np.linspace(-1.,1.,20),delta=0.001,write=None):
+                 energies=np.linspace(-1.,1.,20),delta=None,write=None):
   """Calculates the DOS of a surface and of the bulk. Returns the
   energies, the surface DOS and the bulk DOS, and writes them to
-  output_file unless write=False"""
+  output_file unless write=False. delta is the broadening, by default 0.001
+  times the largest hopping"""
+  if delta is None: delta = scaled_energy(h,0.001)
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=1: # only for 1d
     raise ValueError("the surface DOS is only implemented for 1d Hamiltonians")
@@ -45,8 +49,10 @@ def dos_surface(h,output_file="DOS.OUT",
 
 
 
-def dos0d(h,energies=np.linspace(-4,4,500),delta=0.01,write=None):
-  """Calculate density of states of a 0d system"""
+def dos0d(h,energies=np.linspace(-4,4,500),delta=None,write=None):
+  """Calculate density of states of a 0d system, with a broadening delta
+  that is by default 0.01 times the largest hopping"""
+  if delta is None: delta = scaled_energy(h,0.01)
   write = filewrite.resolve(write,True) # the call, else the global switch
   hkgen = h.get_hk_gen() # get generator
   return calculate_dos_hkgen(hkgen,[0],write=write,
@@ -54,8 +60,12 @@ def dos0d(h,energies=np.linspace(-4,4,500),delta=0.01,write=None):
 
 
 
-def dos0d_kpm(h,use_kpm=True,scale=10,npol=100,ntries=100,fun=None,write=None):
-  """ Calculate density of states of a 1d system"""
+def dos0d_kpm(h,use_kpm=True,scale=None,npol=100,ntries=100,fun=None,write=None):
+  """Calculate the density of states of a 0d system.
+  scale is the half width of the window of the Chebyshev expansion, by
+  default kpmtk.bandwidth.default_scale, and the peak of a level has the
+  width of kpmtk.kernels.jackson_hwhm(scale,npol)"""
+  if scale is None: scale = default_scale(h)
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=0: # only for 0d
     raise ValueError("dos0d_kpm is only for 0d Hamiltonians")
@@ -73,8 +83,12 @@ def dos0d_kpm(h,use_kpm=True,scale=10,npol=100,ntries=100,fun=None,write=None):
   return xs*scale,ys/scale
 
 
-def dos0d_sites(h,sites=[0],scale=10.,npol=500,ewindow=None,refine_e=1.0,write=None):
-  """ Calculate density of states of a 1d system for a certain orbitals"""
+def dos0d_sites(h,sites=[0],scale=None,npol=500,ewindow=None,refine_e=1.0,write=None):
+  """Calculate the density of states of a 0d system for certain orbitals.
+  scale is the half width of the window of the Chebyshev expansion, by
+  default kpmtk.bandwidth.default_scale, and the peak of a level has the
+  width of kpmtk.kernels.jackson_hwhm(scale,npol)"""
+  if scale is None: scale = default_scale(h)
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=0: # only for 1d
     raise ValueError("dos0d_sites is only for 0d Hamiltonians")
@@ -114,8 +128,12 @@ def write_dos(es,ds,output_file="DOS.OUT"):
 
 
 @keywords.renamed_keywords(info='verbose')
-def dos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,verbose=False,ewindow=None,write=None):
-  """ Calculate density of states of a 1d system for a certain orbitals"""
+def dos1d_sites(h,sites=[0],scale=None,nk=100,npol=100,verbose=False,ewindow=None,write=None):
+  """Calculate the density of states of a 1d system for certain orbitals.
+  scale is the half width of the window of the Chebyshev expansion, by
+  default kpmtk.bandwidth.default_scale, and the peak of a level has the
+  width of kpmtk.kernels.jackson_hwhm(scale,npol)"""
+  if scale is None: scale = default_scale(h)
   info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=1: # only for 1d
@@ -140,8 +158,11 @@ def dos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,verbose=False,ewindow=None
 
 
 def calculate_dos_hkgen(hkgen,ks,ndos=100,delta=None,
-         is_sparse=False,numw=10,window=None,energies=None,write=None):
-  """Calculate density of states using the ks given on input"""
+         is_sparse=False,numw=10,window=None,energies=None,write=None,
+         margin=.5):
+  """Calculate density of states using the ks given on input. Without
+  energies and window the DOS is given on ndos points that go a margin
+  beyond the states on both sides"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   if not is_sparse: # if not is sparse
       m = hkgen([0,0,0]) # get the matrix
@@ -171,7 +192,7 @@ def calculate_dos_hkgen(hkgen,ks,ndos=100,delta=None,
     xs = energies
   else:
     if window is None:
-      xs = np.linspace(np.min(es)-.5,np.max(es)+.5,ndos) # create x
+      xs = np.linspace(np.min(es)-margin,np.max(es)+margin,ndos) # create x
     else:
       xs = np.linspace(-window,window,ndos) # create x
   ys = calculate_dos(es,xs,delta)
@@ -190,13 +211,15 @@ def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
 
     integration: how the k-integral is done, one of
     get_integration_names(). "grid" sums Lorentzians of width delta over
-    the mesh (delta defaults to 5/nk). "triangle" interpolates the bands
+    the mesh, by default with delta = 5/nk times the largest hopping.
+    "triangle" interpolates the bands
     linearly inside each segment, triangle or tetrahedron of the uniform
     nk mesh and integrates the resolvent over each one exactly, so the
     mesh only has to resolve the bands, not delta, and delta=0 (the
-    default for this integration) is the exact limit. It is wrong at an
-    energy where the bands of a folded cell cross, since the interpolation
-    opens a gap there, so use the primitive cell. "qtci" is the
+    default for this integration) is the exact limit. The folded bands of
+    a supercell are followed through their crossings, but weight is lost at
+    an energy where two bands touch at points or lines, as at a Dirac
+    point. "qtci" is the
     triangle integration in 2D (tetrahedron in 3D) on a 2^R mesh whose
     band energies come from a quantics tensor cross interpolation, with the given tolerance. Both
     take an operator= with a matrix, whose expectation value weights each
@@ -217,7 +240,8 @@ def dos_kmesh(h,nk=100,delta=None,random=False,ks=None,
         if write: write_dos(es,ys) # write in file
         return (es,ys)
     if ks is None:  ks = kmesh(h.dimensionality,nk=nk)
-    if delta is None: delta = mesh_broadening(nk,h.dimensionality)
+    if delta is None:
+        delta = scaled_energy(h,mesh_broadening(nk,h.dimensionality))
     if random: ks = [np.random.random(3) for k in ks]
     # compute band structure
     out = h.get_bands(kpath=ks,write=False,**kwargs) 
@@ -258,17 +282,17 @@ def get_integration_names():
 
 
 
-def dos3d(h,scale=10.,nk=20,delta=None,ndos=100,
+def dos3d(h,nk=20,delta=None,ndos=100,
         random=False,energies=None,write=None):
-    """ Calculate density of states of a 2d system"""
+    """ Calculate density of states of a 3d system"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     if h.dimensionality!=3: # only for 2d
       raise ValueError("dos3d is only for 3d Hamiltonians")
     ks = [np.random.random(3) for i in range(nk)] # number of kpoints
     hkgen = h.get_hk_gen() # get generator
-    if delta is None: delta = 10./ndos # smoothing
+    if delta is None: delta = scaled_energy(h,10./ndos) # smoothing
     return calculate_dos_hkgen(hkgen,ks,ndos=ndos,delta=delta,energies=energies,
-            write=write)
+            write=write,margin=scaled_energy(h,.5))
 
 
 
@@ -346,8 +370,8 @@ _KPM_GRID = ("ne","ewindow")
 
 
 @keywords.renamed_keywords(info='verbose')
-def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
-        delta=0.01,nk=None,operator=None,
+def dos_kpm(h,scale=None,ewindow=4.0,ne=10000,
+        delta=None,nk=None,operator=None,
         random=True,energies=None,verbose=False,write=None,
         **kwargs):
   """Density of states from a stochastic Chebyshev expansion, averaged
@@ -362,15 +386,17 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   delta: energy resolution, the half width at half maximum of the peak a
   single level gives, as the Lorentzian of mode="ED" (see
   kpmtk.kernels.jackson_npol). It sets the number of polynomials, about
-  1.85 scale/delta, and the width narrows as sqrt(1-(E/scale)^2) away
-  from E=0. The Jackson kernel makes each peak nearly a Gaussian, about
-  1.5 times taller than the Lorentzian of the same half width. The number
+  1.85 scale/delta. By default it is 0.01 times the largest hopping. The
+  width narrows as sqrt(1-(E/scale)^2) away from E=0. The Jackson kernel
+  makes each peak nearly a Gaussian, about 1.5 times taller than the Lorentzian of the same half width. The number
   of polynomials is not an input: it always follows from scale and delta.
   energies: the Chebyshev series is evaluated at exactly these energies,
   so the value at one energy does not depend on which other energies are
   asked. Without them the DOS is returned on ne points over ewindow.
-  scale: the whole spectrum must lie inside [-scale,scale]; it is raised to
-  twice the largest energy asked for when it is smaller
+  scale: the whole spectrum must lie inside [-scale,scale]. By default it is
+  10 times the largest hopping, or a bound of the spectrum when that is
+  larger (kpmtk.bandwidth.default_scale). A given scale is raised to twice
+  the largest energy asked for when it is smaller
 
   The other keywords are ntries, the number of random vectors, frand, their
   generator, kernel, and kpm_prec and gpu_batch_size of the moments"""
@@ -386,10 +412,14 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
       accepted = [a for a in accepted if a not in _KPM_GRID]
   check_keywords(kwargs,"get_dos(mode=\"KPM\")",accepted)
   operator = h.get_operator(operator)
+  given = delta is not None # the resolution of the caller
+  if delta is None: delta = scaled_energy(h,0.01)
+  holds = scale is None # the default holds the spectrum, no need to raise it
+  if holds: scale = default_scale(h)
   if energies is not None: # energies provided
       energies = np.array(energies,dtype=float).reshape(-1)
       emax = np.max(np.abs(energies)) # largest energy asked for
-      if scale<emax: scale = emax*2 # redefine
+      if scale<emax and not holds: scale = emax*2 # redefine
       ne = len(energies) # one value per energy asked for
   if not h.is_sparse: # KPM is always sparse, a choice of the maintainer:
       # the moments act on a sparse matrix (kpm.random_trace), so the Bloch
@@ -401,8 +431,9 @@ def dos_kpm(h,scale=10.0,ewindow=4.0,ne=10000,
   if nk is None: nk = default_kpm_nk(h)
   ks = kmesh(h.dimensionality,nk=nk) # klist
   if random: ks = [np.random.random(3) for k in ks]
-  from .kpmtk.kernels import jackson_npol
+  from .kpmtk.kernels import jackson_npol, warn_long_expansion
   npol = int(jackson_npol(scale,delta)) # number of polynomials
+  if not given: warn_long_expansion(npol,scale,delta)
   # For a projector the stochastic trace (kpm.pdos) draws random vectors
   # confined to (and renormalized within) the operator's subspace, so it
   # converges to Tr[P f(H)]/Tr[P], the *per-state* projected DOS averaged
@@ -516,9 +547,10 @@ def _mode_ed(h,energies,write,**kwargs): # exact diagonalization
   return dos_kmesh(h,energies=energies,write=write,**kwargs)
 
 
-def _mode_green(h,energies,write,**kwargs): # Green function formalism
+def _mode_green(h,energies,write,delta=None,**kwargs): # Green function
+  if delta is None: delta = scaled_energy(h,1e-3)
   # the whole sweep in one call: gmode="triangle" diagonalizes its mesh once
-  ds = green.green_operator_batch(h,energies,**kwargs) # DOS with an operator
+  ds = green.green_operator_batch(h,energies,delta=delta,**kwargs)
   # green_operator returns the raw -Im[Tr G], not yet a DOS value;
   # apply the same 1/pi normalization dos_kmesh (mode="ED") does
   ds = np.array(ds)/np.pi
@@ -568,18 +600,56 @@ def autodos(h,auto=True,write=None,**kwargs):
 
 
 
+def _surface_momenta(h,nk=None,delta=None):
+  """The momenta along the surface that average a DOS of a semi-infinite
+  crystal, whose last direction the decimation takes, and the broadening
+  that they resolve.
+
+  In 2D they are a uniform mesh. A DOS broadened by delta needs a distance
+  between them below delta over the velocity, so without nk the number of
+  points follows the hoppings and delta, as in the LDOS (ldos._default_mesh),
+  and with nk alone delta is 5/nk times the largest hopping. In 3D such a mesh
+  is a few thousand points, so they are nk random points, 30 by default, with
+  delta equal to 0.01 times the largest hopping, as for the point of 1D"""
+  from .ldos import _default_mesh,_mesh_delta
+  if h.dimensionality==1: ks = np.zeros((1,3)) # the surface is a point
+  elif h.dimensionality==2:
+      if nk is None:
+          mesh,width = _default_mesh(h)
+          if delta is None: delta = width
+          else: mesh = _default_mesh(h,coarse=delta/width)[0]
+          nk = mesh[0]
+      elif delta is None: delta = _mesh_delta(h,nk,None)
+      ks = np.zeros((nk,3))
+      ks[:,0] = np.arange(nk)/nk # periodic, k=1 is k=0
+  else: ks = np.random.random((30 if nk is None else nk,3))
+  return ks,(scaled_energy(h,0.01) if delta is None else delta)
+
+
 def bulkandsurface(h1,energies=np.linspace(-1.,1.,100),operator=None,
-                    delta=0.01,hs=None,nk=30,write=None):
-  """DOS of the bulk and of the surface, averaged over nk random k-points.
+                    delta=None,hs=None,nk=None,write=None):
+  """DOS of the bulk and of the surface of a semi-infinite crystal, averaged
+  over the momenta along the surface, as -Im Tr G without the 1/pi.
   Returns (energies, bulk DOS, surface DOS), in the same order as the
   columns of DOS_BULK_SURFACE.OUT. operator is None for the trace of the
   Green's function, a matrix A for -Im Tr(G A), or a callable
-  operator(g,k=k) returning the value for the Green's function g"""
+  operator(g,k=k) returning the value for the Green's function g.
+
+  In 2D the momenta are a uniform mesh that resolves delta, which is 0.05
+  times the largest hopping by default. A smaller delta takes more momenta,
+  in proportion to 1/delta, and a given nk without delta takes 5/nk times the
+  largest hopping. In 1D the surface is the end of the chain, with a single
+  momentum, and delta is 0.01 times the largest hopping by default.
+  In 3D they are nk random momenta, 30 by default, with that delta, and the
+  result is only a sketch: on the cubic lattice the error, compared with the
+  largest value, is about 0.2 on average and up to 0.6 at one energy. With
+  nk=300 it is 0.05 and 0.17, and with delta of 1/6 of the hopping too it is
+  0.03 and 0.07."""
   write = filewrite.resolve(write,True) # the call, else the global switch
   tr = timing.Testimator("KDOS") # generate object
   ik = 0
   h1 = h1.get_multicell() # multicell Hamiltonian
-  kpath = [np.random.random(3) for i in range(nk)] # loop
+  kpath,delta = _surface_momenta(h1,nk=nk,delta=delta)
   dosout = np.zeros((2,len(energies))) # output DOS
   for k in kpath:
     tr.remaining(ik,len(kpath)) # generate object
@@ -596,7 +666,7 @@ def bulkandsurface(h1,energies=np.linspace(-1.,1.,100),operator=None,
         dosout[ig,ie] += d # store
       ie += 1 # increase energy
   # write in file
-  dosout/=nk # normalize
+  dosout /= len(kpath) # normalize
   (dosbulk,dossurf) = dosout
   if write:
     np.savetxt("DOS_BULK_SURFACE.OUT",np.array([energies,dosbulk,dossurf]).T)
@@ -605,8 +675,10 @@ def bulkandsurface(h1,energies=np.linspace(-1.,1.,100),operator=None,
 
 
 
-def surface2bulk(h,n=50,nk=3000,delta=1e-3,e=0.0,**kwargs):
-    """Compute the DOS from the surface to the bulk"""
+def surface2bulk(h,n=50,nk=3000,delta=None,e=0.0,**kwargs):
+    """Compute the DOS from the surface to the bulk, with a broadening delta
+    that is by default 0.001 times the largest hopping"""
+    if delta is None: delta = scaled_energy(h,1e-3)
     if h.dimensionality==2:
       def f(k):
         (ons,hop) = green.get1dhamiltonian(h,[k,0.,0.])
@@ -625,7 +697,7 @@ def surface2bulk(h,n=50,nk=3000,delta=1e-3,e=0.0,**kwargs):
 
 
 
-def surface_dos(h,energies=None,klist=None,delta=0.01,
+def surface_dos(h,energies=None,klist=None,delta=None,
                          operator=None,reverse=False):
     """Compute the surface DOS, optionally projected onto an operator, of
     the first cell of a crystal that goes on along its last lattice vector,
@@ -635,10 +707,12 @@ def surface_dos(h,energies=None,klist=None,delta=0.01,
     In 2D it is the average over the momentum along the edge, adaptive by
     default, with a relative error of 1e-2 set by the DOS without the
     operator (transporttk.kaverage.k_average_array). It takes 300 to 450
-    momenta per energy at delta=0.01, and more for a smaller delta. klist,
+    momenta per energy at the default delta, 0.01 times the largest hopping,
+    and more for a smaller delta. klist,
     a list of [k,0,0], averages over those momenta instead, which is right
     only when they are closer than delta over the velocity."""
     if energies is None: energies = np.linspace(-.5,.5,50)
+    if delta is None: delta = scaled_energy(h,0.01)
     h = h.get_no_multicell()
     # `operator` used to be declared here and never consumed, so
     # surface_dos(h,operator="sz") gave back the plain charge DOS -- the

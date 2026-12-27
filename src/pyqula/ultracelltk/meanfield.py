@@ -419,6 +419,9 @@ class SparseBackend():
         self.filling = filling # for shift()
         self.error = 0. # the Fermi level is exact, see shift()
         self.release()
+    def set_temperature(self,T):
+        """Take the occupations at the temperature T from now on"""
+        self.delta = smearing(T)
     def release(self):
         """Drop the states kept"""
         self.states,self.h = None,None

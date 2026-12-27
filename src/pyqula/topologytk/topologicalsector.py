@@ -2,6 +2,7 @@ import numpy as np
 from .. import algebra
 from ..check import require_hermitian
 from ..kpointstk.kmesh import mesh_valleys
+from .directgap import require_direct_gap,touching_tolerance
 
 # Return topological objects in a sector of an operator #
 
@@ -25,16 +26,49 @@ def get_chern_operator_sector(H,operator=None,sector=1.0,
         nocc=None,
         **kwargs):
     """Return the Chern number of one operator sector, with the arguments of
-    get_berry_curvature_operator_sector"""
+    get_berry_curvature_operator_sector. It raises when the occupied bands
+    of the sector touch the empty bands of the same sector. The other sectors
+    can be gapless"""
     from .occstates import occ_states_sector_generator
     operator = _hermitian_operator(H,operator)
-    H = H.copy() # make a copy
-    H.os_gen = occ_states_sector_generator(H,operator=operator,
+    H1 = H.copy() # make a copy
+    H1.os_gen = occ_states_sector_generator(H1,operator=operator,
             sector=sector,nocc=nocc)
     from ..topology import mesh_chern
-    return mesh_chern(H,**kwargs)
+    c = mesh_chern(H1,**kwargs) # raises when the operator does not commute
+    _require_sector_gap(H,operator,sector,nocc)
+    return c
 
 
+def _require_sector_gap(H,operator,sector,nocc,nk=12,tol=1e-3):
+    """Raise if the occupied bands of the sector of the operator, one that
+    commutes with H, touch the empty bands of the sector. nocc counts the
+    bands of all the sectors, and tol is the one of
+    occstates.occ_states_sector_generator"""
+    from ..kpointstk.kmesh import kmesh
+    hkgen = H.get_hk_gen()
+    iden = np.identity(H.intra.shape[0],dtype=np.complex128)
+    def distance(k): # of the operator from its value in the sector
+        o = np.array(algebra.todense(operator(iden,k=k)))
+        return (o+np.conjugate(o).T)/2. - sector*iden
+    ks = kmesh(H.dimensionality,nk=nk)
+    (top,far,counts) = (0.,np.inf,set())
+    for k in ks:
+        (es,ws) = algebra.eigh(algebra.todense(hkgen(k)))
+        (ls,vs) = np.linalg.eigh(distance(k))
+        inside = np.abs(ls)<tol
+        top = max(top,np.max(np.abs(es)))
+        far = min(far,np.min(np.abs(ls[~inside]),initial=np.inf))
+        if nocc is not None: # how many of the lowest nocc are in the sector
+            overlap = np.conjugate(ws[:,:nocc]).T@vs[:,inside]
+            counts.add(int(np.rint(np.sum(np.abs(overlap)**2))))
+    if len(counts)>1: return # a metal, its number is not quantized
+    if nocc is not None: nocc = counts.pop()
+    def moved(k): # H(k) with the other sectors above all the energies
+        o = distance(k)
+        return np.array(algebra.todense(hkgen(k))) + 10.*top/far**2*(o@o)
+    require_direct_gap(H,"the Chern number of a sector",nocc=nocc,metal=True,
+            nk=nk,hkgen=moved)
 
 
 _closed_gap_message = ("the occupied states cannot be split by the sign of "
@@ -54,7 +88,8 @@ def _hermitian_operator(H,operator):
     return op
 
 
-def get_chern_operator_sign_sector(H,operator=None,sign=1,nk=40,**kwargs):
+def get_chern_operator_sign_sector(H,operator=None,sign=1,nk=40,tol=1e-4,
+        **kwargs):
     """Chern number of the occupied states on which the operator is positive
     (sign=1) or negative (sign=-1)
 
@@ -62,77 +97,40 @@ def get_chern_operator_sign_sector(H,operator=None,sign=1,nk=40,**kwargs):
     states, P O P, and the states with an eigenvalue of the chosen sign
     are kept (Prodan, arXiv:0904.1894). The operator need not commute with
     the Hamiltonian, only the spectrum of P O P has to stay away from zero,
-    see operator_gap."""
-    from .occstates import filter_state,states_generator
+    see operator_gap. It raises for a metal, for bands that touch at the Fermi
+    energy, and for a gap of P O P below tol. kwargs go to mesh_chern"""
+    _require_split(H,operator,nk,tol)
+    return _sign_sector_chern(H,operator,sign,nk=nk,**kwargs)
+
+
+def _require_split(H,operator,nk,tol):
+    """Raise unless the sign of P O P splits the occupied states over the
+    whole zone"""
+    gap = operator_gap(H,operator=operator,nk=nk)
+    if gap<tol: raise ValueError(_closed_gap_message
+          +"the smallest eigenvalue of that projection is "+str(gap))
+
+
+def _sign_sector_chern(H,operator,sign,**kwargs):
+    """get_chern_operator_sign_sector without the checks of the gaps"""
     from ..topology import mesh_chern
+    from .occstates import _check_hermitian
     if sign not in (1,-1):
         raise ValueError("sign must be 1 or -1, got "+str(sign))
     op = _hermitian_operator(H,operator)
-    if set(kwargs)<=set(["write"]): # the default mesh, see _sector_chern
-        c = _sector_chern(H,op,sign,nk,write=kwargs.get("write"))
-        if c is not None: return c
-    H = H.copy() # make a copy
-    focc = filter_state(H.get_operator("energy"),accept=lambda e: e<0.)
-    fop = filter_state(op,accept=lambda e: sign*e>0.)
-    H.os_gen = states_generator(H,filt=fop*focc)
-    return mesh_chern(H,nk=nk,**kwargs)
-
-
-def _sector_chern(H,op,sign,nk,write=None):
-    """The Chern number of get_chern_operator_sign_sector on the default
-    mesh of mesh_chern, every corner of the plaquettes diagonalized once.
-
-    mesh_chern takes the Berry curvature at k from the four corners
-    k +- 1/(2nk) of a plaquette, and with an os_gen it diagonalizes them
-    for every plaquette, four times each, and then filters the states
-    twice per corner. The corners are the nk x nk mesh shifted by
-    -1/(2nk), so here H(k) and P O P are diagonalized once per corner and
-    the fluxes of the same plaquettes are taken from those states
-    (topologytk.plaquette). The output files and the normalization are the
-    ones of mesh_chern. Returns None, for the general route, outside two
-    dimensions, below nk=2 or for a mesh with different numbers of points
-    per direction, and for a sector without states. Raises when the
-    number of states of the sector changes over the mesh, since the sector
-    is then not separated by a gap and its Chern number is not defined"""
-    from .. import filewrite,klist
-    from . import plaquette
-    from .occstates import _check_hermitian
-    if H.dimensionality!=2: return None # the general route
-    from ..kpointstk.kmesh import nk_per_direction
-    nks = nk_per_direction(nk,2)
-    if nks[0]!=nks[1] or nks[0]<2: return None # the general route too
-    nk = nks[0]
-    write = filewrite.resolve(write,True) # as mesh_chern
     hkgen = H.get_hk_gen()
     iden = np.identity(H.intra.shape[0],dtype=np.complex128)
-    qs = plaquette.mesh(nk,shift=(-0.5/nk,-0.5/nk)) # the corners
-    V = [[None]*nk for i in range(nk)]
-    for i in range(nk):
-        for j in range(nk):
-            k = qs[i,j]
-            es,vs = algebra.eigh(algebra.todense(hkgen(k)))
-            w = vs[:,es<0.] # the occupied states, as columns
-            o = np.array(algebra.todense(op(iden,k=k)))
-            m = np.conjugate(w).T@o@w # P O P
-            _check_hermitian(m) # as filter_state
-            ls,cs = np.linalg.eigh((m+np.conjugate(m).T)/2.)
-            V[i][j] = (w@cs[:,sign*ls>0.]).T # one state per row
-    ns = set(len(v) for row in V for v in row) # states of the sector
-    if len(ns)>1: raise ValueError(_closed_gap_message+"the number of "
-          +"states of one half changes between "+str(min(ns))+" and "
-          +str(max(ns))+" over the k-mesh")
-    if V[0][0].shape[0]==0: return None
-    fluxes = plaquette.mesh_berry_fluxes(V)[0]
-    bs = (fluxes*nk*nk).reshape(-1) # flux/(2dk)^2, the curvature at k
-    if write: # as mesh_chern writes them
-        ks = klist.kmesh(2,nk=nk) # the centers of the plaquettes
-        fo = open("BERRY_CURVATURE.OUT","w")
-        for (k,b) in zip(ks,bs):
-            fo.write(str(k[0])+"   "+str(k[1])+"   "+str(b)+"\n")
-        fo.close()
-    c = np.sum(bs)/(2.*np.pi*nk*nk)
-    if write: open("CHERN.OUT","w").write(str(c)+"\n")
-    return c
+    def states(k): # of the sector, one conjugated state per row
+        es,vs = algebra.eigh(algebra.todense(hkgen(k)))
+        w = vs[:,es<0.] # the occupied states, as columns
+        o = np.array(algebra.todense(op(iden,k=k)))
+        m = np.conjugate(w).T@o@w # P O P
+        _check_hermitian(m)
+        ls,cs = np.linalg.eigh((m+np.conjugate(m).T)/2.)
+        return np.conjugate(w@cs[:,sign*ls>0.]).T
+    H = H.copy() # make a copy
+    H.os_gen = states
+    return mesh_chern(H,**kwargs)
 
 
 def operator_gap(H,operator=None,nk=40):
@@ -215,10 +213,12 @@ def _check_insulator(H,nk=40):
     if nocc==0:
         raise ValueError("no state is occupied, every band is above the Fermi "
           "energy at zero, so there are no Chern numbers to split")
-    # a band that touches zero, as at a Dirac point, leaves no gap either, and
-    # rounding puts it on either side
-    from ..multicell import hopping_scale
-    tol = 1e-7*hopping_scale(H) + 1e-14*np.max(np.abs(es))
+    # two bands that touch, as at a Dirac point, leave no gap either
+    require_direct_gap(H,"a split of the occupied states",nocc=nocc,
+            energies=es,nk=nk)
+    # and neither does a band that touches zero, which rounding puts on
+    # either side
+    tol = touching_tolerance(H,es)
     edges = [] # (band, energy, k) that reach zero
     if nocc>0: # top of the highest occupied band
         e,k = _band_extremum(hkgen,d,nk,ks,es,nocc-1,1)
@@ -240,11 +240,9 @@ def split_chern(H,operator=None,nk=40,tol=1e-4,write=None):
     raising if P O P closes its gap in the Brillouin zone, or if the
     Hamiltonian is a metal. write goes to mesh_chern, which writes each
     sector's CHERN.OUT and BERRY_CURVATURE.OUT unless it is False"""
-    gap = operator_gap(H,operator=operator,nk=nk)
-    if gap<tol: raise ValueError(_closed_gap_message
-          +"the smallest eigenvalue of that projection is "+str(gap))
-    cp = get_chern_operator_sign_sector(H,operator,sign=1,nk=nk,write=write)
-    cm = get_chern_operator_sign_sector(H,operator,sign=-1,nk=nk,write=write)
+    _require_split(H,operator,nk,tol)
+    cp = _sign_sector_chern(H,operator,1,nk=nk,write=write)
+    cm = _sign_sector_chern(H,operator,-1,nk=nk,write=write)
     return (cp-cm)/2.
 
 

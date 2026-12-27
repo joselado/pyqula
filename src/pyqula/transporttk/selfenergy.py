@@ -24,18 +24,10 @@ def get_selfenergy(self,energy,lead=0,delta=None,pristine=False,numba=None):
    if self.use_minimal_selfenergy:
        return minimal_selfenergy(self,lead=lead,pristine=pristine)
    if delta is None:  delta = self.delta
-# if the interpolation function has been created
-   if self.interpolated_selfenergy:
-       raise NotImplementedError("the interpolated selfenergy is not "
-               "maintained anymore")
-       if lead==0: return np.array(self.selfgen[0](energy)) # return selfenergy
-       if lead==1: return np.array(self.selfgen[1](energy)) # return selfenergy
-# run the calculation
-   else:
-       (intra,inter,cou,scale,deltal) = _lead_matrices(self,lead,delta,pristine)
-       # the scale of the coupling is outside of the cache of the leads
-       return np.abs(scale)**2*lead_selfenergy(intra,inter,cou,energy=energy,
-                                               delta=deltal,numba=numba)
+   (intra,inter,cou,scale,deltal) = _lead_matrices(self,lead,delta,pristine)
+   # the scale of the coupling is outside of the cache of the leads
+   return np.abs(scale)**2*lead_selfenergy(intra,inter,cou,energy=energy,
+                                           delta=deltal,numba=numba)
 
 
 # The selfenergies of the leads are kept between calls, keyed on the content
@@ -175,6 +167,14 @@ def _solve_lead(intra,inter,cou,energy,delta,numba=None):
     return selfe*u
 
 
+def lead_green(intra,inter,energy=0.0,delta=1e-5):
+    """The bulk and the surface Green's function of a lead, solved in units
+    of the hopping, as _solve_lead"""
+    u = _binary_unit(intra,inter)
+    a,b = [np.asarray(algebra.todense(m))/u for m in (intra,inter)]
+    return [g/u for g in green_renormalization(a,b,energy=energy/u,delta=delta/u)]
+
+
 def lead_selfenergy(intra,inter,cou,energy=0.0,delta=1e-5,numba=None):
     """The selfenergy cou g cou^dag that a lead gives to the cell that it
     is coupled to by cou, _solve_lead, through the cache of the leads. See
@@ -249,32 +249,40 @@ def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False,
    """Batched version of get_selfenergy: same lead, many energies at once,
    using the numba prange-parallel Sancho-Rubio iteration
    (greentk.rg.green_renormalization_jit_batch). Does not support
-   use_minimal_selfenergy/interpolated_selfenergy -- those are cheap
+   use_minimal_selfenergy, which is cheap
    already and callers needing this batching (keldyshtk/current.py) never
-   set them. With strict=False an energy that the lead does not resolve
+   set it. With strict=False an energy that the lead does not resolve
    comes back as NaN instead of raising."""
-   if self.use_minimal_selfenergy or self.interpolated_selfenergy:
+   if self.use_minimal_selfenergy:
        raise NotImplementedError("the batched selfenergy does not support the "
-               "minimal or the interpolated selfenergy")
+               "minimal selfenergy")
    if delta is None: delta = self.delta
    (intra,inter,cou,scale,deltal) = _lead_matrices(self,lead,delta,pristine)
+   return np.abs(scale)**2*lead_selfenergy_batch(intra,inter,cou,energies,
+                                                 delta=deltal,strict=strict)
+
+
+def lead_selfenergy_batch(intra,inter,cou,energies,delta=1e-5,strict=True):
+   """lead_selfenergy at many energies, from the batched decimation. With
+   strict=False an energy that the lead does not resolve comes back as NaN
+   instead of raising"""
    # in units of the hopping, as _solve_lead, which solves again the
    # energies next to a state of the lead
    u = _binary_unit(intra,inter)
    energies = np.asarray(energies,dtype=np.float64)
    a,b = [np.asarray(algebra.todense(m))/u for m in (intra,inter)]
-   ggg,gr = green_renormalization_jit_batch(a,b,energies/u,delta=deltal/u,
+   ggg,gr = green_renormalization_jit_batch(a,b,energies/u,delta=delta/u,
                                             strict=False)
    size = np.max(np.abs(gr),axis=(1,2)) # NaN if not resolved
    c = np.asarray(algebra.todense(cou)) # dense, for the batched matmul
    out = c@(gr/u)@dagger(c) # selfenergy at every energy
    for i in np.where(~(size<=extended_size))[0]:
        try: out[i] = lead_selfenergy(intra,inter,cou,energy=energies[i],
-                                     delta=deltal)
+                                     delta=delta)
        except ValueError as err:
            if strict: raise err
            out[i] = np.nan
-   return np.abs(scale)**2*out
+   return out
 
 
 def minimal_selfenergy(self,lead=0,pristine=False):

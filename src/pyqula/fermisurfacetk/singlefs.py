@@ -106,7 +106,7 @@ def fermi_surface(h,write=None,output_file="FERMI_MAP.OUT",
         R = get_primal_mesh_map(h.geometry,reciprocal=reciprocal,k0=k0)
         k0 = np.zeros(3) # the shift is already in R
     # the broadening is resolved by the coarser of the two axes of the mesh
-    if delta is None: delta = 3./refine_delta*2./min(nks)
+    if delta is None: delta = scaled_energy(h,3./refine_delta*2./min(nks))
     k0 = np.array([k0[0],k0[1],0.])
     kfun = lambda r: R(np.array(r))+k0 # mesh coordinates to kpoint
     if backend=="qtci" and not _contour_is_connected(h,kxs,kys,kfun,delta):

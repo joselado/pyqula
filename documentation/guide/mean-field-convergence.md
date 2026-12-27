@@ -54,7 +54,8 @@ smaller `mix` helps when the loop oscillates around a solution. A second
 problem appears when two states, at $k$ and $-k$, sit exactly at the Fermi
 level, as for the polarized chain at $J_1=-6$ of
 [Spin-spin exchange](exchange.md#spin-spin-exchange) with `nk=60` or
-`nk=100`. At the default temperature, $T=10^{-7}$, a very small change of the mean field puts
+`nk=100`. At the default temperature, $T=10^{-7}$ in units of the hopping, a
+very small change of the mean field puts
 one of them below the Fermi level and the other one above. At the next
 iteration the two swap, so the loop oscillates forever and no `mix` helps. A
 small temperature, `T=0.01` in units of the hopping, smooths the occupation of

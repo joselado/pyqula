@@ -491,6 +491,10 @@ from the shared pivots too. Not measured.
 
 #### Band crossings
 
+These numbers are from before the bands were ordered by sectors, see "Crossings
+and Dirac points". The two spins of a collinear magnet now give fields without a
+kink.
+
 The fields are sorted by energy at each k, so where two bands cross they
 have a kink, as in the simplex DOS. None of the three benchmark states has
 a crossing. The square ferromagnet is a rigid spin split of one band. In
@@ -2535,3 +2539,101 @@ threads, where the old route threads and the new one does not: the timing
 of the review, with 7 to 9 directions and with 2 and 3, at 4 or more BLAS
 threads on an idle machine. If one product per direction wins there, the
 projector route goes and the one-direction case stops being a branch.
+
+## Crossings and Dirac points (nineteenth bug audit)
+
+Two repairs of the weights, both for bands that meet at a point of the mesh.
+
+### Bands that cross without mixing
+
+The bands are ordered by energy inside each sector of the Bloch Hamiltonian that
+never mixes with the others (`src/pyqula/dostk/bandsectors.py`), as in the DOS and
+in the response functions. The sectors are the spins of a collinear magnet and
+the folded momenta of a supercell. They come from the eigenvectors of a
+polynomial of H at four k-points, the product of two of them included. A linear
+combination is not enough for the Lieb lattice, whose flat level is a zero mode
+at every k.
+
+With the order by energy in the density matrix and the sectors in the response,
+the Goldstone mode of a collinear magnet had a residual. For the honeycomb
+lattice at half filling, with the splitting D=1 and nk=20, the moment was 0.060 and
+D times the transverse response 0.0458. Now both are 0.045814, equal to 1e-14, and
+the exact value is 0.0481. In a loop, the square lattice with U=8 at filling 0.2
+has no moment at nk=20, and its 2x2 cell at nk=10 had a moment of 0.063 per site.
+Now both have none and the same energy.
+
+A translation of the reciprocal lattice exchanges the folded momenta, so the
+cells at the end of the zone take their corners with the bands exchanged
+(`MeshCorners`), and the mesh is still diagonalized once.
+
+A Bogoliubov-de Gennes Hamiltonian keeps the order by energy, since its triangle
+is the step of exact diagonalization.
+
+An order parameter that grows couples the sectors. Above a coupling of about
+1e-6 of the hopping they are one sector. Below it the states still have the
+coupling while the bands follow the crossing. The density matrix is linear in the
+order parameter on both sides, but the slope is smaller below. For the square
+lattice at half filling in its 2x2 cell with a staggered onsite energy, at T=0.05,
+the polarization per site over the field is -0.445, -0.535 and -0.672 at nk=8, 12
+and 24 below 1e-6, and -1.53, -1.26 and -1.00 above it. Exact diagonalization on
+the same meshes gives -1.02, -0.93 and -0.88, and the converged value is -0.87. So
+the step falls with nk. At T=0 this lattice is nested, and above 1e-6 the result
+is the one of exact diagonalization on the same mesh. Close to a transition a loop
+that starts below 1e-6 can then lose the order that it finds from a larger seed. With
+U=1.2 at T=0.05 and nk=8 a seed of 1e-7 goes to zero, and seeds from 1e-5 to 0.5 give
+a moment of 0.222. With U=1.5 all four seeds give 0.282. At U=1, filling 0.4 and
+T=0.05, where there is no moment, the loop decays to zero. Before it went back and
+forth between two moments of opposite sign.
+
+A noise of the Hamiltonian far below 1e-6 leaves the sectors. Its couplings are not
+periodic, so the sectors that they connect are joined until a translation takes
+each group of them into a group. The honeycomb cells of 3x3, 6x6 and 10x10 have
+their 9, 36 and 100 sectors with a noise from 1e-10 to 1e-8. For a larger noise a
+large cell can become one sector, and its bands are ordered by energy.
+
+### A small mass at a Dirac point on the mesh
+
+A mass m opens a Dirac point at a point of the mesh. The two states are fully
+polarized there, and lose the polarization at a distance m/v, much shorter than
+the spacing of the mesh. The interpolation gives that polarization to all the
+simplices around the point, so the density matrix had a jump at m=0. On the
+honeycomb lattice at U=1.5 and filling 0.52 the loop stopped at a charge order
+n_A-n_B of -6.2e-3 at nk=9 and -8.7e-3 at nk=12 that does not exist. Now it is
+zero, and the density matrix and the local DOS are linear in m from 1e-9.
+`src/pyqula/dostk/bandtouching.py` has the construction. It reduces the difference
+between the weights of the two levels to the part of the star where their states
+keep the character of the point.
+
+A third level can be close to the two that touch. Then every pair of close levels
+is a conductance (1-F)/(2F) between their weights, with F the factor of the pair,
+and the weights of the point solve the equations of this network. With one factor
+after the other, two degenerate levels got different weights from the third one, and
+an infinitesimal field gave a finite order. In the Bernal bilayer with an interlayer
+hopping of 0.2, mu=0.6, nk=12 and T=0, the polarization of the layers over their
+potential was -6.9e5 at a potential of 1e-9. Now it is -0.601 at 1e-9 and -0.599 at
+1e-2, and exact diagonalization on a fine mesh gives -0.507. At nk=18 it is -0.506.
+The local DOS and the Green function are repaired in the same way.
+
+The states of two folded bands that cross keep their character, and a first version
+measured this from the overlaps of the eigenvectors. It is not needed: without it
+the slopes of the kagome and Lieb lattices at nk=12 go from -0.363 and -0.407 to
+-0.346 and -0.421, where exact diagonalization gives -0.346 and -0.422, and the loop
+above still decays.
+
+The energy of the kagome lattice is less stationary than with a plain average of
+the degenerate levels. The derivative of the energy with respect to an onsite
+field and the density matrix differ by 6e-4 to 1.5e-3 for a value of 0.65 at
+nk=12, and by 0 without the Bloechl correction before. This was measured with the
+first version.
+
+### What is left open
+
+- With the Fermi level inside a gap that the mesh does not resolve, the anomalous
+  Hall conductivity is finite but not quantized.
+
+The anomalous Hall conductivity had the same jump, with a wrong number that goes as
+1/m^2. Its repair is in `triangle_anomalous_hall.md`, "A Dirac point on the mesh".
+The response functions had it too. Their repair is in
+`tetrahedron_susceptibility.md`, "A Dirac point on the mesh". The width of the
+Hubbard poles in `kondotk/rotorspectrum.py` had it for a cell with the Dirac point
+at Gamma, and uses the average of this section.

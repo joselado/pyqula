@@ -97,8 +97,11 @@ Three numbers control the result:
 
 - `delta`: the energy resolution, the half width at half maximum of the peak
   of a single level. It is the same width that `delta` gives as a Lorentzian
-  in `mode="ED"`, so the two curves can be compared. The method uses
-  $n_{\rm pol}\approx 1.85\,s/\delta$ polynomials, so a sharper density of
+  in `mode="ED"`, so the two curves can be compared. The default is $0.01\,t$.
+  For a gap or for levels much smaller than that, give `delta`. If a field or an
+  onsite energy is much larger than $t$, the default needs a very large number
+  of polynomials and the code gives a warning. Give a larger `delta` then.
+  The method uses $n_{\rm pol}\approx 1.85\,s/\delta$ polynomials, so a sharper density of
   states costs more. The KPM peak is nearly a Gaussian, about 1.5 times
   taller than the Lorentzian and without its long tails.
 - `ntries`: the number of random vectors $R$. The noise in `y` goes as
@@ -113,9 +116,9 @@ Three numbers control the result:
 $2\pi t/N\approx 6\times10^{-5}$ in the middle of the band, otherwise `y` shows the
 single levels of the finite chain. The spectrum must be inside $[-s,s]$,
 since $T_m(x)$ grows exponentially outside $[-1,1]$. The default is
-`scale=10` in units of the hopping. A Hamiltonian with a larger spectrum, for
-example with a large onsite energy or exchange field, needs a larger
-`scale`. If `scale` is too small, the code raises a `ValueError`.
+$10\,t$, with $t$ the largest hopping, and more for a Hamiltonian that can have a
+larger spectrum, for example with a large onsite energy or exchange field. You
+can also give `scale`. If it is too small, the code raises a `ValueError`.
 
 ### Green's functions between two sites
 

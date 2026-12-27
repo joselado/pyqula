@@ -199,3 +199,45 @@ def test_drude_peak_of_a_chain_at_the_defaults():
     s = h.get_optical_conductivity(energies=[0.])[1][0,0,0].real
     W = h.get_sum_rule_weight(nk=400, T=0.1)[0,0] # T = delta = 0.1
     assert np.isclose(s*0.1, W, rtol=1e-3)
+
+
+def test_drude_peak_of_a_metal_at_the_default_mesh():
+    """The dc conductivity of a metal is the Drude weight over delta. The
+    Fermi surface at T = 0.1 is narrower than the spacing of the default
+    mesh, so its weight has to come from the sum rule. The oracle is the sum
+    over the Fermi surface on a mesh fine enough for it"""
+    T = delta = 0.1
+    h = geometry.triangular_lattice().get_hamiltonian(has_spin=False)
+    h.shift_fermi(-2.)
+    s = conductivity.optical_conductivity(h, energies=[0.], T=T,
+            delta=delta)[1][0]
+    g = h.geometry
+    a = np.array([g.a1, g.a2, g.a1+g.a2])[:,0:2] # the three hoppings
+    assert np.allclose(np.linalg.norm(a, axis=1), 1.)
+    x = 2*np.pi*np.arange(400)/400
+    p1, p2 = np.meshgrid(x, x) # K.a1 and K.a2
+    p = np.array([p1.ravel(), p2.ravel(), (p1+p2).ravel()])
+    e = 2*np.sum(np.cos(p), axis=0) - 2.
+    v = -2*a.T@np.sin(p) # dE/dK
+    df = 1./(4*T*np.cosh(e/(2*T))**2) # -df/dE
+    area = abs(np.linalg.det(a[0:2]))
+    drude = (v*df)@v.T/p.shape[1]/area
+    assert np.max(np.abs(s[0:2,0:2]-drude/delta)) < 1e-2*drude[0,0]/delta
+
+
+def test_undoped_graphene_at_zero_temperature_at_the_default_mesh():
+    """The Dirac point is not a point of the default mesh, so at T = 0 the
+    conductivity has to be the universal 1/8"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    kw = dict(energies=[0.], T=0., delta=0.1, component="xx")
+    s = conductivity.optical_conductivity(h, **kw)[1][0].real
+    assert abs(s-1./8.) < 5e-3
+
+
+def test_drude_peak_of_a_band_window_at_zero_temperature_is_reported():
+    """With a band window the Drude weight is a sum over a Fermi surface of
+    width T, and at T = 0 a metal would lose its peak in silence"""
+    h = geometry.triangular_lattice().get_hamiltonian(has_spin=False)
+    with pytest.warns(UserWarning, match="T=0"):
+        conductivity.optical_conductivity(h, energies=[0.], nk=10, T=0.,
+                ewindow=[-10.,10.])

@@ -14,6 +14,9 @@ import numpy as np
 # mean-field loop, and on a superconductor it conserves the charge. A
 # Hamiltonian that is the same for the two spins, and a spinless one,
 # keep the vertex of the charge alone, which is exact there.
+# An interaction between sites that the mean-field loop recorded (V1, J1) is
+# dressed in the pair basis with its Fock term (chitk.pairchi,
+# _loop_interaction below), as the spin response does.
 # Either way the result is an N-dimensional (one entry per site) matrix,
 # NOT the 2N spin-orbital one scftk.spinspin._build_density_v returns for
 # Hartree-Fock decoupling, so that helper cannot be reused as-is here; _density_v below
@@ -96,9 +99,10 @@ def _onsite_route(h,V1,V2,V3,U,Vr,vself=None):
 
     U=None takes the recorded onsite interaction, and zero without one. A
     U that is not the recorded one is refused, and so is a U on a spinless
-    Hamiltonian, where n_i n_i = n_i is a one-body term with no kernel. An
-    interaction between sites in the record and the spinon saddle have no
-    recorded onsite interaction here and keep the U of the call"""
+    Hamiltonian, where n_i n_i = n_i is a one-body term with no kernel. The
+    spinon saddle has no recorded onsite interaction here and keeps the U
+    of the call. A recorded interaction between sites does not come here
+    (_loop_interaction)"""
     from ..scftk.densitydensity import obj2geometryarray, reject_spinless_U
     from . import channelchi
     n = len(h.geometry.r)
@@ -165,17 +169,89 @@ def _bond_interaction(h1,V1,V2,V3,Vr,rcut):
     return bonds,vself
 
 
-def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
+def _loop_interaction(h,V1,V2,V3,U,Vr,rcut):
+    """True when the mean-field loop of h recorded an interaction between
+    sites, so that the charge response is summed in the pair basis with the
+    whole interaction of the loop, as the spin response is
+    (chitk.spinchi._use_pair_basis). The interaction of a call, U or the
+    bonds V1, V2, V3 and Vr, is then compared with the recorded one, and
+    another one is refused: the response would not be the derivative of any
+    mean field. V1, V2, V3 and Vr are compared together, one of them left
+    out counting as zero"""
+    from .spinchi import _use_pair_basis
+    if not _use_pair_basis(h): return False
+    from ..scftk.densitydensity import obj2geometryarray, reject_spinless_U
+    if U is not None: reject_spinless_U(h,obj2geometryarray(U,h.geometry))
+    given = [x is not None for x in (V1,V2,V3,Vr)]
+    if U is None and not any(given): return True # the one of the loop
+    if h.has_eh: return True # refused by the pair basis itself
+    from ..bsetk.interaction import V2dict
+    ch = getattr(h,"Vchannels",None) # the density part of the record
+    V = h.V if ch is None else ch.get("d",None)
+    n = len(h.geometry.r)
+    loop = {(0,0,0):np.zeros((n,n))} # as _density_v writes it
+    for (d,m) in ({} if V is None else V2dict(V)).items():
+        d = tuple(int(x) for x in d)
+        if h.has_spin: # the mean over the spins, twice the stored value,
+            # and the up-down entries, U/2 on a site
+            s = m.reshape((n,2,n,2)).real
+            loop[d] = 2.*np.mean(s,axis=(1,3))
+            if d==(0,0,0): np.fill_diagonal(loop[d],
+                    np.diag(s[:,0,:,1] + s[:,1,:,0])/2.)
+        else: loop[d] = 2.*m.real
+    if not h.has_spin: np.fill_diagonal(loop[(0,0,0)],0.) # one-body term
+    vals = [0. if x is None else x for x in (V1,V2,V3,U)]
+    call = _density_v(h,*vals,Vr,rcut=rcut)
+    zero = np.zeros((n,n))
+    dv,scale = zero,1e-300 # the largest difference, bond by bond
+    onsite = np.identity(n)==1.
+    for d in set(loop) | set(call):
+        (a,b) = (loop.get(d,zero),np.real(call.get(d,zero)))
+        same = onsite & (d==(0,0,0)) # a site with itself
+        skip = (same & (U is None)) | (~same & (not any(given)))
+        diff = np.where(same,2.,1.)*np.abs(a-b) # the site holds U/2
+        dv = np.maximum(dv,np.where(skip,0.,diff))
+        scale = max(scale,np.max(np.abs(a)))
+    if np.max(dv)>1e-8*scale:
+        raise ValueError("the interaction of the call is not the one of "
+                "the mean field this Hamiltonian comes from (they differ "
+                "by up to "+str(np.max(dv))+" on a pair of sites). The "
+                "dressed charge response is the derivative of that mean "
+                "field only with the interaction that made it; leave U, "
+                "V1, V2, V3 and Vr out to take the recorded one, or use "
+                "h.get_chi() for the bare response")
+    return True
+
+
+def densitychi_RPA(h,V1=None,V2=None,V3=None,U=None,Vr=None,rcut=None,
+        **kwargs):
     """Return the density (charge) RPA response function for a
     V1/V2/V3 neighbor-shell (+ onsite U, + optional general Vr(r))
     density-density interaction, U sum_i n_iup n_idn + sum_s V_s
     sum_<ij>_s n_i n_j with each bond counted once -- the U/V1/V2/V3 of
     scftk.densitydensity.Vinteraction/VJinteraction and of
     bsetk.interaction.density_interaction, whose Vr this one shares too
-    (see _density_v for the SCF's Vr). V1, V2, V3 and Vr are those of the
-    call and enter with their Hartree term only, so they can dress the
-    bare susceptibility of any Hamiltonian. rcut is the range of Vr, as in
+    (see _density_v for the SCF's Vr). rcut is the range of Vr, as in
     Vinteraction.
+
+    With an interaction between sites recorded by the mean-field loop of h
+    (V1, Vr, J1) the response is the derivative of that loop, whatever
+    its state: the whole recorded interaction with its Hartree and Fock
+    terms, summed in the pair basis (chitk.pairchi.pair_chi_rpa) at the
+    temperature, the occupations, the k-mesh and the ensemble of the loop,
+    as the spin response of the same state
+    (chitk.spinchi._pair_route_response). On a honeycomb lattice with a
+    charge order (V1=0.4, onsite 0.3, sublattice imbalance 0.4, T=0.15,
+    nk=8, fermi=0.) the compressibility is -0.91251, the derivative of the
+    loop, where the Hartree term of V1 alone gives -0.90602 and the bare
+    response -1.18637. Nothing has to be given in the call, and a U, V1,
+    V2, V3 or Vr that is not the recorded one raises ValueError
+    (_loop_interaction). A Nambu Hamiltonian raises NotImplementedError, as
+    for the spin: the pair basis has no pairing channel.
+
+    For any other Hamiltonian V1, V2, V3 and Vr are those of the call, zero
+    by default, and enter with their Hartree term only, so they can dress
+    the bare susceptibility of any Hamiltonian.
 
     At w>0 the response at q holds the excitations of momentum -q, as in
     chitk.chiAB.chiAB_q, so the plasmon that plasmon_bands gives at q is in
@@ -198,11 +274,8 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
      - without a recorded interaction (a Hamiltonian that comes from no
        loop, a field or a gap set by hand) the U of the call is used, at
        T=delta when T is not given
-     - a recorded interaction between sites (a loop with V1 or J1) and
-       the spinon saddle are not read: they keep the U of the call and
-       the vertex of the charge alone. So the default call is dressed on
-       a state converged with U and is the bare response on a state
-       converged with U and V1
+     - the interaction of the spinon saddle is not read: it keeps the U
+       of the call and the vertex of the charge alone
      - a nonzero U on a spinless Hamiltonian raises ValueError, as in the
        mean field: n_i n_i = n_i there, a one-body term with no kernel
 
@@ -253,6 +326,11 @@ def densitychi_RPA(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,rcut=None,**kwargs):
        charge, and neither does the response
      - V1, V2, V3 and Vr are refused: the loop decouples a bond in the
        Fock and in the pairing channel, which the site basis cannot carry"""
+    if _loop_interaction(h,V1,V2,V3,U,Vr,rcut): # the pair basis
+        from .spinchi import _pair_route_response
+        one = np.identity(2 if h.has_spin else 1,dtype=np.complex128)
+        return _pair_route_response(h,[one],[one],what="charge",**kwargs)
+    (V1,V2,V3) = [0. if x is None else x for x in (V1,V2,V3)]
     h1 = h.get_multicell().get_dense()
     (bonds,vself) = _bond_interaction(h1,V1,V2,V3,Vr,rcut)
     (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr,vself)
@@ -294,22 +372,26 @@ def _charge_alone(h1,V,q=None,**kwargs):
     return es,dress(chi0,Vq) # chi0 (1 - V chi0)^-1, one batched solve
 
 
-def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
+def plasmon_bands(h,V1=None,V2=None,V3=None,U=None,Vr=None,qpath=None,nq=None,
         rcut=None,write=None,**kwargs):
     """Return the plasmon/charge-order bands: the poles of the dressed
     charge response densitychi_RPA for a V1/V2/V3/U/Vr density-density
     interaction, scanned along a q-path -- the charge-channel analog of
-    spinchi.magnon_bands. The interaction is the one of densitychi_RPA:
-    V1, V2, V3 and Vr are those of the call, and U=None is the onsite
-    interaction recorded by the mean-field loop of h, at the temperature
-    of that loop, or none.
+    spinchi.magnon_bands. The interaction is the one of densitychi_RPA: the
+    one recorded by the mean-field loop of h, at the temperature and on the
+    k-mesh of that loop, and V1, V2, V3 and Vr of the call when the loop
+    recorded no interaction between sites.
 
     The kernel is the one of that response. For a Hamiltonian that is the
     same for the two spins, and for a spinless one, it is the kernel of
     the charge alone, 1 - V(q)*chi0(q,omega). For an onsite U on any other
     spinful Hamiltonian it is the kernel of the charge and the spin of
-    every site together, and the zeros returned are those whose mode is
-    mostly charge (chitk.channelchi.kernel_poles): a longitudinal mode of
+    every site together, and for a recorded interaction between sites the
+    ladder of the pair basis (chitk.pairchi.pair_charge_poles), with 100
+    energies from 0 to 3 times the largest hopping by default, as in
+    magnon_bands. The zeros returned
+    are those whose mode is mostly charge
+    (chitk.channelchi.kernel_poles): a longitudinal mode of
     a magnetized state moves Sz and the charge together, and it is
     returned here when the two spin species move in phase and by
     get_magnon_bands when they move out of phase. In a metal these
@@ -338,6 +420,14 @@ def plasmon_bands(h,V1=0.,V2=0.,V3=0.,U=None,Vr=None,qpath=None,nq=None,
     from .spinchi import _map_over_q, _path_kwargs
     from . import channelchi
     channelchi.refuse_pole_scan(h,"the scan of the plasmon bands")
+    if _loop_interaction(h,V1,V2,V3,U,Vr,rcut): # the pair basis
+        from .spinchi import _pair_route_kwargs
+        from .pairchi import plasmon_bands_pair
+        if "q" in kwargs: raise ValueError("plasmon_bands scans a q-path, "
+                "pass qpath or nq rather than q")
+        return plasmon_bands_pair(h,qpath=qpath,nq=nq,write=write,
+                **_pair_route_kwargs(h,kwargs,scan=True,what="charge"))
+    (V1,V2,V3) = [0. if x is None else x for x in (V1,V2,V3)]
     h1 = h.get_multicell().get_dense()
     (bonds,vself) = _bond_interaction(h1,V1,V2,V3,Vr,rcut)
     (v,Us,recorded) = _onsite_route(h,V1,V2,V3,U,Vr,vself)

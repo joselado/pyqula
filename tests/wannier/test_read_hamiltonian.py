@@ -4,7 +4,7 @@ site per orbital."""
 import numpy as np
 import pytest
 
-from pyqula import geometry, wannier
+from pyqula import geometry, topology, wannier
 
 WIN = """begin unit_cell_cart
 ang
@@ -119,3 +119,30 @@ def test_a_three_dimensional_cell_with_tilted_vectors():
     hc = geometry.cubic_lattice().get_hamiltonian(has_spin=False)
     Dc = hc.get_drude_weight(nk=16, T=0.5)
     assert np.allclose(D, Dc, rtol=1e-2, atol=1e-6)
+
+
+def test_the_invariant_of_a_spinful_file():
+    """The Kane-Mele model written as a file with spinors has its Z2 number
+    when it is read back. Read as spinless it would have the Chern number,
+    which is zero with time reversal"""
+    g = geometry.honeycomb_lattice()
+    g.get_fractional()
+    hkm = g.get_hamiltonian(has_spin=True)
+    hkm.add_kane_mele(0.1)
+    with open("hr.dat", "w") as f:
+        for d, m in hkm.get_multihopping().get_dict().items():
+            for (i, j), t in np.ndenumerate(np.asarray(m)):
+                f.write("%d %d %d %d %d %.10f %.10f\n"%(
+                    *d, i + 1, j + 1, t.real, t.imag))
+    with open("wannier.win", "w") as f:
+        f.write("spinors = .true. ! both spins\nbegin unit_cell_cart\n"
+                + "\n".join("%.10f %.10f %.10f"%tuple(a)
+                            for a in (g.a1, g.a2, g.a3))
+                + "\nend unit_cell_cart\nbegin projections\nC:pz\n"
+                "end projections\nbegin atoms_frac\n"
+                + "".join("C %.10f %.10f 0.0\n"%tuple(r[0:2]) for r in g.frac_r)
+                + "end atoms_frac\n")
+    h = wannier.read_hamiltonian("hr.dat")
+    assert len(h.geometry.r) == 2  # one site per orbital of both spins
+    for hi in (h, wannier.read_multicell_hamiltonian("hr.dat", has_spin=True)):
+        assert topology.z2_invariant(hi, nk=20, nt=20) == -1  # topological

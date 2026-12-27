@@ -39,3 +39,25 @@ def test_ewindow_selects_the_same_bands_as_operator_berry_bands():
     assert not np.isclose(ref, np.sum(bs[es <= 0.])) # and drop something
     got = topology.operator_berry(h, k=K, ewindow=fwin)
     assert np.isclose(got, ref, rtol=1e-10, atol=1e-12)
+
+
+def test_the_curvature_of_a_degenerate_level_has_no_basis():
+    """The Kane-Mele model is two copies of the Haldane model with opposite
+    mass, so the bands of each doublet have the curvatures +-Omega of the
+    Haldane model, whatever the spin axis is. Inside a doublet the states of
+    the diagonalization are any combination of the two. With Rashba coupling
+    the four levels at Gamma form Kramers doublets, whose curvature is finite
+    although the velocities do not commute inside the doublet"""
+    g = geometry.honeycomb_lattice()
+    h0 = g.get_hamiltonian(has_spin=False)
+    h0.add_haldane(0.1)
+    omega = abs(topology.operator_berry_bands(h0, k=K)[1][0])
+    h = g.get_hamiltonian()
+    h.add_kane_mele(0.1)
+    h.global_spin_rotation(vector=[1., 0.3, 0.], angle=0.23)
+    bs = topology.operator_berry_bands(h, k=K)[1]
+    assert omega > 0.1
+    assert np.allclose(bs, [-omega, omega, -omega, omega], rtol=1e-6)
+    h.add_rashba(0.3)
+    bs = topology.operator_berry_bands(h, k=[0., 0.])[1]
+    assert np.max(np.abs(bs)) < 1.

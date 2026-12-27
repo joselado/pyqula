@@ -94,7 +94,8 @@ def largest_hopping(h):
     energy, an exchange field, an onsite spin-orbit coupling, an s-wave
     pairing) do not enter, since a strong potential on a few sites says
     nothing about the bands of the other ones. Without any hopping it is
-    the largest onsite term, without the mean onsite energy"""
+    the largest onsite term, without the mean onsite energy. A hopping that is
+    only rounding, as in h-h, counts as none"""
     hops = h.get_multihopping().get_dict()
     (n,ns) = (h.intra.shape[0],len(h.geometry.r))
     nb = n//ns if n%ns==0 else 1 # orbitals per site, spin and Nambu included
@@ -102,8 +103,10 @@ def largest_hopping(h):
         if tuple(d)!=(0,0,0): return _max_abs(m)
         m = coo_matrix(m)
         return np.max(np.abs(m.data[m.row//nb!=m.col//nb]),initial=0.)
+    rounding = 1e-12*max(_max_abs(m) for m in hops.values())
     s = max(between_sites(d,m) for (d,m) in hops.items())
-    return float(s) if s>0. else float(_largest_element(h))
+    if s<=rounding: s = _largest_element(h) # no hopping
+    return float(s) if s>rounding else 0.
 
 
 def energy_error(h):

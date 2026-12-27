@@ -65,3 +65,21 @@ def test_supercell_with_mixed_site_order_is_refused():
                           else hc.intra)[np.ix_(p, p)]
     with pytest.raises(ValueError, match="not first neighbors"):
         heterostructures.build(h, h, central=[hc])
+
+
+def test_one_given_coupling_leaves_the_other_one_as_it_is():
+    """With only one of the two couplings given, the other is the hopping of
+    the lead on the cell of the central region that touches it. The oracle is
+    the sliced junction, where both are the hoppings of the leads"""
+    g, h = _ribbon()
+    hc = _central(g)
+    ref = heterostructures.build(h, h, central=[hc])
+    n, N = h.intra.shape[0], hc.intra.shape[0]
+    t = np.asarray(h.get_no_multicell().inter)
+    right, left = np.zeros((N, n), dtype=complex), np.zeros((N, n), dtype=complex)
+    right[N-n:] = t
+    left[:n] = t.conj().T
+    for kw in [dict(right_coupling=right), dict(left_coupling=left)]:
+        ht = heterostructures.build(h, h, central=[hc], **kw)
+        for e in ENERGIES:
+            assert np.isclose(ht.landauer(e), ref.landauer(e), rtol=1e-6)

@@ -159,6 +159,7 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c, span=(0.0, 0.0)):
 
     Returns one function of the energies for every selected moment."""
     from ..dostk import simplexdos
+    from ..dostk.bandtouching import average_levels, neighbor_mean
     hop = {}
     fsites = [p[1] for p in pairs]
     norb = h.intra.shape[0]
@@ -191,7 +192,8 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c, span=(0.0, 0.0)):
     def modes(nk):
         """Bands e[k, n] of the conduction block on the uniform mesh and
         the weights W[k, n, j] of the channel of every selected moment,
-        summed over the spin and averaged over degenerate multiplets"""
+        summed over the spin and averaged over degenerate multiplets, and
+        with a smaller difference between two bands that nearly touch"""
         ks = simplexdos.uniform_mesh(dim, nk)
         es, W = [], []
         for c in range(0, len(ks), 4096): # pieces of the mesh
@@ -204,8 +206,8 @@ def hubbard_widths(h, pairs, sites, delta, gamma_c, span=(0.0, 0.0)):
                 for cols in fcol], axis=2))
         es = np.ascontiguousarray(np.concatenate(es))
         W = np.ascontiguousarray(np.concatenate(W).astype(np.complex128))
-        simplexdos._multiplet_average(es, W,
-                simplexdos._degeneracy_tol(es, scale))
+        average_levels(es, neighbor_mean(simplexdos.simplices(dim, nk)[0], es),
+                W, simplexdos._degeneracy_tol(es, scale))
         return es, W
 
     def smooth(g, de):
@@ -352,7 +354,7 @@ def incoherent_poles(h, pairs, sites, degenerate, gamma, delta=None,
     return out
 
 
-def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
+def rotor_spectral_function(h, kpath=None, energies=None, delta=None,
         site=None, green=False, nk=100, ne=400, emax=None, gamma_c=0.0,
         gamma_f=0.0):
     """Spectral functions of the conduction electron c and of the f
@@ -370,7 +372,8 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
         Default: ne points from -emax to emax, with emax given or 1.2 times
         the largest energy of a pole at the first k-point and of the
         Hubbard bands, plus 10*delta.
-    delta: Lorentzian broadening of the levels.
+    delta: Lorentzian broadening of the levels. Default: 0.02 times the
+        largest hopping of the conduction electrons.
     site: index of a moment, or a list of them. Default: the average over
         the moments of the cell.
     green: if True, return the retarded Green functions, complex, with
@@ -407,6 +410,7 @@ def rotor_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     what = "the spectral function of the slave-rotor mean field"
     pairs = get_anderson_pairs(h, what)
     sites = pairstk.select_sites(site, len(pairs))
+    if delta is None: delta = pairstk.scaled_energy(h, pairs, 2e-2)
     if not delta > 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "levels; got "+str(delta))

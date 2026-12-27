@@ -381,13 +381,16 @@ def surface_multienergy(h1,k=[0.0,0.,0.],energies=[0.0],reverse=True,**kwargs):
 
 def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
                              gtype="bulk",
-                             gf_mode="renormalization",chain_error=None):
-  """Calculates the selfenergy of a certain supercell. chain_error is the
-  threshold of the decimations, see bloch_selfenergy"""
+                             gf_mode="renormalization",error=1e-3,
+                             chain_error=None):
+  """Calculates the selfenergy of a certain supercell. error and
+  chain_error, the one of the decimations, are the ones of
+  bloch_selfenergy"""
   h = h.get_dense() # dense mode
   if nsuper==1: # a single unit cell 
       return bloch_selfenergy(h,energy=e,delta=delta,nk=nk,
-              mode=gf_mode,gtype=gtype,chain_error=chain_error)
+              mode=gf_mode,gtype=gtype,error=error,
+              chain_error=chain_error)
   if gtype!="bulk": raise NotImplementedError("supercell_selfenergy only implemented for gtype='bulk'")
   if h.dimensionality>2: raise NotImplementedError("supercell_selfenergy only implemented for dimensionality<=2")
   ez = e + 1j*delta # create complex energy
@@ -396,7 +399,7 @@ def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
   # whole zone it replaces was far from converged at small delta
   from .greentk.supercell import supercell_green
   g = supercell_green(h,nsuper,energy=e,delta=delta,nk=nk,mode=gf_mode,
-          chain_error=chain_error)
+          error=error,chain_error=chain_error)
   # create hamiltonian of the supercell
   from .embedding import onsite_supercell
   intrasuper = onsite_supercell(h,nsuper)
@@ -452,8 +455,11 @@ def green_generator(h,nk=20):
       wfs[ii,:,:] = wfstmp.transpose().copy() # copy
   # All the wavefunctions have been calculate
   # Now create the output function
-  def getgreen(energy,delta=0.001):
+  def getgreen(energy,delta=None):
     """Return the Green function"""
+    if delta is None:
+        from .topologytk.green import scaled_energy
+        delta = scaled_energy(h,0.001)
     zero = np.array(np.zeros(shape,dtype=np.complex128)) # zero matrix
     zero = getgreen_jit(wfs,es,energy,delta,zero)
     ediag = np.array(np.identity(shape[0]))*(energy + delta*1j)
@@ -477,7 +483,7 @@ def getgreen_jit(wfs,es,energy,delta,zero):
 
 
 
-def green_operator(h0,operator=None,e=0.0,delta=1e-3,nk=100,
+def green_operator(h0,operator=None,e=0.0,delta=None,nk=100,
         gmode="adaptive"):
     """Return the integration of an operator times the Green function
 
@@ -485,7 +491,11 @@ def green_operator(h0,operator=None,e=0.0,delta=1e-3,nk=100,
     here and never forwarded to bloch_selfenergy, which then quietly used
     its own default. Note that with the default gmode="adaptive" the
     integration is error-controlled rather than performed on a fixed mesh,
-    so nk only bites for gmode="full" and gmode="renormalization"."""
+    so nk only bites for gmode="full" and gmode="renormalization". delta is
+    the broadening, by default 1e-3 times the largest hopping."""
+    if delta is None:
+        from .topologytk.green import scaled_energy
+        delta = scaled_energy(h0,1e-3)
     if operator is not None: # get the operator
         operator = h0.get_operator(operator)
     h = h0.copy()
@@ -516,7 +526,7 @@ def green_operator(h0,operator=None,e=0.0,delta=1e-3,nk=100,
     return out
 
 
-def green_operator_batch(h0,energies,operator=None,delta=1e-3,nk=100,
+def green_operator_batch(h0,energies,operator=None,delta=None,nk=100,
         gmode="adaptive"):
     """green_operator at every energy of energies, as an array.
 
@@ -525,6 +535,9 @@ def green_operator_batch(h0,energies,operator=None,delta=1e-3,nk=100,
     diagonalization of the nk^3 mesh instead of one per energy. Every
     other mode calls green_operator energy by energy through
     parallel.pcall, the same numbers as before."""
+    if delta is None:
+        from .topologytk.green import scaled_energy
+        delta = scaled_energy(h0,1e-3)
     if gmode!="triangle":
         from . import parallel
         return np.array(parallel.pcall(lambda e: green_operator(h0,

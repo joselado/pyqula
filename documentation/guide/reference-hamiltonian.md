@@ -68,15 +68,16 @@ Optional arguments:
   `"unfold"` to unfold the bands of a supercell, or
   `h.get_operator("unfold",g0=g0,envelope=w)` for a finite system cut from
   the lattice of `g0`, with the k-path in the coordinates of `g0`
-- energies, delta, nk: energies, broadening $\delta$ and number of
-  k-points
+- energies, delta, nk: energies, broadening $\delta$, by default $0.01\,t$ with
+  $t$ the largest hopping, and number of k-points
 - mode="ED": `"ED"` (diagonalization), `"green"` (Green's function) or
   `"KPM"` (Chebyshev expansion, for large unit cells)
 - frand=None: generator of the random vectors of the KPM trace, only with
   `mode="KPM"`
-- scale=10, ntries=10: only with `mode="KPM"`, the largest energy of the
+- scale=None, ntries=10: only with `mode="KPM"`, the largest energy of the
   expansion, which has to hold the whole spectrum, and the number of random
-  vectors
+  vectors. By default the scale follows the Hamiltonian, see
+  [Kernel polynomial method](kpm.md)
 - biorthogonal=False: non-Hermitian Hamiltonians only, use the
   Green's-function spectral function
 - write=True: also write `KDOS_BANDS.OUT`
@@ -95,7 +96,8 @@ integral over energy is the number of states per unit cell. See
 Optional arguments:
 
 - energies: array of energies
-- delta=None: broadening. By default `5/nk`, so 0.05 for `nk=100`. With
+- delta=None: broadening. By default $5t/$`nk`, with $t$ the largest hopping, so
+  $0.05\,t$ for `nk=100`. With
   one number per direction, the smallest one sets it. A broadening smaller than
   the level spacing of the k-mesh shows the mesh, not the physics
 - mode="ED": `"ED"`, `"KPM"`, `"adaptive"`, `"Green"` or `"RG"` (see
@@ -165,8 +167,8 @@ the interacting energy, with the double counting removed, is returned by
 `h.get_mean_field_hamiltonian(...,return_total_energy=True)`.
 
 After a mean-field calculation with `integration="triangle"` or `"qtci"`, the
-energy on its k-mesh is integrated over the triangles too. A supercell of
-that state has other triangles, and after `h.setup_nambu_spinor()` the
+energy on its k-mesh is integrated over the triangles too. A tilted supercell
+of that state has another k-mesh, and after `h.setup_nambu_spinor()` the
 k-points are summed. So to compare their energy with the one of the original
 Hamiltonian, sum the same k-points in both, with the keyword `kp`:
 
@@ -345,7 +347,8 @@ dimension and the symmetry of the Hamiltonian:
 The keywords are the ones of that invariant: `nk` for a Chern number in 2D
 and a Berry phase, `nk` and `nt` for the $Z_2$ in 2D and for both in 3D.
 
-A 0D Hamiltonian raises `ValueError`. See
+A 0D Hamiltonian raises `ValueError`, and so does a system where the occupied
+bands touch the ones above them, such as a Weyl semimetal in 3D. See
 [Topological invariants](topological-invariants.md).
 
 
@@ -841,12 +844,12 @@ as a matrix in the basis of the unit cell.
 Optional arguments
 
 - energy=0.0: the energy $\omega$
-- delta=1e-5: the imaginary part $\delta$
+- delta=None: the imaginary part $\delta$, by default $10^{-5}t$ with $t$ the
+  largest hopping
 - mode="adaptive": how the integral over $\mathbf k$ is done, `"adaptive"`
   (with error control), `"full"` (a fixed mesh of `nk` points per direction),
   `"renormalization"` (in 2D, a fixed mesh along the first direction only) or
-  `"triangle"` (tetrahedra, the one for 3D). `"triangle"` is wrong at an energy
-  where the folded bands of a supercell cross, so use the primitive cell
+  `"triangle"` (tetrahedra, the one for 3D)
 - nk=100: the k-mesh of the three modes with a fixed mesh, one number or one
   per direction
 - gtype="bulk": `"bulk"` or `"surface"` Green's function
@@ -911,9 +914,9 @@ on every site. This is what STM measures. See
 Optional arguments:
 
 - e: the energy $\omega$ (`energy` is also accepted)
-- delta=None: broadening $\delta$, by default 0.001 in 0D and 1D, $0.05\,t$ in
-  2D and $0.17\,t$ in 3D, with $t$ the largest hopping, and `5/nk` when you give
-  `nk`. With `mode="KPM"` it is
+- delta=None: broadening $\delta$, by default $0.001\,t$ in 0D and 1D,
+  $0.05\,t$ in 2D and $0.17\,t$ in 3D, with $t$ the largest hopping, and
+  $5t/$`nk` when you give `nk`. With `mode="KPM"` it is
   the energy resolution, with `npol=200` polynomials by default
 - nk=None: number of k-points per direction. It asks for the sum over that
   k-mesh when `mode` is not given
@@ -932,8 +935,8 @@ Optional arguments:
   also taken when you give `nk`, `ks` or `num_bands`, for an operator that
   depends on k, and for a non-Hermitian Hamiltonian
 - integration=None: how the k-mesh is summed, `"grid"`, `"triangle"` (linear
-  interpolation of the bands) or `"qtci"` (2D only). The last two are wrong at an
-  energy where the folded bands of a supercell cross, so use the primitive cell
+  interpolation of the bands) or `"qtci"` (2D only). The last two lose weight at an
+  energy where two bands touch at points or along lines, such as a Dirac point
 - num_bands=None: compute only this many states around `e`. The tails of the
   other states are missing, so `delta` has to be small
 - npol, kpm_radius, scale, kpm_prec: only for `mode="KPM"`, the number of
@@ -959,8 +962,8 @@ Compute the LDOS at many energies. Returns `(x,y,energies,ldos)`, with
 Optional arguments:
 
 - energies=linspace(-1,1,100): the energies
-- delta=None: broadening, by default 0.01 in 0D and 1D, $0.05\,t$ in 2D and
-  $0.17\,t$ in 3D, and `5/nk` when you give `nk`
+- delta=None: broadening, by default $0.01\,t$ in 0D and 1D, $0.05\,t$ in 2D
+  and $0.17\,t$ in 3D, and $5t/$`nk` when you give `nk`
 - nk=None: k-points per direction, by default as in `h.get_ldos()`
 - mode=None: `"diagonalization"`, `"green"` or `"KPM"`, with the options of
   `h.get_ldos()` in that mode. The default is chosen as in `h.get_ldos()`
@@ -1111,7 +1114,8 @@ Optional arguments:
   or a dictionary `{(n1,n2,n3): matrix}` (or a `MultiHopping`) for an
   interaction between cells, which is Fourier transformed to
   $V(\mathbf q)$
-- A=None, B=None, q=None, energies, delta, nk: as in `h.get_chi()`. A pole
+- A=None, B=None, q=None, energies, delta, nk: as in `h.get_chi()`, with the
+  default energies and `delta` in units of the largest hopping. A pole
   belongs to one $\mathbf q$, so with `q=None` the kernel is built at
   $\mathbf q=0$ from the averaged response. The scan
   always starts at zero or below, so poles below the first frequency are
@@ -1145,7 +1149,10 @@ Optional arguments:
   without it the vectors are the q-points themselves. For the default or a
   labeled path, the density of points, 20 when not given
 - energies, delta, nk: as in `h.get_spinchi_ladder()`, for `method="rpa"`;
-  `nk` is the k-mesh of the mean-field calculation. The scan
+  `nk` is the k-mesh of the mean-field calculation. By default the energies
+  go up to 3 times the largest hopping, and `delta` is 0.1 times it (0.01
+  times for `method="pair"`). Modes above the last energy are not
+  returned. The scan
   always starts at zero or below, so modes below the first frequency are
   returned too. The spacing of the grid has to resolve them
 - T=None: for `method="rpa"` and `"pair"`, the temperature of the
@@ -1282,7 +1289,7 @@ Optional arguments:
   channel, a contiguous list; `None` is every band below the Stoner continuum
   on the whole mesh, in the two channels
 - nq=24: the points of the mesh of $\mathbf Q$ along each reciprocal
-  lattice vector
+  lattice vector. The error falls as $1/n_q^2$, and it is 1 to 3% at `nq=24`
 - shift=(0.,0.): the offset of the mesh, in units of the reciprocal lattice
   vectors
 - convention="center": where the pair sits, `"center"`, `"electron"`,
@@ -1321,29 +1328,32 @@ Compute the RPA charge response
 $$\chi^{RPA}(\mathbf q,\omega) = \chi_0\,[1-V(\mathbf q)\chi_0]^{-1}$$
 
 for a density-density interaction with onsite $U$, first, second and third
-neighbor $V_1,V_2,V_3$ and a general $V(r)$. The interaction between sites
-is given here. The onsite $U$ is the one of the mean-field calculation
-that gave `h`, when there is one. Its poles are plasmons or
-charge-density-wave instabilities.
+neighbor $V_1,V_2,V_3$ and a general $V(r)$. The interaction is the one of
+the mean-field calculation that gave `h`, when there is one. Its poles are
+plasmons or charge-density-wave instabilities.
 
 Optional arguments:
 
-- V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
-  `h.get_mean_field_hamiltonian()`. `U=None` is the Hubbard $U$ of the
-  mean-field calculation that gave `h`, and no onsite interaction for any
-  other `h`. A `U` different from the one of the mean-field calculation
-  raises `ValueError`, and so does a nonzero `U` on a spinless Hamiltonian,
-  where it has no meaning
-- T=None: temperature of the occupations. With the $U$ of a mean-field
-  calculation, the temperature of that calculation; otherwise equal to
-  `delta`
+- V1=None, V2=None, V3=None, U=None, Vr=None: the interaction, as in
+  `h.get_mean_field_hamiltonian()`. By default the one of the mean-field
+  calculation that gave `h`, with the Fock term of an interaction between
+  sites, and no interaction for any other `h`. A `U` different from the
+  one of the mean-field calculation raises `ValueError`, and so does another
+  interaction between sites when that calculation had one. A nonzero `U` on a
+  spinless Hamiltonian, where it has no meaning, raises it too
+- V1, V2, V3 and Vr can also be given for an `h` whose mean-field
+  calculation had only a Hubbard $U$, or for an `h` from no mean-field
+  calculation. They then enter with their Hartree term only
+- T=None: temperature of the occupations. With the interaction of a
+  mean-field calculation, the temperature of that calculation; otherwise
+  equal to `delta`
 - rcut=None: range of `Vr`, every pair of sites closer than `rcut`, a site
   with itself included; `None` means 5 in a periodic system and all pairs in
   a finite one
 - q=None, energies, delta: as in `h.get_chi()`
-- nk=None: the k-mesh. With the $U$ of the mean-field calculation it is the
-  k-mesh of that calculation, and a different `nk` raises `ValueError`;
-  otherwise 60, as in `h.get_chi()`
+- nk=None: the k-mesh. With the interaction of the mean-field calculation it
+  is the k-mesh of that calculation, and a different `nk` raises
+  `ValueError`; otherwise 60, as in `h.get_chi()`
 
 Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
 for $N$ sites. At $\omega>0$ the response at $\mathbf q$ shows the excitations
@@ -1357,7 +1367,9 @@ site (see
 [Spin and charge response in the RPA](spin-response.md#charge-and-spin-response-of-a-superconductor)).
 For a superconductor this response conserves the charge, and `V1`, `V2`,
 `V3` or `Vr` raise `NotImplementedError`, as does a superconductor
-converged with `integration="triangle"` or `"kpm"`. For an `h` from a mean-field
+converged with `integration="triangle"` or `"kpm"`. A Nambu Hamiltonian from
+a mean-field calculation with an interaction between sites raises
+`NotImplementedError` too. For an `h` from a mean-field
 calculation at a fixed filling, the default, the total charge does not
 respond at $\mathbf q=0$: the result is zero for one site per cell (see
 [Spin and charge response in the RPA](spin-response.md#fixed-filling-or-fixed-chemical-potential)).
@@ -1370,16 +1382,16 @@ q-path. The charge analog of `h.get_magnon_bands()`.
 
 Optional arguments:
 
-- V1=0.0, V2=0.0, V3=0.0, U=None, Vr=None: the interaction, as in
+- V1=None, V2=None, V3=None, U=None, Vr=None: the interaction, as in
   `h.get_densitychi_RPA()`
 - qpath=None, nq=None, energies, delta, nk: as in `h.get_magnon_bands()`
 
 Returns `(qs,ws,gammas)`, as `h.get_magnon_bands()`. The plasmon at
-$\mathbf q$ moves electrons from $\mathbf k$ to $\mathbf k+\mathbf q$. In a magnet with a
-Hubbard $U$ a longitudinal mode that moves the spin more than the charge
-is left to `h.get_magnon_bands()`. A superconducting
-Nambu Hamiltonian raises `NotImplementedError`; its charge response is
-`h.get_densitychi_RPA()`.
+$\mathbf q$ moves electrons from $\mathbf k$ to $\mathbf k+\mathbf q$. In a magnet a
+longitudinal mode that moves the spin more than the charge is left to
+`h.get_magnon_bands()`, with `channel="all"` for an interaction between
+sites. A superconducting Nambu Hamiltonian raises `NotImplementedError`;
+its charge response is `h.get_densitychi_RPA()`.
 
 ## h.get_bse()
 Solve the Bethe-Salpeter equation for excitons, the bound electron-hole
@@ -1586,7 +1598,8 @@ Optional arguments:
 - e=0.0: the energy $\omega$, or a list of energies; with a list the weight
   has one column per energy
 - nk=50: k-points per direction, or a pair `(nx,ny)`
-- delta: broadening, by default $6/n_k$ with $n_k$ the smaller of the two
+- delta: broadening, by default $6t/n_k$ with $n_k$ the smaller of the two and $t$
+  the largest hopping
 - operator=None: operator that weights the spectral function, for example
   `"sz"`, `"valley"` or `"unfold"`
 - mode="eigen": diagonalize every $H_{\mathbf k}$. A non-Hermitian Hamiltonian
@@ -1606,8 +1619,8 @@ the folder `MULTIFERMISURFACE/`. The weight is $\pi A(\mathbf k,\omega)$, as in
 Optional arguments:
 
 - energies=[0.0]: the energies
-- delta=1e-2: broadening
-- nk: k-points per direction, by default $6/\delta$
+- delta=None: broadening, by default $0.01\,t$ with $t$ the largest hopping
+- nk: k-points per direction, by default $6t/\delta$
 - operator, primal_mesh: as in `h.get_fermi_surface()`
 - numw=None: compute only about this many states per k-point, the ones
   closest to the middle of `energies`, for a very large sparse system
@@ -1643,7 +1656,8 @@ cell to `DOS.OUT`.
 
 Optional arguments:
 
-- energies, nk, delta: as above
+- energies, nk: as above
+- delta=None: broadening, by default $0.1\,t$ with $t$ the largest hopping
 - mode="response": `"pm"` computes the autocorrelation of the
   momentum-resolved spectral function, the QPI of a real scatterer;
   `"response"` uses a joint density of states of the clean bands, and does
@@ -1688,7 +1702,8 @@ Optional arguments:
   impurity goes to the site closest to `position`, and a vacancy is an onsite
   potential of $10^5$ times the largest hopping, or of `"strength"` if given.
   For an impurity with gain or loss use `h.get_qpi(mode="tmatrix")`
-- energies=0.0, delta, nk: as above
+- energies=0.0, nk: as above
+- delta=None: broadening, by default $0.05\,t$ with $t$ the largest hopping
 - write=True, output_folder="QPI_IMPURITY": also write the maps to files
 
 ## h.get_spin_splitting_density()
@@ -1707,7 +1722,7 @@ Optional arguments:
 
 - nk=20: k-points per direction
 - energies: the energies (by default 400 points from -3 to 3)
-- delta=1e-2: broadening
+- delta=None: broadening, by default $0.01\,t$ with $t$ the largest hopping
 - tol=1e-7: largest spin-mixing matrix element accepted; above it the
   method raises an error, since the spin splitting is not defined with
   spin-orbit coupling or non-collinear order
@@ -1773,8 +1788,9 @@ $$B = \frac{1}{2\pi}\,{\rm Im}\,{\rm Tr}\log\left(VUV^\dagger U^\dagger\right),
 with $X$ and $Y$ the fractional coordinates along the two lattice vectors.
 It is the Chern number of a disordered or amorphous sample when the
 supercell is larger than the localization length. It is an integer also for
-a too small supercell, so check that it does not change with the size. Its sign follows the
-order of the lattice vectors, as for `h.get_chern()`. See
+a too small supercell and for a gapless system, so check that it does not
+change with the size. Its sign follows the order of the lattice vectors, as
+for `h.get_chern()`. See
 [Topology in real space](real-space-topology.md).
 
 Optional arguments:
@@ -1885,7 +1901,8 @@ $$W = \frac{1}{2\pi i}\int dk\,\partial_k \log\det q(k),$$
 
 with $q(k)$ the off-diagonal block of $H(k)$ in the basis where the chiral
 operator is diagonal. It is the number of zero modes at each end of an open
-chain. It raises `NotImplementedError` for a non-Hermitian Hamiltonian. See
+chain. It raises `NotImplementedError` for a non-Hermitian Hamiltonian, and
+`ValueError` when the gap closes. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -1898,8 +1915,8 @@ Optional arguments:
 ## h.get_quadrupole_moment()
 Return the quadrupole moment $q_{xy}$, 0 or 1/2, of a two-dimensional
 insulator with the mirrors $M_x$ and $M_y$ and two occupied bands, from the
-nested Wilson loop. Another number of occupied bands raises `ValueError`. A
-value 1/2 means corner charges $\pm e/2$, a higher-order topological
+nested Wilson loop. Another number of occupied bands raises `ValueError`, and
+so do occupied bands that touch the ones above them. A value 1/2 means corner charges $\pm e/2$, a higher-order topological
 insulator. See [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -1948,7 +1965,8 @@ Return the Chern number modulo $n$, an integer between 0 and $n-1$, of a
 two-dimensional insulator with a $C_n$ rotation about the $z$ axis, from the
 rotation eigenvalues of the occupied bands at the rotation-invariant
 momenta. A Chern number $-1$ gives $n-1$. The sign is the one of
-`h.get_chern()`, so it changes when $\vec a_1$ and $\vec a_2$ are exchanged. See
+`h.get_chern()`, so it changes when $\vec a_1$ and $\vec a_2$ are exchanged.
+It raises `ValueError` when the occupied bands touch the ones above them. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -1961,7 +1979,8 @@ Return the fractional charge at each corner of a $C_n$-symmetric flake of a
 spinless two-dimensional insulator with time reversal and zero polarization,
 in units of $|e|$ and modulo 1, from the rotation eigenvalues of the
 occupied bands. It is the total charge of the electrons and the ions. The
-method raises `ValueError` when the polarization is not zero. See
+method raises `ValueError` when the polarization is not zero, or when the
+occupied bands touch the ones above them. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -1976,7 +1995,8 @@ from the parities of the occupied states at the eight time-reversal-invariant
 momenta: $\kappa_1=\frac14\sum_K(n_K^+-n_K^-)$ modulo 4 for a spinful
 Hamiltonian with time reversal, and $z_4=\frac12\sum_K(n_K^+-n_K^-)$ modulo 4
 otherwise. $\kappa_1=2$ with zero $Z_2$ indices is a second-order topological
-insulator, and $z_4=2$ with a zero Chern vector is an axion insulator. See
+insulator, and $z_4=2$ with a zero Chern vector is an axion insulator. It
+raises `ValueError` when the occupied bands touch the ones above them. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -1989,7 +2009,8 @@ Optional arguments:
 Return the $Z_2$ invariant of an insulator with time reversal and inversion,
 from the inversion eigenvalues at the time-reversal-invariant momenta: $\nu$,
 0 or 1, in two dimensions, and the strong and weak indices
-$(\nu_0,(\nu_1,\nu_2,\nu_3))$ in three. See
+$(\nu_0,(\nu_1,\nu_2,\nu_3))$ in three. It
+raises `ValueError` when the occupied bands touch the ones above them. See
 [Topological invariants](topological-invariants.md).
 
 Optional arguments:
@@ -2050,18 +2071,24 @@ Optional arguments:
   Wilson loop, 30 by default
 - integration="grid": how the integral is done. `"grid"` sums the Berry
   curvature on an `nk` x `nk` mesh; for a gapped system without an
-  operator the result is always an integer. `"qtci"` does the sum with tensor cross interpolation, with
+  operator the result is an integer. `"qtci"` does the sum with tensor cross interpolation, with
   `nk` rounded up to a power of two and the curvature computed at a part of
   the k-points; it is useful with an operator and a small gap.
   `"wannier"` counts the winding of the hybrid Wannier centers
 - nt=100: for `integration="wannier"`, the number of momenta in the other
-  direction; a small gap needs a larger `nk` and `nt`
+  direction; close to a gap closing, check the result with a larger `nk`
+  and `nt`
 - nocc=None: for `integration="wannier"`, the number of occupied bands; by
   default the bands below zero energy
 - operator=None: an operator that restricts the Berry curvature, as in
   `h.get_berry_curvature()`
 - write=True: also write the Chern number to `CHERN.OUT` and the Berry
   curvature to `BERRY_CURVATURE.OUT`
+
+Without an operator it raises `ValueError` when the occupied bands touch the
+ones above them at a point, as in graphene or in a nodal superconductor, and
+when a flat band is at the Fermi energy. In a
+metal it returns a number that is not quantized.
 
 ## h.get_anomalous_hall_conductivity()
 Return the intrinsic Hall conductivity of a two- or three-dimensional
@@ -2079,7 +2106,8 @@ Optional arguments:
 - fermi=0.: the Fermi energy $\mu$, a number or an array, which then gives
   an array
 - T=0.: the temperature of the Fermi function
-- nk=100: k-points per direction
+- nk=100: k-points per direction. In a Weyl semimetal the error is a few
+  percent at `nk=100`, and it goes up and down with `nk`
 - integration="triangle": `"triangle"` integrates the Fermi step exactly in
   each triangle of the mesh and converges as $1/n_k^2$ in a metal;
   `"grid"` sums the Fermi function on the mesh points, which in a metal
@@ -2133,8 +2161,12 @@ Optional arguments:
 - nsuper=1: number of copies of the window in each direction
 - kpath: compute along a k-path instead of on a 2D mesh; for a curvature
   to plot next to the bands, `h.get_berry_curvature_path()` is simpler
-- delta=None: broadening for `mode="Green"`, by default 0.001 times the
-  largest hopping between two sites, which is $t$ in most models
+- delta=None: for `mode="Green"`, the energy that keeps the curvature finite
+  where an occupied and an empty band touch. It enters at the k-points whose
+  direct gap is below `10*delta`. By default it is 0.001 times the largest
+  hopping between two sites, which is $t$ in most models. A non-Hermitian
+  Hamiltonian does not use it, and raises an error at a k-point where the
+  gap closes
 - window=None: `[emin,emax]`, take the states with an energy inside this
   window instead of the ones below zero. It needs `mode="Wilson"` without an
   operator
@@ -2253,8 +2285,11 @@ Optional arguments:
   quantum metric
 
 Returns a `(dim,dim)` array, or a dictionary with `decompose=True`.
-`decompose=True` raises `ValueError` when the decomposition is not defined,
-and with `mode="finite_difference"`.
+`decompose=True` raises `ValueError` when the decomposition is not defined
+(the pairing is not uniform and onsite, or there is no time-reversal
+symmetry), and with `mode="finite_difference"`. Its `"total"` is the sum of
+the two parts, and differs from the result without `decompose` by the error
+of the k-mesh.
 
 ## h.get_bkt_temperature()
 Return the Berezinskii-Kosterlitz-Thouless temperature of a 2D BdG
@@ -2343,7 +2378,7 @@ $\sigma_{xy}$ is the Hall conductivity. See
 Optional arguments:
 
 - energies=None: the frequencies $\omega$
-- nk=None: k-points per direction, by default 100 in 1D, 34 in 2D and 28 in 3D
+- nk=None: k-points per direction, by default 100 in 1D, 58 in 2D and 28 in 3D
 - T=None: temperature (by default equal to `delta`)
 - delta=0.1: broadening $\eta$
 - intraband=True, interband=True: include each of the two parts
@@ -2452,7 +2487,8 @@ Optional arguments:
 - fermi=0.: the Fermi level, or an array of them
 - T=0.: temperature
 - mode="kpm": `"kpm"` or `"ED"`, the eigenstates of a small flake
-- delta=0.01: the resolution of the expansion, well below the gap and $T$
+- delta=None: the resolution of the expansion, well below the gap and $T$. By
+  default 0.01 times the largest hopping
 - ntries=10, trace="stochastic", seed=None: the random vectors, or
   `trace="exact"` for every basis vector
 - volume=None: divide by this volume, for example the area; by default the
@@ -2978,7 +3014,8 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   of the one that `filling` gives. `conduction_electrons` is a number of
   conduction electrons per unit cell (of the whole system if it is finite)
   held in the loop, which then finds the chemical potential; it needs
-  `T>0` and cannot go with `fermi`. To restart from a result `h2`, call
+  `T>0` and cannot go with `fermi`. `T` is by default 0.02 of the largest
+  hopping. To restart from a result `h2`, call
   it on `h` with `mf=(h2.hybridization,h2.constraint_lambda)`; the call on
   `h2` raises an error, since its hoppings already hold these fields.
   Returns the self-consistent Hamiltonian (it raises an error if the loop
@@ -2996,13 +3033,13 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   - `h2.conduction_electrons`, `h2.fermi`: the number of conduction
     electrons per unit cell, and the chemical potential of the loop
   - `h2.constraint_lambda`: the Lagrange multiplier of each site
-- `h2.get_cotunneling_didv(energies=None,tc=1.0,tf=1.0,J=None,nk=None,delta=1e-2,T=None,site=None,return_parts=False)`:
+- `h2.get_cotunneling_didv(energies=None,tc=1.0,tf=1.0,J=None,nk=None,delta=None,T=None,site=None,return_parts=False)`:
   tunneling spectrum $t_c^2N_{cc}+t_f^2N_{ff}+2t_ct_fN_{cf}$ of a tip that
   tunnels into the conduction electron and into the f fermion of a site.
   Returns `(energies,dIdV)`, one row per Kondo site, and the three terms
   with `return_parts=True`. With `J` the f amplitude is $2t_fV_j^*/J$,
   with the onsite bond of the site.
-- `h2.get_composite_spectral_function(kpath=None,energies=None,delta=2e-2,J=None,hybridization_scale=1.0,site=None,green=False,nk=100,gamma_c=0.0,gamma_f=0.0)`:
+- `h2.get_composite_spectral_function(kpath=None,energies=None,delta=None,J=None,hybridization_scale=1.0,site=None,green=False,nk=100,gamma_c=0.0,gamma_f=0.0)`:
   spectral functions along a k-path of the conduction electron $c$ and of
   the composite fermion $F=\tfrac23(\vec\sigma\cdot\vec S)c$, an electron
   together with a spin flip, arXiv:2302.09701. Returns `(ks,energies,A)`,
@@ -3020,7 +3057,7 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   Hamiltonian of the Green function.
   It works in any
   dimensionality; a finite system has one k-point
-- `h2.get_moment_spinchi(q=None,energies=...,U=None,nk=60,delta=0.05,T=None,hybridization_scale=1.0)`:
+- `h2.get_moment_spinchi(q=None,energies=...,U=None,nk=60,delta=None,T=None,hybridization_scale=1.0)`:
   transverse spin susceptibility of the local moments, the product of two
   f propagators, arXiv:2302.09701. `U` is a residual interaction $U'(q)$,
   a number, a matrix or a function of `q`, dressed as
@@ -3042,7 +3079,7 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
 [Kondo and Anderson lattices](kondo-lattice.md). It is imported with
 `from pyqula.andersonlattice import AndersonLatticeHamiltonian`.
 
-- `h.get_mean_field_hamiltonian(U=1.0,V=1.0,ef=0.0,tff=0.0,rcut=None,fermi=None,electrons=None,mf=None,nk=8,mix=0.5,tol=1e-6,maxiter=1000,T=1e-2)`:
+- `h.get_mean_field_hamiltonian(U=1.0,V=1.0,ef=0.0,tff=0.0,rcut=None,fermi=None,electrons=None,mf=None,nk=8,mix=0.5,tol=1e-6,maxiter=1000,T=None)`:
   solves the spinons and the rotors self-consistently. The interaction is
   $\epsilon_fn_f+\frac U2(n_f-1)^2$, so `ef=0` is particle-hole symmetric.
   `V` is a number for the onsite hybridization, or a function `V(rc,rm)`
@@ -3051,6 +3088,7 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
   a function `tff(ra,rb)`; the spinons hop with $Zt^{ff}$.
   `fermi` holds the chemical potential (zero by default), and `electrons`
   the number of electrons per unit cell, conduction and f together.
+  `T` is the temperature, by default $10^{-2}$ of the largest hopping.
   To restart from a result `h2`, call it on `h` with
   `mf=(h2.rotor,h2.constraint_lambda)`; the call on `h2` raises an error,
   since `h2` already holds the chemical potential and the multipliers.
@@ -3064,13 +3102,13 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
   - `h2.constraint_lambda`, `h2.rotor_coupling`: the Lagrange multiplier
     and the coupling of the rotor of every orbital
   - `h2.anderson_bonds`: the hybridization bonds `(c,m,R,t)`
-- `h2.get_composite_spectral_function(kpath=None,energies=None,delta=2e-2,site=None,green=False,nk=100,gamma_c=0.0,gamma_f=0.0)`:
+- `h2.get_composite_spectral_function(kpath=None,energies=None,delta=None,site=None,green=False,nk=100,gamma_c=0.0,gamma_f=0.0)`:
   spectral functions along a k-path. Returns `(ks,energies,A)`, where `A`
   is a dictionary with `"cc"` for the conduction electron, `"ff"` for the
   f electron, `"ff_incoherent"` for its Hubbard bands, the same at every
   k, and `"cf"`. It works in any dimensionality; a finite system has one
   k-point
-- `h2.get_moment_spinchi(q=None,energies=...,component="+-",orbitals="f",site=None,U=None,nk=60,delta=0.05,T=None,gamma_c=0.0,gamma_f=0.0,curie=False)`:
+- `h2.get_moment_spinchi(q=None,energies=...,component="+-",orbitals="f",site=None,U=None,nk=60,delta=None,T=None,gamma_c=0.0,gamma_f=0.0,curie=False)`:
   dynamical spin susceptibility, the bubble of the spinons and the
   conduction electrons. The spin of the f orbital is the spin of its
   spinon, so it is not suppressed by $Z$. `component` is `"+-"`, with

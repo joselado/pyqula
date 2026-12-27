@@ -132,16 +132,28 @@
 # the band velocity -- which is the conventional contribution, and its
 # interband part, which is the geometric one, exactly as in Liang et al.
 # Eq. (17).  Splitting the Kubo formula accordingly gives
-# D_s = D_conv + D_geom *identically on any k-mesh*.  The closed form of the
-# conventional part,
+# D_s = D_conv + D_geom.  Per k-point and twice the prefactor 1/(2 V N_k),
+# with F(eps) = (eps/E) tanh(beta E/2) and
+# DF_mn = [F(eps_m) - F(eps_n)]/(eps_m - eps_n),
+#
+#   geom = sum_{m!=n} (P_mn + DF_mn) Re([J_a]_mn [J_b]_nm)
+#   conv = sum_m { 2 n_F'(E_m) [J_a]_mm [J_b]_mm - F(eps_m) [w_ab]_mm }
+#          - sum_{m!=n} DF_mn Re([J_a]_mn [J_b]_nm)
+#
+# where P_mn collects the W_ij of the quasiparticle pairs (+-E_m, +-E_n).
+# The DF_mn terms cancel in the sum.  They come from the diamagnetic term,
+# whose [w_ab]_mm is the band curvature d_a d_b eps_m plus an interband
+# sum, so conv contains -F(eps_m) d_a d_b eps_m and depends on the bands
+# alone.  Neither part has a pole where two bands meet.  The closed form
+# of the conventional part,
 #
 #   D_conv^{ab} = (1/(2 V N_k)) sum_{k,m} (|Delta|^2/E_m^2)
 #                 [ tanh(beta E_m/2)/E_m - (beta/2) sech^2(beta E_m/2) ]
 #                 d_a eps_m d_b eps_m                                (*)
 #
 # is Liang et al. Eq. (21) and follows from the implemented form by a BZ
-# integration by parts; (*) is what superfluid_weight_conventional_closed
-# returns, and the tests check it against the implemented split.
+# integration by parts; the tests check the implemented split against it on
+# a single band and on two bands.
 #
 # For an isolated flat band at the Fermi level the conventional part
 # vanishes and
@@ -160,27 +172,28 @@
 # above is literally theirs.
 #
 # VALIDITY LIMITS, enforced by the code:
-#   * assumptions (i) and (ii) are *checked numerically* at every k-point;
+#   * assumptions (i) and (ii) are *checked numerically* on every hopping;
 #     superfluid_weight(...,decompose=True) raises if either fails, rather
 #     than reporting a meaningless split.  The general Kubo result needs
 #     neither and is always available.
 #   * the interband pieces carry 1/(eps_m - eps_n), but only in
-#     combinations that stay finite as two bands meet, so the split is a
-#     Brillouin-zone integral of a bounded integrand even across a band
-#     touching.  Exactly degenerate bands that no current connects (the
-#     spin degeneracy, a Kramers pair of a system with inversion, where
-#     every current is a multiple of the identity on the pair) are handled
-#     by dropping those terms.  A touching that the current lifts linearly
-#     (the Dirac point K of the kagome and honeycomb lattices, which lies
-#     on the mesh when nk is a multiple of 3, or a Rashba pair at a
-#     time-reversal invariant momentum) makes the intraband part of the
-#     current depend on the direction the point is approached from.  A mesh
-#     point sitting exactly on one keeps its total, which is basis
-#     independent, and takes its conventional part as the average over the
-#     2*dim neighbouring points at k +- (small) e_a; that changes a single
-#     point of weight 1/N_k and makes the split continuous in nk.  Only a
-#     line of touchings running through the mesh point along a twist axis
-#     defeats that average, and raises.
+#     combinations that stay finite as two bands meet (_split_weights),
+#     so each part is a Brillouin-zone integral of a bounded integrand
+#     even across a band touching.  The integrand still jumps at
+#     one: at a Dirac point it depends on the direction of the approach,
+#     and at a crossing of two folded bands of a supercell, which belong to
+#     two momenta of the primitive cell, a weak potential lam mixes them in
+#     a window of width lam/v.  These points sit where a mesh with Gamma
+#     has its points (K for nk a multiple of 3, the folding lines of a
+#     supercell), which gives them the weight of a whole step.  Measured on
+#     a 2x2 square cell with lam=1e-3 on one site, conv is 0.498 at nk=12
+#     on that mesh and 0.772 for the primitive cell.  So both parts are
+#     summed on the mesh shifted inside its step, averaged over the
+#     symmetric images of the shift, and the total of the split is their
+#     sum.  It is the Kubo weight of the shifted meshes, and differs from
+#     superfluid_weight at the same nk by the error of the mesh.
+#     Structures in k narrower than the step are still not resolved: with
+#     lam=0.1 conv is 0.729 at nk=24 and 0.719 at nk=200.
 #   * even the total D_s at fixed |Delta| is not a property of the band
 #     structure alone: it depends on where the orbitals sit inside the cell
 #     (that is what the gauge option above is about) and, for non-uniform
@@ -218,13 +231,15 @@
 #     metric of topologytk/qgt.py, in each of the two gauges;
 #   * a band touching on the mesh (kagome at nk a multiple of 3, a Rashba
 #     pair at Gamma) gives a split that is C3 isotropic, adds up to the
-#     Kubo weight, and agrees with the split on meshes that miss the
-#     touching;
+#     Kubo weight of the same points, and agrees with the split on meshes that miss the
+#     touching, also with a weak potential in a supercell;
 #   * a zero level of the BdG spectrum on the mesh (the nodal extended
 #     s-wave of the honeycomb lattice at nk a multiple of 3) leaves the
 #     T=0 weight C3 isotropic and proportional to the energy scale;
 #   * symmetry and positive semi-definiteness of the tensor;
 #   * the BKT self-consistency T = (pi/8) D_s(T).
+from itertools import product
+
 import numpy as np
 from .. import keywords
 
@@ -676,238 +691,167 @@ def _nambu2block_permutation(h):
     else: raise ValueError("not a Nambu Hamiltonian")
 
 
-def _check_decomposition_assumptions(hb,ab,bb,tol):
-    """Verify, at one k-point and in the block basis, the two assumptions
-    that make the conventional/geometric split meaningful: (i) the anomalous
-    block is Delta times the identity (uniform on-site pairing) and (ii) the
-    hole block is minus the electron block (time-reversal symmetry,
-    Theta h(-k) Theta^-1 = h(k)).  Returns Delta."""
-    n = hb.shape[0]//2
-    he = hb[0:n,0:n] ; hh = hb[n:,n:] ; d = hb[0:n,n:]
-    scale = max(np.max(np.abs(hb)),1e-12)
-    delta = np.trace(d)/n
-    if np.max(np.abs(d-delta*np.identity(n)))>tol*scale:
-        raise ValueError("the conventional/geometric decomposition assumes "
-            "uniform on-site pairing (anomalous block = Delta*identity); "
-            "this Hamiltonian has a non-uniform or non-local pairing. Use "
-            "h.get_superfluid_weight() without decompose=True")
-    if np.max(np.abs(hh+he))>tol*scale:
-        raise ValueError("the conventional/geometric decomposition assumes "
-            "time-reversal symmetry of the normal state (the hole block "
-            "must be minus the electron block). Use "
-            "h.get_superfluid_weight() without decompose=True")
-    for m in list(ab)+list(bb): # the twist operators must be block diagonal
-        if np.max(np.abs(m[0:n,n:]))>tol*scale:
-            raise ValueError("the twist operators have anomalous "
-                "components: the pairing is k-dependent, so the "
-                "conventional/geometric decomposition does not apply")
+def _uniform_pairing(ms,scale,tol):
+    """Verify, on every stored hopping of the BdG matrix in the block basis,
+    the two assumptions that make the conventional/geometric split
+    meaningful: (i) the anomalous block is Delta times the identity (uniform
+    on-site pairing) and (ii) the hole block is minus the electron block
+    (time-reversal symmetry, Theta h(-k) Theta^-1 = h(k)).  They then hold
+    at every k.  scale is the unit of energy of the tolerance.  Returns
+    Delta."""
+    n = ms[0].shape[0]//2
+    delta = np.trace(ms[0][0:n,n:])/n
+    for (i,m) in enumerate(ms): # the first one is the matrix of the cell
+        d = delta*np.identity(n) if i==0 else 0.
+        if np.max(np.abs(m[0:n,n:]-d))>tol*scale:
+            raise ValueError("the conventional/geometric decomposition "
+                "assumes uniform on-site pairing (anomalous block = "
+                "Delta*identity); this Hamiltonian has a non-uniform or "
+                "non-local pairing. Use h.get_superfluid_weight() without "
+                "decompose=True")
+        if np.max(np.abs(m[n:,n:]+m[0:n,0:n]))>tol*scale:
+            raise ValueError("the conventional/geometric decomposition "
+                "assumes time-reversal symmetry of the normal state (the "
+                "hole block must be minus the electron block). Use "
+                "h.get_superfluid_weight() without decompose=True")
     return delta
 
 
-def _decomposition_at(es_n,J,K,delta,T,nd,tol):
-    """Per-k-point conventional/geometric split in the normal-state band
-    basis (see the module docstring).  es_n are the normal-state
-    eigenvalues (mu already included), J[a] = W^dag v_a W the current
-    matrix and K[(a,b)] = W^dag w_ab W its second derivative, both in that
-    basis.  Returns (conv,geom).
+def _split_weights(es,delta,T):
+    """The weights (G,C,F) of the split for the normal-state energies es,
+    one spectrum per k-point: the geometric part is the sum of
+    G_mn Re([J_a]_mn [J_b]_nm), and the conventional one the sum of C_mn
+    times the same product minus the sum of F_m [w_ab]_mm.
 
-    Their sum is the Kubo weight of this k-point whatever the basis.  The
-    split itself depends on the basis inside a degenerate subspace when
-    that subspace carries a current (see _touching_on_the_mesh), and
-    superfluid_weight_decomposition does not use it there."""
-    n = len(es_n)
-    E = np.sqrt(es_n**2 + np.abs(delta)**2) # quasiparticle energies
-    ratio = np.where(E>0.,es_n/np.where(E>0.,E,1.),0.) # xi/E
+    G has the paramagnetic weight of the two pairs of quasiparticle bands
+    +-E_m and +-E_n, plus the interband part of the diamagnetic term, the
+    divided difference of F(eps) = (eps/E) tanh(E/2T), which C takes away.
+    Each one is a smooth function of the two energies, so neither has a
+    pole where two bands meet, and needs no tolerance there"""
+    E = np.sqrt(es**2 + np.abs(delta)**2) # quasiparticle energies
+    safeE = np.where(E>0.,E,1.)
+    ratio = np.where(E>0.,es/safeE,0.) # xi/E
     u = np.sqrt(np.clip((1.+ratio)/2.,0.,None))
     v = np.sqrt(np.clip((1.-ratio)/2.,0.,None))
-    # coherence-factor overlaps, chi_{m,+}=(u_m,v_m), chi_{m,-}=(-v_m,u_m)
-    ov = {(1,1): np.outer(u,u)+np.outer(v,v),
-          (1,-1): -np.outer(u,v)+np.outer(v,u),
-          (-1,1): -np.outer(v,u)+np.outer(u,v),
-          (-1,-1): np.outer(v,v)+np.outer(u,u)}
-    ww = {(s,sp): _divided_difference(s*E,sp*E,T)*np.abs(ov[(s,sp)])**2
-            for s in (1,-1) for sp in (1,-1)}
-    # normal-state band-energy differences, with degeneracies handled
-    de = es_n[:,None]-es_n[None,:]
-    scale = max(np.max(np.abs(es_n)),np.abs(delta),1e-12)
-    degen = np.abs(de)<tol*scale
-    np.fill_diagonal(degen,True)
-    inv = np.where(degen,0.,1./np.where(degen,1.,de)) # 1/(eps_m-eps_n)
-    same = np.identity(n,dtype=bool) # the intraband (conventional) mask
-    tanh = -(_fermi(E,T)-_fermi(-E,T)) # tanh(beta E/2), =1 at T=0
-    conv = np.zeros((nd,nd)) ; geom = np.zeros((nd,nd))
-    for a in range(nd):
-        for b in range(a,nd):
-            JJ = J[a]*J[b].T # [J_a]_mn [J_b]_nm
-            para_c = 0. ; para_g = 0. # paramagnetic, intra- and interband
-            for key in ww:
-                w = ww[key]*JJ
-                para_c += np.sum(np.where(same,w,0.)).real
-                para_g += np.sum(np.where(same,0.,w)).real
-            # diamagnetic: <m|w_ab|m> = d_a d_b eps_m - (interband sum)
-            kmm = np.real(np.diag(K[(a,b)]))
-            inter = 2.*np.real(np.sum(np.where(same,0.,JJ*inv),axis=1))
-            d2eps = kmm + inter # exact band curvature
-            conv[a,b] = conv[b,a] = para_c - np.sum(ratio*tanh*d2eps)
-            geom[a,b] = geom[b,a] = para_g - np.sum(ratio*tanh*(kmm-d2eps))
-    return conv,geom
+    def outer(x,y): return x[...,:,None]*y[...,None,:]
+    G = 2.*_divided_difference(E,E,T)*(outer(u,u)+outer(v,v))**2
+    G = G + 2.*_divided_difference(E,-E,T)*(outer(v,u)-outer(u,v))**2
+    tanh = _fermi(-E,T)-_fermi(E,T)
+    # F'(eps), taken half way between two energies much closer than Delta
+    # and T, where the difference of F would lose its digits
+    dF = np.where(E>0.,np.abs(delta)**2/safeE**3*tanh,0.)
+    dF = dF - 2.*ratio**2*_dfermi(E,T)
+    if delta==0.: dF = np.where(E>0.,dF,-2.*_dfermi(E,T))
+    F = ratio*tanh
+    de = es[...,:,None]-es[...,None,:]
+    close = np.abs(de)<=1e-5*max(np.abs(delta),T)
+    dFm = (dF[...,:,None]+dF[...,None,:])/2.
+    DF = np.where(close,dFm,
+            (F[...,:,None]-F[...,None,:])/np.where(close,1.,de))
+    (G,C) = (G+DF,-DF)
+    i = np.arange(es.shape[-1]) # the band-diagonal currents, conventional
+    G[...,i,i] = 0.
+    C[...,i,i] = 2.*_dfermi(E,T)
+    return G,C,F
 
 
-def _band_basis_quantities(ops,perm,k,tol):
-    """(normal-state eigenvalues, J, K, Delta) at one k-point, after
-    checking the assumptions of the decomposition."""
-    hb = ops.hk(k)[np.ix_(perm,perm)]
-    A = [a[np.ix_(perm,perm)] for a in ops.A(k)]
-    nd = len(ops.dirs)
-    Bk = ops.B(k) # once: each call runs one Bloch sum per key
-    Bd = {key: Bk[key][np.ix_(perm,perm)] for key in Bk}
-    delta = _check_decomposition_assumptions(hb,A,list(Bd.values()),tol)
-    nb = hb.shape[0]//2
-    (es_n,W) = algebra.eigh(hb[0:nb,0:nb]) # normal-state bands
-    wc = np.conjugate(W)
-    J = [wc.T@a[0:nb,0:nb]@W for a in A]
-    K = {key: wc.T@Bd[key][0:nb,0:nb]@W for key in Bd}
-    return es_n,J,K,delta
+# a point inside a step of the mesh, in units of the step. No combination
+# p x + q y + r z with |p|,|q|,|r| <= 1 is an integer or a half integer,
+# so the shifted mesh stays away from the mirror lines of the usual
+# lattices, where bands meet by symmetry or by folding
+_SHIFT = np.array([10.,14.,9.])/32.
 
 
-def _touching_on_the_mesh(es_n,J,delta,tol):
-    """True when this k-point sits exactly on a band touching that the
-    current lifts: a group of degenerate normal-state bands on which some
-    current operator J_a is not a multiple of the identity, so that the
-    degeneracy splits linearly as k moves along e_a (the Dirac point K of
-    the kagome or honeycomb lattice when nk is a multiple of 3, a
-    Rashba-split pair at a time-reversal invariant momentum).  There the
-    band basis inside the group, and with it the part of the current
-    called intraband, depends on the direction the point is approached
-    from.  The test is on the traceless part of J_a inside the group, so
-    it does not depend on the basis eigh happened to return, and a
-    degeneracy that no current lifts (the spin degeneracy, a Kramers pair
-    of a system with inversion) is not a touching in this sense."""
-    scale = max(np.max(np.abs(es_n)),np.abs(delta),1e-12)
-    # es_n comes sorted from eigh, so a degenerate group is a run of it
-    breaks = np.nonzero(np.diff(es_n)>=tol*scale)[0]+1
-    for group in np.split(np.arange(len(es_n)),breaks):
-        if len(group)<2: continue
-        for Ja in J:
-            b = Ja[np.ix_(group,group)]
-            b = b - np.trace(b)/len(group)*np.identity(len(group))
-            if np.max(np.abs(b))>np.sqrt(tol)*scale: return True
-    return False
+def _mesh_shifts(g,dim):
+    """The images of _SHIFT under the rotations and mirrors of the lattice,
+    in units of the step of the mesh, one of every pair s,-s. A symmetry of
+    the lattice is an integer matrix that keeps the scalar products of the
+    reciprocal lattice vectors. Its columns are the integer vectors with the
+    norm of a reciprocal vector, and |c_j|^2 <= norm^2 (M^-1)_jj bounds
+    them, also for lattice vectors that are not the shortest ones"""
+    A = np.array([g.a1,g.a2,g.a3],dtype=np.float64)[0:dim]
+    M = np.linalg.inv(A@A.T) # the scalar products of the reciprocal vectors
+    bound = np.sqrt(np.max(np.diag(M))*np.diag(A@A.T))
+    c = np.array(list(product(*[np.arange(-n,n+1.)
+            for n in np.floor(bound+1e-6)]))) # the columns
+    M = M/np.max(np.abs(M))
+    norms = np.einsum("ia,ab,ib->i",c,M,c)
+    cols = [c[np.abs(norms-M[i,i])<1e-6] for i in range(dim)]
+    out = []
+    for m in product(*cols):
+        m = np.array(m).T
+        if np.max(np.abs(m.T@M@m-M))>1e-6: continue
+        s = m@_SHIFT[0:dim]
+        if not any(np.allclose(s,x) or np.allclose(s,-x) for x in out):
+            out.append(s)
+    return out
 
 
-def _touching_neighbours(ops,frac=1e-3):
-    """Reduced-coordinate shifts to the 2*dim points around a k-point, at
-    the same small Cartesian distance along +-e_a for every twist
-    direction e_a.  frac is the largest reduced component of a shift.
-    The +-e_a average e_a e_b to delta_ab/dim, which is the average over
-    all directions, so averaging over these points averages any quadratic
-    form in the direction of approach exactly -- the form the intraband
-    current takes around an isotropic Dirac cone."""
-    avecs = np.array([ops.geometry.a1,ops.geometry.a2,ops.geometry.a3])
-    proj = np.array([avecs@e for e in ops.dirs])/(2.*np.pi) # dk per unit Q
-    s = frac/np.max(np.abs(proj)) # one Cartesian distance for all of them
-    return [sign*s*p for p in proj for sign in (1.,-1.)]
-
-
-def _split_at(ops,perm,k,T,tol):
-    """(conv,geom,delta) of one k-point of the mesh.
-
-    The split is a Brillouin-zone integral of a bounded integrand, so it is
-    well defined even though a band touching makes it direction dependent
-    at the touching itself: the limit of the intraband part of the current
-    depends on the direction from which the point is approached.  When a
-    mesh point sits exactly on a touching, its total (which is basis
-    independent) is kept, and only the conventional part is taken as the
-    average over the neighbouring points of _touching_neighbours.  That
-    changes one point of weight 1/N_k by an amount that vanishes as the
-    mesh is refined, like any other sampling error, and makes the result
-    continuous in nk instead of raising for nk a multiple of 3 on the
-    kagome lattice."""
-    nd = len(ops.dirs)
-    es_n,J,K,delta = _band_basis_quantities(ops,perm,k,tol)
-    es_n = ops.snap_zero_levels(es_n) # they are BdG levels at zero pairing
-    conv,geom = _decomposition_at(es_n,J,K,delta,T,nd,tol)
-    if not _touching_on_the_mesh(es_n,J,delta,tol): return conv,geom,delta
-    total = conv + geom # exact at the touching, whatever the basis
-    convs = []
-    for dk in _touching_neighbours(ops):
-        es_s,J_s,K_s,d_s = _band_basis_quantities(ops,perm,_pad3(k)+dk,tol)
-        if _touching_on_the_mesh(es_s,J_s,d_s,tol):
-            raise ValueError("the normal-state bands at k="+str(k)+" stay "
-                "degenerate, with a finite current between them, along a "
-                "twist direction: a line of band touchings runs through "
-                "this point of the mesh along one of the Cartesian axes, "
-                "where the conventional/geometric decomposition cannot be "
-                "sampled. Pass ks with a mesh that avoids the line, or use "
-                "h.get_superfluid_weight() without decompose=True")
-        es_s = ops.snap_zero_levels(es_s)
-        convs.append(_decomposition_at(es_s,J_s,K_s,d_s,T,nd,tol)[0])
-    conv = np.mean(convs,axis=0)
-    return conv,total-conv,delta
+def _shifted_mesh(g,dim,nk,ks=None):
+    """The k-points of the split: the nk mesh, or the points ks, moved by
+    every one of _mesh_shifts"""
+    if ks is None:
+        ks = kmesh(dim,nk=nk)
+        step = 1./np.array(nk_per_direction(nk,dim),dtype=np.float64)
+    else: step = min(1./20.,len(ks)**(-1./dim))*np.ones(dim)
+    ks = np.array([_pad3(k) for k in ks])
+    return np.concatenate([ks+_pad3(s*step) for s in _mesh_shifts(g,dim)])
 
 
 def superfluid_weight_decomposition(h,nk=None,T=None,ks=None,tol=1e-6,
         gauge="atomic"):
     """Superfluid weight split into its conventional and quantum-geometric
-    contributions.  The split is exact on any k-mesh (conv+geom equals the
-    Kubo result of superfluid_weight point by point) but is only *defined*
-    under uniform on-site pairing and time-reversal symmetry, both of which
-    are verified numerically at every k-point -- see the module docstring
-    for the validity limits.
+    contributions, and their sum.  The split is only *defined* under uniform
+    on-site pairing and time-reversal symmetry, both of which are verified
+    numerically -- see the module docstring for the validity limits.
+
+    All three are evaluated on the mesh shifted inside its step, and
+    averaged over the shifts that the symmetries of the lattice relate
+    (_shifted_mesh).  The integrand of each part is bounded but it jumps
+    where two bands meet.  The bands of a supercell meet on the lines where
+    they are folded, which run through the points of a mesh with Gamma, and
+    a weak potential mixes them there in a window much narrower than the
+    step.  Points on these lines would give that window the weight of a
+    whole step, and the shifted meshes do not.  The average is as symmetric
+    as the mesh.  The total differs from superfluid_weight at the same nk
+    by the error of the mesh: increase nk until the two agree.
+
+    A list ks is taken as a sampling of the whole Brillouin zone.
 
     Returns a dictionary with keys "total", "conventional", "geometric",
     "delta" (the uniform pairing amplitude) and "gauge"."""
     ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
+    dim,nd = ops.dim,len(ops.dirs)
+    p = _nambu2block_permutation(ops.h)
+    ms = [m[np.ix_(p,p)] for m in ops.ms]
+    delta = np.trace(ms[0][0:len(p)//2,len(p)//2:])/(len(p)//2)
+    delta = _uniform_pairing(ms,max(_largest_hopping(ops.h),np.abs(delta)),tol)
     T = _temperature_of(h,T)
-    perm = _nambu2block_permutation(ops.h)
-    nd = len(ops.dirs)
-    conv = np.zeros((nd,nd)) ; geom = np.zeros((nd,nd))
-    delta = 0.
-    for k in ks:
-        c,g,delta = _split_at(ops,perm,k,T,tol)
-        conv = conv + 0.5*c ; geom = geom + 0.5*g
-    nrm = len(ks)*ops.volume
-    conv = conv/nrm ; geom = geom/nrm
+    points = _shifted_mesh(ops.geometry,dim,_mesh_of(h,nk),ks)
+    # the normal state, the electron block: H and its currents
+    e = p[0:len(p)//2]
+    he = [m[np.ix_(e,e)] for m in ops.ms]
+    Ae = [[m[np.ix_(e,e)] for m in mA] for mA in ops.mA]
+    Be = {ab: [m[np.ix_(e,e)] for m in mB] for (ab,mB) in ops.mB.items()}
+    nb = _kubo_batch(len(p))
+    conv,geom = np.zeros((nd,nd)),np.zeros((nd,nd))
+    for i in range(0,len(points),nb):
+        kb = points[i:i+nb]
+        (es,ws) = np.linalg.eigh(ops.bloch_stack(he,kb))
+        wsd = np.conjugate(np.transpose(ws,(0,2,1)))
+        J = [wsd@ops.bloch_stack(m,kb)@ws for m in Ae]
+        (G,C,F) = _split_weights(es,delta,T)
+        for a in range(nd):
+            for b in range(nd):
+                JJ = (J[a]*np.transpose(J[b],(0,2,1))).real
+                w = ops.bloch_stack(Be[(a,b)],kb)@ws
+                w = np.sum(np.conjugate(ws)*w,axis=1).real # [w_ab]_mm
+                geom[a,b] += 0.5*np.sum(G*JJ)
+                conv[a,b] += 0.5*(np.sum(C*JJ)-np.sum(F*w))
+    norm = len(points)*ops.volume
+    (conv,geom) = (conv/norm,geom/norm)
     return {"total": conv+geom, "conventional": conv, "geometric": geom,
             "delta": delta, "gauge": gauge}
-
-
-def superfluid_weight_conventional_closed(h,nk=None,T=None,ks=None,tol=1e-6,
-        gauge="atomic"):
-    """Conventional superfluid weight in the closed form of Liang et al.
-    Eq. (21),
-
-      D_conv = (1/(2 V N_k)) sum_km (|D|^2/E_m^2)
-               [tanh(beta E_m/2)/E_m - (beta/2) sech^2(beta E_m/2)]
-               d_a eps_m d_b eps_m ,
-
-    which follows from the implemented split by a BZ integration by parts.
-    It needs no interband denominators, so it stays finite at band
-    touchings, but it agrees with superfluid_weight_decomposition's
-    "conventional" only up to the discretisation error of that integration
-    by parts.  Provided as an independent cross-check."""
-    ops = TwistOperators(h,gauge=gauge)
-    if ks is None: ks = kmesh(ops.dim,nk=_mesh_of(h,nk))
-    T = _temperature_of(h,T)
-    perm = _nambu2block_permutation(ops.h)
-    nd = len(ops.dirs)
-    D = np.zeros((nd,nd))
-    for k in ks:
-        es_n,J,K,delta = _band_basis_quantities(ops,perm,k,tol)
-        ve = [np.real(np.diag(j)) for j in J] # band velocities d eps/d K
-        E = np.sqrt(es_n**2+np.abs(delta)**2)
-        tanh = -(_fermi(E,T)-_fermi(-E,T))
-        w = np.abs(delta)**2/E**2*tanh/E
-        if T>0.: # the -(beta/2) sech^2 piece, zero at T=0
-            sech2 = 1./np.cosh(np.clip(E/(2.*T),None,300.))**2
-            w = w - np.abs(delta)**2/E**2*sech2/(2.*T)
-        for a in range(nd):
-            for b in range(a,nd):
-                v = 0.5*np.sum(w*ve[a]*ve[b])
-                D[a,b] += v
-                if a!=b: D[b,a] += v
-    return D/(len(ks)*ops.volume)
 
 
 # ---------------------------------------------------------------------------

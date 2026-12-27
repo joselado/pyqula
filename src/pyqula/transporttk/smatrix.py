@@ -28,13 +28,20 @@ def _max_abs(m):
     return np.max(np.abs(np.asarray(m)))
 
 
-def _lead_units(ht):
-    """The unit of energy of each lead, its largest hopping, and 1 for an
-    object without lead hoppings (a LocalProbe)"""
+def lead_units(ht):
+    """The unit of energy of each lead, its largest hopping. The leads of a
+    LocalProbe are the tip and the sample, those of a 2D junction Hl and Hr,
+    and the right lead of a SiteJunction is Hr"""
     from .selfenergy import lead_unit
-    return np.array([lead_unit(getattr(ht,side+"_intra"),getattr(ht,side+"_inter"))
-            if getattr(ht,side+"_inter",None) is not None else 1.
-            for side in ("left","right")])
+    from ..topologytk.green import scaled_energy
+    if hasattr(ht,"frozen_lead"): # a LocalProbe
+        return np.array([scaled_energy(h,1.) for h in (ht.lead,ht.H)])
+    if ht.dimensionality==2:
+        return np.array([scaled_energy(h,1.) for h in (ht.Hl,ht.Hr)])
+    units = np.array([lead_unit(getattr(ht,side+"_intra"),getattr(ht,side+"_inter"))
+                         for side in ("left","right")])
+    if getattr(ht,"integrated_lead",False): units[1] = scaled_energy(ht.Hr,1.)
+    return units
 
 
 def _near_lead_state(ht,selfs):
@@ -43,7 +50,7 @@ def _near_lead_state(ht,selfs):
     value per energy when the selfenergies have an axis of energies. An
     object without lead hoppings is not checked."""
     out = False
-    for (s,side,u) in zip(selfs,("left","right"),_lead_units(ht)):
+    for (s,side,u) in zip(selfs,("left","right"),lead_units(ht)):
         inter = getattr(ht,side+"_inter",None)
         if inter is None: return False
         size = np.max(np.abs(np.asarray(s)),axis=(-2,-1))
@@ -77,7 +84,7 @@ def _lead_selfenergies(ht,energy,delta_leads,delta_max):
     even the junction's own delta will not resolve the lead, the
     ValueError propagates: there is no answer to give."""
     import warnings
-    units = _lead_units(ht)
+    units = lead_units(ht)
     floor = np.minimum(delta_lead_state*units,delta_max)
     ds = np.array(delta_leads,dtype=float)
     while True:
@@ -115,7 +122,7 @@ def _refuse_roundoff(ht,smatrix,selfs,energy,delta):
     What the broadenings absorb makes the eigenvalues of S S^dag smaller
     than one, and only the roundoff makes one larger. Up to an excess of
     1e-2 the conductance of a metallic armchair ribbon is right to 1e-4."""
-    delta_min = np.max(delta_lead_state*_lead_units(ht))
+    delta_min = np.max(delta_lead_state*lead_units(ht))
     if delta>=delta_min or not _near_lead_state(ht,selfs): return
     if np.linalg.norm(np.block(smatrix),2)**2>1.+1e-2:
         raise ValueError("the scattering matrix is lost to roundoff at "
@@ -216,7 +223,7 @@ def get_smatrix(ht,energy=0.0,delta=None,as_matrix=False,check=True):
     # goes to the real axis, its integrand has poles as narrow as the
     # broadening, so it takes the delta of the junction, as landauer does
     integrated_lead = getattr(ht,"integrated_lead",False)
-    units = _lead_units(ht) # the delta of each lead follows its hopping
+    units = lead_units(ht) # the delta of each lead follows its hopping
     if integrated_lead: delta_leads = np.array([delta,delta])
     else: delta_leads = np.minimum(delta,delta_smatrix*units)
     smatrix = [[None,None],[None,None]] # smatrix in list form
@@ -269,7 +276,7 @@ def _lead_selfenergies_batch(ht,energies,delta_leads,delta_max):
                         delta=d,pristine=True)) for (i,d) in enumerate(delta_leads)]
     ds = np.tile(delta_leads,(len(energies),1))
     bad = np.isnan(np.max(np.abs(sl),axis=(1,2))+np.max(np.abs(sr),axis=(1,2)))
-    if np.any(delta_leads<np.minimum(delta_lead_state*_lead_units(ht),delta_max)):
+    if np.any(delta_leads<np.minimum(delta_lead_state*lead_units(ht),delta_max)):
         bad = bad | _near_lead_state(ht,(sl,sr)) # the broadening can be raised
     for i in np.where(bad)[0]:
         (sl[i],sr[i],ds[i]) = _lead_selfenergies(ht,energies[i],delta_leads,
@@ -299,7 +306,7 @@ def get_smatrix_batch(ht,energies,delta=None):
     from ..algebratk.unitary import make_unitary
     energies = np.asarray(energies,dtype=float)
     dag = lambda m: np.conjugate(np.swapaxes(m,-1,-2))
-    units = _lead_units(ht)
+    units = lead_units(ht)
     (sl,sr,ds) = _lead_selfenergies_batch(ht,energies,
                               np.minimum(delta,delta_smatrix*units),delta)
     # E - H - Sigma, block by block, with the energies as the first axis

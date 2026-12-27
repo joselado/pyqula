@@ -126,3 +126,30 @@ def test_a_nodal_state_holds_the_filling():
         h = h0.copy()
         h.temperature = 0.2
         assert abs(h.get_fermi4filling(nu, nk=nk) - mu) < 1e-10
+
+
+def test_the_electron_hole_doubling_keeps_a_partly_filled_level():
+    """Without a pairing the Nambu form of a metal is the same state, so its
+    charge and its moment are the ones of the normal state, 38.4 electrons in
+    the 128 states of the mesh, at T=0 and at a finite one. The
+    holes hold what the electrons leave, one per orbital in all. The filling
+    can be set before or after the doubling"""
+    nk, nu = 8, 0.3
+    h = geometry.square_lattice().get_hamiltonian(tij=[1., 0.3])
+    h.add_exchange([0.1, 0., 0.2])
+    hn = h.copy()
+    h.set_filling(nu, nk=nk)
+    after = h.copy()
+    after.setup_nambu_spinor()
+    hn.setup_nambu_spinor()
+    hn.set_filling(nu, nk=nk)
+    for h2 in (after, hn):
+        for T in (None, 0., 0.1):
+            kw = dict(nk=nk, T=T)
+            assert abs(h2.get_filling(**kw) - nu) < 1e-9
+            assert abs(h2.get_vev(**kw)[0]/2. - nu) < 1e-9
+            m, m2 = h.get_magnetization(**kw), h2.get_magnetization(**kw)
+            assert np.max(np.abs(m)) > 0.05
+            assert np.max(np.abs(m - m2)) < 1e-9
+            dm = np.array(h2.get_density_matrix(**kw))
+            assert abs(np.trace(dm) - 2.) < 1e-9

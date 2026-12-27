@@ -1347,6 +1347,9 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
 # each with a 16-point Gauss-Legendre rule, covering [0,|voltage|].
 # `npanels = max(_FIXED_QUAD_MIN_PANELS, ceil(|voltage|/_FIXED_QUAD_PANEL_WIDTH))`
 # so the node count scales with the domain size instead of staying fixed.
+# The width is for a hopping of 1, and dc_current multiplies it by the one of
+# the leads. It is at most _FIXED_QUAD_PANEL_PAIRING times the pairing of the
+# leads, the ratio at the smallest pairing of the sweeps below, 0.1.
 #
 # Chosen empirically (see documentation/keldysh_sideband_decimation_plan.md
 # for the fuller investigation this summarizes -- item 2b, "replace the
@@ -1397,6 +1400,7 @@ def build_shared_selfenergy(ht, vmax, nmax_max=40, delta=None, dv=None, **kwargs
 #    of both designs, and dc_current's own `quadrature` docstring for the
 #    `keldysh_didv` finite-difference amplification check.
 _FIXED_QUAD_PANEL_WIDTH = 0.006
+_FIXED_QUAD_PANEL_PAIRING = 0.06
 _FIXED_QUAD_MIN_PANELS = 6
 _FIXED_QUAD_ORDER = 16
 
@@ -1481,7 +1485,7 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
                delta=None, min_consecutive=2, selfenergy_qtci=None,
                selfenergy_method="direct", nmax_growth=1.5,
                fixed_nmax=None, return_nmax=False, quadrature="adaptive",
-               quad_panel_width=_FIXED_QUAD_PANEL_WIDTH,
+               quad_panel_width=None,
                quad_min_panels=_FIXED_QUAD_MIN_PANELS,
                quad_order=_FIXED_QUAD_ORDER):
     """Time-averaged (DC) current through a two-terminal junction under a
@@ -1683,11 +1687,12 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     reduced dispatch count (still real -- that was the larger share).
 
     `"fixed"` instead uses a deterministic composite Gauss-Legendre rule
-    (`_fixed_quasienergy_nodes`): equal-width panels of absolute width
+    (`_fixed_quasienergy_nodes`): equal-width panels of width
     `quad_panel_width` over `[0,|voltage|]` (at least `quad_min_panels` of
     them), each with its own `quad_order`-point Gauss-Legendre rule --
-    defaulting to panel_width=0.006, min_panels=6, order=16, so e.g.
-    |voltage|=0.55 uses 92 panels (1472 nodes) while |voltage|=0.03 uses
+    defaulting to panel_width=0.006 times the largest hopping of the leads
+    and at most 0.06 times their pairing, min_panels=6, order=16, so
+    for a hopping of 1 e.g. |voltage|=0.55 uses 92 panels (1472 nodes) while |voltage|=0.03 uses
     the 6-panel floor (96 nodes); see `_FIXED_QUAD_PANEL_WIDTH`'s own
     comment for how this was chosen (and why panel width, not a fixed
     panel COUNT, is what scales with voltage). The node set is a pure
@@ -1800,6 +1805,10 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
 
     epsrel = _quadrature_epsrel(tol)
     epsabs = _quadrature_epsabs(voltage)
+    if quad_panel_width is None: # in the units of the leads
+        from ..transporttk.didv import smallest_scale
+        quad_panel_width = smallest_scale(ht,_FIXED_QUAD_PANEL_WIDTH,
+                _FIXED_QUAD_PANEL_PAIRING)
 
     def integral(nmax):
         if quadrature == "fixed":
@@ -1849,8 +1858,9 @@ def dc_current(ht, voltage, nmax=6, nmax_max=40, tol=1e-3, temperature=0.,
     while nmax < nmax_max:
         nmax = min(nmax_max, max(nmax+2, int(np.ceil(nmax*nmax_growth))))
         cur = integral(nmax)
-        denom = max(abs(cur), abs(prev), 1e-12)
-        streak = streak+1 if abs(cur-prev)/denom < tol else 0
+        # a change below the absolute error of the integral is roundoff
+        same = abs(cur-prev) <= max(tol*max(abs(cur), abs(prev)), epsabs)
+        streak = streak+1 if same else 0
         prev = cur
         if streak >= min_consecutive:
             converged = True

@@ -31,8 +31,9 @@ class Embedded_Hamiltonian():
         G0, the default of Hamiltonian.get_gf when delta= is not given. mode
         and chain_error are the k-sum and the threshold of the decimations of
         Hamiltonian.get_gf, which the selfenergy does not take"""
-        from ..htk.green import get_gf as h_get_gf
-        delta = kwargs.pop("delta",_default_delta(h_get_gf)) # height of G0
+        from ..htk.green import gf_delta,scaled_energy
+        delta = kwargs.pop("delta",None) # height of G0
+        if delta is None: delta = scaled_energy(self.H,gf_delta)
         ksum = dict(chain_error=chain_error)
         if mode is not None: ksum["mode"] = mode # None, the default one
         if self.H.dimensionality>0 and self.has_selfenergy:
@@ -66,13 +67,6 @@ class Embedded_Hamiltonian():
         return self.H.geometry.r,r # return LDOS
     def get_kdos(self,**kwargs): return get_kdos(self,**kwargs)
 
-
-
-def _default_delta(f):
-    """The default delta of the routine f that builds a G0, so that the
-    selfenergy is added at the same height without a second copy of it"""
-    import inspect
-    return inspect.signature(f).parameters["delta"].default
 
 
 def _dagger(s):
@@ -213,12 +207,17 @@ def spectral_bounds(self,delta=1e-2):
 def contour_start(self,emin=None,delta=1e-2):
     """The start emin of the contour of get_dm, below the spectrum. By
     default the lower spectral bound minus a margin of a quarter of the
-    width of the bounds, at least 1, and never above emin_highest. An
-    explicit emin above the lower bound would leave the states below it
-    out of the density matrix, and is refused"""
+    width of the bounds, at least 1, and never above emin_highest. The width
+    counts the empty states only up to as far above the Fermi energy as the
+    lower bound is below it: a vacancy, a site at 1e6, is not integrated, and
+    a contour that grows with it needs far more points. In a superconductor
+    the hole copy of that site is an occupied level at -1e6, so the contour
+    has to start below it, and a density matrix there takes much longer. An
+    explicit emin above the lower bound would leave the states below it out
+    of the density matrix, and is refused"""
     lower,upper = spectral_bounds(self,delta=delta)
     if emin is None:
-        margin = max(1.,(upper-lower)/4.)
+        margin = max(1.,(min(upper,abs(lower))-lower)/4.)
         return min(emin_highest,lower-margin)
     if emin>lower:
         raise ValueError("the density matrix integrates from emin=%g, "
@@ -431,7 +430,10 @@ def get_dm(self,delta=1e-2,emin=None,eps=1e-4,**kwargs):
 
 
 
-def get_A(self,delta=1e-3,**kwargs):
+def get_A(self,delta=None,**kwargs):
+    if delta is None: # 1e-3 times the largest hopping
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(self.H,1e-3)
     Ra = self.get_gf(delta=delta,**kwargs) # advanced
     Rr = self.get_gf(delta=-delta,**kwargs) # retarded
     return 1j*(Ra-Rr)/(2.*np.pi) # return the spectral fucntion
@@ -445,7 +447,9 @@ def get_kdos(self,energies=None,kpath=None,write=None,**kwargs):
     default of Hamiltonian.get_gk_gen when delta= is not given"""
     write = filewrite.resolve(write,True) # the call, else the global switch
     # the selfenergy at the height of G0, the default of get_gk_gen
-    delta = kwargs.pop("delta",_default_delta(self.H.get_gk_gen))
+    from ..htk.green import gk_delta,scaled_energy
+    delta = kwargs.pop("delta",None)
+    if delta is None: delta = scaled_energy(self.H,gk_delta)
     def f(e,k): # function to evaluate
         gf0 = self.H.get_gk_gen(delta=delta,**kwargs)(e=e,k=k) # G0
         selfe = self.selfenergy(energy=e,delta=delta,**kwargs) # selfenergy

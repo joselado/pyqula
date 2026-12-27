@@ -56,7 +56,8 @@ def device_dos(HT,energy=0.0,mode="central",
    interface, adaptive by default, with a relative error of 1e-2 set by
    the DOS without the operator (kaverage.k_average_array). It takes some
    hundreds of momenta per energy at delta=1e-2 and one or two thousand at
-   the default delta=1e-4. nk selects a uniform mesh of nk momenta instead,
+   the default delta, 1e-4 of the hopping. nk selects a uniform mesh of nk
+   momenta instead,
    which is right only when it is finer than delta over the velocity."""
    def cell_dos(ht):
        """The DOS of a 1D junction without and with the operator"""

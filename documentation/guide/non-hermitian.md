@@ -272,7 +272,9 @@ superconductivity. The kernel polynomial method, `use_jax=True` and
 `NotImplementedError`. In the same way, `h.get_dos()` accepts only
 `mode="ED"`, with the default `integration="grid"`. `h.get_ldos()` only works with its default mode, so do not pass
 another one. For the Chern number use `h.get_chern(mode="Green")`, and for the
-Berry curvature `h.get_berry_curvature_path(mode="Green")`. The weight of the
+Berry curvature `h.get_berry_curvature_path(mode="Green")`. The occupied and
+the empty bands need different real parts of the energy at every k-point, and
+both methods raise an error at a k-point where they are equal. The weight of the
 Berry curvature on the bands, `operator="berry"`, raises a
 `NotImplementedError`, and so do `"valleyberry"` and `"szberry"`.
 

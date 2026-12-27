@@ -65,3 +65,31 @@ def test_the_relative_goldstone_residual_has_no_unit():
     for a in (10., 0.01):
         assert abs((a*h).get_goldstone_residual()/r - 1.) < 1e-6
         assert abs(TruncatedTDHF(a*hc).goldstone_residual()/rc - 1.) < 1e-6
+
+
+def test_a_combination_that_gives_back_a_mean_field_keeps_its_goldstone_mode():
+    """The sums and the differences that end in the matrices of h carry the
+    interaction, the temperature and the filling of h, so the Goldstone mode
+    of the antiferromagnet stays at zero, also when another state was added
+    and subtracted. The difference of two states, or minus a state, is no
+    mean field and shows no interaction, whichever term is written first"""
+    h0 = geometry.honeycomb_lattice().get_hamiltonian()
+    kw = dict(U=4., filling=0.5, nk=NK, tol=1e-9)
+    h = h0.get_mean_field_hamiltonian(mf="antiferro", **kw)
+    f = h0.get_mean_field_hamiltonian(mf="ferro", **kw)
+    for h2 in (2.*h - h, h + h - h, h - h + h, -h + 2.*h, 0.5*h + 0.5*h,
+               h - f + f, -f + h + f, h - 0.5*h - 0.5*h + h):
+        assert h2.get_goldstone_residual(nk=NK) < 1e-6
+        assert (h2.filling, h2.nk) == (h.filling, h.nk)
+    # the average of states at one T is at that T, and w times it at w*T. A
+    # term that is no mean field does not count beside them
+    z = h0.copy()
+    z.temperature = h.temperature
+    for (h2, w) in ((-h + 2.*h, 1.), (0.5*h + 0.5*h, 1.), (h - f + f, 1.),
+                    (h + 0.3*(f - h), 1.), (h + h, 2.), (h + f, 2.),
+                    (0.5*(h + f), 1.), (f - 2.*h, 1.), (h + h0, 1.),
+                    (h + z, 1.), (h - z + h0, 1.)):
+        assert abs(h2.temperature/(w*h.temperature) - 1.) < 1e-10
+    for h2 in (h - h, h - f, f - h, -h, h - 0.5*f):
+        assert h2.V is None and h2.filling is None
+    assert (h - h0).V is not None # h0 has no interaction to subtract

@@ -90,6 +90,7 @@ from .convergence import record_charge, check_charge, dm_charge
 from ..multihopping import MultiHopping
 from .fieldacceleration import FieldAcceleration
 from .superscf import loop_error
+from ..multicell import energy_unit
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization, \
         bloch_chunks
 
@@ -334,6 +335,14 @@ def count_balance(es, mu, T, nfill):
             (np.sum(p*expit(xp)) + np.sum(h*expit(-xh)))/T
 
 
+def level_scale(levels):
+    """The size of the energies of the levels, a list of (es, wf), by which
+    the rounding of a chemical potential or of a grand potential is
+    measured"""
+    return max([float(np.max(np.abs(es))) for (es, wf) in levels
+            if np.size(es) > 0], default=0.)
+
+
 def exact_chemical_potential(es, mu, T, nfill):
     """The chemical potential at which the levels es (all the k-points
     together) hold nfill fermions at the temperature T > 0. N(mu) grows
@@ -346,6 +355,7 @@ def exact_chemical_potential(es, mu, T, nfill):
     levels give the same mu whatever the start and the tolerance."""
     es = np.concatenate([np.ravel(e) for e in es])
     lo, hi = np.min(es) - 50.*T, np.max(es) + 50.*T # N < nfill, N > nfill
+    rounding = 1e-14*max(T, abs(lo), abs(hi)) # of the levels
     mu = min(max(float(mu), lo), hi)
     for i in range(200):
         g, dg = count_balance(es, mu, T, nfill)
@@ -354,7 +364,7 @@ def exact_chemical_potential(es, mu, T, nfill):
         else: hi = mu
         new = mu - g/dg if dg > 0.0 and np.isfinite(g) else np.nan
         if not lo < new < hi: new = 0.5*(lo + hi) # bisect
-        if abs(new - mu) <= 1e-14*max(1.0, abs(mu)): return new
+        if abs(new - mu) <= rounding: return new
         mu = new
     return mu
 
@@ -533,7 +543,8 @@ def hold_occupations(f, ks, forb, lam, mu, T, Q, ntot, tol, free=None):
         new_levels = constraint_levels(f, ks, forb, new[0])
         new_value, new_grad = constraint_function(new_levels, new[0], new[1],
                 T, Q, ntot)
-        if new_value >= value - 1e-12*(1. + abs(value)): # not a decrease
+        rounding = 1e-12*(T + level_scale(levels) + abs(value))
+        if new_value >= value - rounding: # not a decrease
             (lam, mu), levels = new, new_levels
             value, grad, hess = new_value, new_grad, None
             damp = max(damp/3., DAMP_MIN)
@@ -733,7 +744,7 @@ class KondoLatticeSCF():
 @chemical_potential_names
 def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         filling=0.5, fermi=None, conduction_electrons=None, mf=None, nk=8,
-        mix=0.3, tol=1e-5, maxiter=2000, T=2e-2):
+        mix=0.3, tol=1e-5, maxiter=2000, T=None):
     """Self-consistently solve the mean-field Hamiltonian above.
 
     h0: bare Hamiltonian (conduction dispersion + zero-hopping f-sites,
@@ -909,8 +920,9 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         conduction orbital per f-site, and mu pins to lam=0 for any filling
         in between).
 
-    T: Fermi-Dirac smearing for the density matrix AND for the lam
-        (Lagrange multiplier) proportional update below -- deliberately
+    T: Fermi-Dirac smearing, None for 2e-2 of the largest hopping of h0 (of
+        the largest J without any hopping), for the density matrix AND for
+        the lam (Lagrange multiplier) proportional update below -- deliberately
         NOT the tiny (~1e-7) smearing used elsewhere in this codebase's SCF
         loops. lam's local susceptibility d<n_f>/dlam scales like 1/(4T)
         for a resonance broadened only by T (V itself can be arbitrarily
@@ -964,6 +976,8 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
         bonds = [(c, m, R, Jm[m]) for (c, m, R, phi) in fbonds]
         Jg = Jm/2.0 # J/N, N=2
     nfield = len(Jg)
+    unit = energy_unit(h0, 2.0*np.max(np.abs(Jg), initial=0.0))
+    if T is None: T = 2e-2*unit
     cb = np.array([b[0] for b in bonds], dtype=int) # conduction site
     fb = np.array([pairs[b[1]][1] for b in bonds], dtype=int) # its f site
     mb = np.array([fsites.index(fi) for fi in fb], dtype=int) # its moment
@@ -975,10 +989,12 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     # charge, so the readouts rebuild no occupations of the loop
     h1.filling = h1.filling_nk = None
     h1.simplex_filling = None # no simplex weights here
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
     h1.condensate = h1.energy_cut = None # the same
-    h1.matrix_error = loop_error(tol) # the noise of the fields
+    h1.matrix_error = loop_error(tol)*unit # the noise of the fields, whose
+    # tol is relative
     hop0 = h1.get_dict()
     forb = np.array([[2*fi, 2*fi+1] for fi in fsites], dtype=int)
     nc0 = None # conduction electrons per cell, when their number is held

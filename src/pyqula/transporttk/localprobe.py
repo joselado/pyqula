@@ -1,11 +1,11 @@
 import numpy as np
 from .. import algebra
-from ..green import green_renormalization
-from .. import green
+from ..topologytk.green import scaled_energy
+from . import selfenergy
+from .didv import smallest_scale
 from copy import deepcopy
 from ..htk.mode import make_compatible
 
-delta_smatrix = 1e-12 # kappa_jax clamps the lead broadening to it, as smatrix.get_smatrix does
 dagger = algebra.dagger
 gfmode = "adaptive"
 
@@ -13,10 +13,17 @@ gfmode = "adaptive"
 
 
 class LocalProbe():
-    def __init__(self,h,lead=None,delta=1e-6,i=0,T=1.0):
+    def __init__(self,h,lead=None,delta=None,i=0,T=1.0):
+        """A tip on the site i of the sample h, with the transparency T. The
+        tip lead is by default a chain with the largest hopping of h, and
+        the broadening delta is 1e-6 times the largest hopping of the tip
+        and of the sample, the smaller of the two, and at most 1e-5 times
+        the pairing of a superconducting one, since inside the gap it is a
+        quasiparticle lifetime that competes with the Andreev reflection"""
         if lead is None:
             from ..geometry import chain
             lead = chain().get_hamiltonian(has_spin=False) # create a chain
+            lead = lead*scaled_energy(h,1.) # in the unit of the sample
         h = lift_sample(h.get_dense(),lead) # dense, in the basis of the tip
         self.H = h.copy() # store Hamiltonian
         # Precompute the non-multicell form once, when valid (nearest-
@@ -35,7 +42,6 @@ class LocalProbe():
             self.H = self.H.get_no_multicell()
         self.has_eh = self.H.has_eh # electron-hole
         self.dimensionality = 1 # probe-to-single-site coupling, always 1D
-        self.delta = delta
         self.mode = "bulk"
         self.reuse_gf = False # reuse the Green's function
         self.gf = None # {(energy,delta): Green's function}, see _keep_gf
@@ -47,7 +53,6 @@ class LocalProbe():
         # other call site keeps computing them fresh, as before.
         self.reuse_selfenergy = False
         self._selfenergy_cache = {}
-        self.bulk_delta = delta
         self.frozen_lead = True
         self.i = i # this site
         lead = make_compatible(lead,self.H) # make them compatible
@@ -55,10 +60,16 @@ class LocalProbe():
         require_contact_lead(lead,"a local probe")
         lead = lead.get_no_multicell() # no multicell
         self.lead = lead.copy() # store
+        if delta is None: delta = smallest_scale(self,1e-6,1e-5)
+        self.delta = delta # of the probe lead
+        self.bulk_delta = delta # of the sample
         self.get_eh_sector = self.lead.get_eh_sector # if it has electron-hole
         self.T = T # transparency
     def get_selfenergy(self,energy,lead=0,**kwargs):
-        """Return the selfenergies"""
+        """Return the selfenergies. That of the sample (lead=1) is
+        extracted with the broadening delta, by default the one that its
+        Green's function has"""
+        if kwargs.get("delta") is None: kwargs["delta"] = self.bulk_delta
         if self.reuse_selfenergy:
             # keyed on every kwarg that can change the result (delta,
             # numba) besides energy/lead -- not just (energy,lead) -- so a
@@ -114,6 +125,7 @@ class LocalProbe():
         needs this batching keeps its own energy-keyed cache around the
         whole sideband sweep."""
         energies = np.asarray(energies)
+        if kwargs.get("delta") is None: kwargs["delta"] = self.bulk_delta
         if lead==0: # use the probe
             return lead_selfenergy_batch(self,energies,**kwargs)
         elif lead==1: # use the system
@@ -190,17 +202,8 @@ class LocalProbe():
         neither reading happened and the probe's own transparency was
         silently used instead.
 
-        At temp=0 (the default) this now goes through zero_T_didv, which
-        defaults an unspecified delta to self.delta -- matching
-        Heterostructure.didv's own convention -- rather than the bare
-        didv()'s hardcoded delta=1e-6 that LocalProbe.didv used to fall
-        through to before this routing existed. __init__'s own delta
-        default is 1e-6 precisely so a caller who never touches delta
-        anywhere still gets that same number; only a caller who
-        constructs LocalProbe with an explicit delta=... now sees it
-        consistently applied to didv() as well, rather than silently
-        ignored in favor of 1e-6. Pass delta=... to didv() itself to
-        override either default directly."""
+        Without delta the broadening is the one of the probe, self.delta,
+        as in Heterostructure.didv."""
         from .didv import generic_didv
         if T is not None and T!=self.T: # explicit, different transparency
             return generic_didv(self.with_coupling(T),**kwargs)
@@ -339,49 +342,31 @@ def generate_gf_batch(self,energies,**kwargs):
 def lead_selfenergy(self,energy=0.0,numba=None,**kwargs):
      """Return the selfenergy of the lead"""
      if self.frozen_lead: energy = 0.0 # set as zero energy
-     delta = self.delta
-     intra = self.lead.intra
      inter = dagger(self.lead.inter)
-     cou = inter
-     # forward `numba` to the Sancho-Rubio iteration: callers like
-     # keldyshtk/current.py's _cached_selfenergy pass numba=True to route
-     # through the compiled kernel (greentk.rg.green_renormalization_jit)
-     # for a hot loop that recomputes this selfenergy many thousands of
-     # times per dc_current call -- dropping it here (it used to land in
-     # the swallowed **kwargs) silently forced the slow pure-Python path
-     # every time regardless of what the caller asked for.
-     ggg,g = green_renormalization(intra,inter,
-                                     energy=energy,
-                                     delta=delta,
-                                     numba=numba)
-     sigma = cou@g@dagger(cou) # selfenergy
-     return sigma
+     return selfenergy.lead_selfenergy(self.lead.intra,inter,inter,
+                          energy=energy,delta=self.delta,numba=numba)
 
 
 def lead_selfenergy_batch(self,energies,**kwargs):
     """Batched twin of lead_selfenergy: the probe lead's selfenergy at
     every energy at once, as one (len(energies),dim,dim) array, through
-    the numba prange-parallel decimation
-    (greentk.rg.green_renormalization_jit_batch).
+    the batched decimation of selfenergy.lead_selfenergy_batch.
 
     A frozen lead is solved once and broadcast rather than resolved per
     entry -- freezing it means evaluating it at absolute zero energy
     whatever the bias (see lead_selfenergy), so every entry of the batch
     is the same matrix."""
-    from ..greentk.rg import green_renormalization_jit_batch
-    intra = self.lead.intra
     inter = dagger(self.lead.inter)
-    cou = np.array(algebra.todense(inter)) # dense, for the batched matmul
     if self.frozen_lead: es = np.zeros(1) # all of them are this one
-    else: es = np.asarray(energies,dtype=np.float64)
-    ggg,g = green_renormalization_jit_batch(intra,inter,es,delta=self.delta)
-    if self.frozen_lead:
-        g = np.broadcast_to(g,(len(energies),)+g.shape[1:])
-    return cou@g@dagger(cou) # selfenergy at every energy, batched matmul
+    else: es = energies
+    out = selfenergy.lead_selfenergy_batch(self.lead.intra,inter,inter,es,
+                                           delta=self.delta)
+    if self.frozen_lead: out = np.repeat(out,len(energies),axis=0)
+    return out
 
 from ..htk.extract import local_hamiltonian
 
-def local_selfenergy(h,g,energy=0.0,i=0,delta=1e-5,**kwargs):
+def local_selfenergy(h,g,energy=0.0,i=0,delta=0.,**kwargs):
     """Given a certain Hamiltonian and Green's function, extract
     the local selfenergy"""
     M = get_intra(h) # get intracell matrix
@@ -392,7 +377,7 @@ def local_selfenergy(h,g,energy=0.0,i=0,delta=1e-5,**kwargs):
     return -out
 
 
-def local_selfenergy_batch(h,g,energies,i=0,delta=1e-5,**kwargs):
+def local_selfenergy_batch(h,g,energies,i=0,delta=0.,**kwargs):
     """Batched twin of local_selfenergy: `g` carries a leading energy axis
     and so does the result. The local block is a plain slice of each
     Green's function (htk.extract.local_hamiltonian, which this takes

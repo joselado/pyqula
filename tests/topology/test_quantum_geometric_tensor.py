@@ -103,20 +103,17 @@ def test_qgt_chern_matches_wilson_loop(tmp_path, monkeypatch, gauge):
     atomic gauge (the Berry curvatures of the two gauges differ by the curl
     of a periodic function, so their integrals agree).
 
-    Uses the same 2x2 supercell as test_haldane_chern.py's trivial case:
-    on the bare (un-supercelled) honeycomb lattice with no Haldane flux the
-    two bands touch at the Dirac points, which are exactly degenerate
-    (gapless) -- both the Wilson-loop and the sum-over-states Kubo formula
-    are ill-defined there, so this is not actually a fair trivial-model
-    comparison; the supercell sidesteps that (as the existing Haldane
-    Chern-number test already relies on)."""
+    The trivial case has a gap opened by a sublattice imbalance, since
+    without one the two bands touch at the Dirac points, where neither
+    formula is defined. The cell is a 2x2 supercell."""
     monkeypatch.chdir(tmp_path) # topology.chern writes *.OUT files to cwd
     g = geometry.honeycomb_lattice().get_supercell(2)
     occ_idxs = list(range(8)) # bands 0-7, the spinful lower manifold
                                # (passed explicitly here, not relying on
                                # the E<0 default)
 
-    h_trivial = g.get_hamiltonian() # has_spin=True, as in test_haldane_chern.py
+    h_trivial = g.get_hamiltonian() # has_spin=True
+    h_trivial.add_sublattice_imbalance(0.5)
     c_wilson_triv = topology.chern(h_trivial, nk=8)
     c_qgt_triv = topology.chern_from_qgt(h_trivial, nk=8, occ_idxs=occ_idxs,
                                          gauge=gauge)

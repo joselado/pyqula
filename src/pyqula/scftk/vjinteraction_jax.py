@@ -174,7 +174,7 @@ from .densitydensity_jax import (flatten_mf, unflatten_mf, make_bloch_stack,
         mu_for_filling, warn_if_mix_unused)
 from .spinspin import _build_v, _build_density_v, _channel_is_zero, _AXIS_ROTATION
 from .mfconstrains import obj2mf, record_loop_shift
-from .convergence import loop_tol
+from .convergence import loop_tol, largest_coupling
 from ..multicell import energy_unit
 from ..multihopping import MultiHopping
 from ..rotate_spin import build_rotation_matrix
@@ -356,11 +356,16 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     # error_gradient), so a caller-tuned mix (e.g. carried over from the
     # numpy engine, where it always matters) would otherwise be silently
     # ignored with no signal at all
-    maxerror = loop_tol(tol,h0) # the convergence threshold of the loop
+    # the unit without any hopping, as in spinspin._run_anisotropic_scf
+    coupling = largest_coupling(
+            exchange=[vx, vy, vz if vz_exchange is None else vz_exchange],
+            density=[vd_reference])
+    unit = energy_unit(h0,coupling)
+    maxerror = loop_tol(tol,h0,coupling) # the convergence threshold of the loop
     mu = fermi # the chemical potential, when filling is None
     warn_if_mix_unused(solver, mix)
     if T is None:
-        T = default_T_jax*energy_unit(h0) # in units of the hopping
+        T = default_T_jax*unit # in units of the hopping
     elif T <= 0:
         raise ValueError("T=%r is not usable with use_jax=True: occupations "
                 "are occ=sigmoid(-(e-mu)/T), so T<=0 (including exactly 0) "
@@ -376,6 +381,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set below at a held filling
     h1.simplex_filling = None # no simplex weights here
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # set below too
     h1.integration = "ed" # the sum over the uniform k-mesh
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings
@@ -419,10 +425,10 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
 
     if mf is None:
         mf = random_hermitian_guess({d: None for d in dirs}, h1.intra.shape,
-                scale=1e-1*energy_unit(h0))  # as VJinteraction's own guess
+                scale=1e-1*unit)  # as VJinteraction's own guess
     elif isinstance(mf, str):
         from ..meanfield import guess
-        mf = guess(h0, mode=mf)
+        mf = guess(h0, mode=mf, coupling=coupling)
     mf = obj2mf(mf,h0)
     zero_n = jnp.zeros((n, n), dtype=jnp.complex128)
     x0 = flatten_mf({d: jnp.asarray(mf[d], dtype=jnp.complex128)
@@ -458,7 +464,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     # never triggers here.
     x, final_mu, ite, converged, dm, es, occ, residual = solve_scf(step_jit, x0, mu,
             dirs, n, solver, maxiter, maxerror, mix, verbose, gmres_tol,
-            gmres_restart, kick_steps=kick_steps, unit=energy_unit(h0))
+            gmres_restart, kick_steps=kick_steps, unit=unit)
     mf_final = unflatten_mf(x, dirs, n)
     dm_np = {d: np.asarray(dm[d]) for d in dirs}
     mf_np = hermitian_mean_field({d: np.asarray(mf_final[d]) for d in dirs})
@@ -542,7 +548,7 @@ def generic_vjinteraction_jax(h0, vz, vx, vy, mf=None, nk=8, fermi=0.0,
     scf.dm = dm_np
     scf.v = vz
     scf.tol = maxerror
-    scf.energy_unit = energy_unit(h0) # see convergence.charge_tol
+    scf.energy_unit = unit # see convergence.charge_tol
     scf.converged = bool(converged)
     if not scf.converged:
         # unconditional (not gated on verbose), matching the numpy engine's
@@ -590,7 +596,6 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     "solver='error_gradient'" section for why this (residual-norm
     minimization), and not minimizing the physical free energy directly, is
     what it does."""
-    maxerror = loop_tol(tol,h0) # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin:
         return NotImplemented  # only for spinful systems, same as VJinteraction
@@ -614,7 +619,7 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     vd_reference = vd  # part, for h.Vchannels -- see generic_vjinteraction_jax
     vz = (MultiHopping(vz) + MultiHopping(vd)).get_dict()  # fold density-density in
 
-    kwargs = dict(mf=mf, nk=nk, T=T, mix=mix, tol=maxerror, maxiter=maxiter,
+    kwargs = dict(mf=mf, nk=nk, T=T, mix=mix, tol=tol, maxiter=maxiter,
             solver=solver, verbose=verbose, gmres_tol=gmres_tol,
             gmres_restart=gmres_restart, kick_steps=kick_steps,
             vz_exchange=vz_exchange, vd_reference=vd_reference)

@@ -88,12 +88,14 @@ def zero_T_didv_2D(self,energy=0.0,delta=None,nk=None,
 
 
 
-from .smatrix import get_smatrix,projected_transmission
+from .smatrix import get_smatrix,projected_transmission,lead_units
 from .. import algebra
+from ..topologytk.green import scaled_energy
 
 
 
-pairing_threshold = 1e-6 # a smaller pairing counts as none
+# a smaller pairing counts as none, in units of the largest hopping
+pairing_threshold = 1e-6
 
 def _lead_pairing(h):
     """The pairing amplitude of a lead Hamiltonian, its largest matrix
@@ -106,7 +108,7 @@ def _lead_pairing(h):
         m = np.abs(np.asarray(algebra.todense(m)))
         e = np.arange(len(m))%4<2 # the electrons, two of the four components
         out = max(out,np.max(m[e][:,~e]),np.max(m[~e][:,e]))
-    return out if out>=pairing_threshold else 0.
+    return out if out>=scaled_energy(h,pairing_threshold) else 0.
 
 
 def _lead_is_superconducting(h):
@@ -114,15 +116,23 @@ def _lead_is_superconducting(h):
     return _lead_pairing(h)>0.
 
 
-def voltage_step(ht,voltage):
-    """The default step of the finite difference of keldysh_didv, 1e-2 of
-    the voltage. Close to zero voltage it has a floor, 1e-2 of the smaller
-    pairing of the two leads and at most 1e-3, so that the step stays well
-    below the gap whatever the unit of energy."""
+def smallest_scale(ht,hopping,pairing):
+    """The smallest energy scale of the leads of ht: hopping times the largest
+    hopping of each lead and pairing times the pairing of each
+    superconducting one. A numerical energy that follows it is right in any
+    unit of energy, and it stays below a small gap"""
     if _is_localprobe(ht): leads = (ht.lead,ht.H)
     else: leads = (getattr(ht,"Hl",None),getattr(ht,"Hr",None))
     pairings = [p for p in map(_lead_pairing,leads) if p>0.]
-    floor = min([1e-3]+[1e-2*p for p in pairings])
+    return min([hopping*np.min(lead_units(ht))]+[pairing*p for p in pairings])
+
+
+def voltage_step(ht,voltage):
+    """The default step of the finite difference of keldysh_didv, 1e-2 of
+    the voltage. Close to zero voltage it has a floor, 1e-2 of the smaller
+    pairing of the two leads and at most 1e-3 times their hopping, so
+    that the step stays well below the gap whatever the unit of energy."""
+    floor = smallest_scale(ht,1e-3,1e-2)
     return max(abs(voltage)*1e-2,floor)
 
 
@@ -194,7 +204,7 @@ didv_epsrel = 1e-2 # largest relative change of keldysh_didv that its default
                    # step may show when it is halved
 
 
-def keldysh_didv(ht,voltage=0.0,delta=1e-6,dv=None,use_qtci=False,
+def keldysh_didv(ht,voltage=0.0,delta=None,dv=None,use_qtci=False,
                   use_aaa=False,**kwargs):
     """Zero/finite-bias differential conductance dI/dV at bias `voltage`,
     obtained as a central finite-difference derivative of the
@@ -307,7 +317,7 @@ def _dc_current_tol():
     return signature(dc_current).parameters["tol"].default
 
 
-def didv(ht,energy=0.0,delta=1e-6,opl=None,opr=None,
+def didv(ht,energy=0.0,delta=None,opl=None,opr=None,
          method="auto",**kwargs):
     """Calculate differential conductance.
 

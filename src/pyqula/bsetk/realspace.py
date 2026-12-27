@@ -175,15 +175,15 @@ def _kpm_rho(tdhf, h, npol=200, kpm_radius=None, temperature=0.,
     """rho0 on the pattern from the truncated Chebyshev density matrix of
     the KPM mean field, which never forms a dense matrix. Its Fermi
     function at temperature T is the one of the KPM mean-field loop. It
-    counts as a projector at T up to densitymatrix.delta_dm, and builds
+    counts as a projector at T up to 1e-6 of the hopping, and builds
     no occupations of the loop, which would diagonalize"""
     from ..kpmtk.densitymatrix_kpm import get_dm_kpm_sparse
-    from ..densitymatrix import delta_dm
+    from ..multicell import energy_unit
     r, c = tdhf.pattern.nonzero()
     dm = get_dm_kpm_sparse(h, {(0, 0, 0): (r, c)}, nk=1, npol=npol,
             radius=kpm_radius, T=temperature)[(0, 0, 0)]
     return (tdhf.restrict(sp.csr_matrix(dm.T)), None, # dm is rho^T
-            temperature <= delta_dm)
+            temperature <= 1e-6*energy_unit(h))
 
 
 # the sources of the ground-state density matrix, rho=

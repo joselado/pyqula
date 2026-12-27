@@ -334,8 +334,15 @@ The superfluid weight has two parts:
 
 This split is only defined for uniform onsite pairing and with time-reversal
 symmetry; otherwise asking for it raises a `ValueError`, and only the total
-is available. We compute both parts for a square lattice away from half
-filling:
+is available. The two parts converge more slowly with `nk` than the total,
+mostly when bands touch or cross. In a supercell with a weak potential, for
+example a disordered one, the potential opens small gaps where the folded
+bands cross. The total does not see these gaps, but the two parts do. So
+increase `nk` until the two parts do not change. With `decompose=True` the
+total is the sum of the two parts, computed at other k-points than without
+it. The two totals differ by the error of the k-mesh, so increase `nk` until
+they agree. We compute both parts for a
+square lattice away from half filling:
 
 ```python
 from pyqula import geometry

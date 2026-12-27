@@ -16,6 +16,7 @@ from .. import filewrite
 from .. import keywords
 from ..operators import is_hermitian
 from ..dostk.eigtodos import calculate_dos
+from ..topologytk.green import scaled_energy
 from .basis import pad3
 from .matrix import (eigenstates, eigenvalues, nearest_eigenstates,
         real_space_states, state_chunks)
@@ -37,7 +38,7 @@ def check_delta(delta):
     return delta
 
 
-def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
+def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=None,
         nk=100,mode="ED",scale=None,write=None):
     """Unfolded spectral function along a path of the unit cell's Brillouin
     zone, from the weight of each ultracell state on the folded momentum
@@ -46,7 +47,8 @@ def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
     along the path, energy and spectral function. Only the states inside
     the window (emin,emax) are solved, so energies outside it carry no
     weight: the states above emax are not in the basis, and the frozen
-    states below emin are not drawn.
+    states below emin are not drawn. delta is 0.01 times the largest hopping
+    of the unit cell by default.
 
     mode="ED" diagonalizes the ultracell matrix at every point and draws
     each state as a Lorentzian of half width delta. mode="KPM" expands
@@ -65,6 +67,7 @@ def kdos_bands(u,kpath=None,energies=np.linspace(-3.0,3.0,200),delta=0.01,
     half width, and less at the band edges, where the peaks are too tall"""
     from ..kdos import write_kdos_bands
     write = filewrite.resolve(write,True) # the call, else the global switch
+    if delta is None: delta = scaled_energy(u.h,0.01) # as h.get_kdos_bands
     check_delta(delta)
     mode = keywords.canonical(mode,kdos_modes) # any case, as h.get_kdos_bands
     if mode not in kdos_modes:
@@ -145,7 +148,7 @@ def folded_broadening(u,nk):
     # the folded momenta per direction of the unit-cell zone; for a
     # supercell matrix that is not diagonal they are not a rectangular
     # mesh of the unit cell, so only their number measures them
-    return 5./(u.basis.N*np.prod(nks))**(1./d) # as dos_kmesh
+    return scaled_energy(u.h,5./(u.basis.N*np.prod(nks))**(1./d)) # as dos_kmesh
 
 
 def dos(u,energies=np.linspace(-4.0,4.0,400),delta=None,nk=10,write=None):
@@ -232,8 +235,8 @@ def vev(u,operator=None,nk=None):
     """Expectation value per site of the supercell with the Fermi level at
     zero energy, averaged over an nk mesh of the ultracell's Brillouin
     zone, with the Fermi-Dirac occupations of hs.get_vev(): at the
-    temperature of the mean field that gave hs, else at the smearing
-    delta_dm of densitymatrix, so that a level at zero energy is half
+    temperature of the mean field that gave hs, else at the one of
+    densitymatrix.default_smearing, so that a level at zero energy is half
     occupied. Without an operator it is the occupation of each site, as
     hs.get_vev(), and on a Nambu hs the hole-hole block of the operator is
     dropped as there (operators.vev_operator), so that an electron counts

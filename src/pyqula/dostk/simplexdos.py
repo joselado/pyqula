@@ -43,6 +43,8 @@
 # in the projector u_n u_n^dagger, so its sum over a multiplet is a trace:
 # 1, <u_n|O|u_n>, the projector itself, and the site weight
 # Re<u_n|P_i O|u_n> (|u_n|^2 on the site without an operator).
+# Two levels that nearly touch at a vertex, as at a Dirac point opened by a
+# small field, go continuously to that average (dostk/bandtouching.py).
 import contextlib
 import numpy as np
 from numba import jit, prange
@@ -50,7 +52,8 @@ from numba import jit, prange
 from .. import parallel
 from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
 from ..operatortk.degenerate import level_tolerance
-from ..topologytk.green import scaled_energy
+from .bandsectors import BandSectors
+from .bandtouching import neighbor_mean, average_levels
 
 
 _rtol = 0.05 # a cluster is Taylor expanded when spread < _rtol*|c - z|
@@ -370,20 +373,19 @@ def uniform_mesh(dim,nk):
 
 
 def closed_mesh(dim,nk):
-    """The cells of the uniform mesh with their own corners, (ks,simplices),
-    for a field that is not periodic over the Brillouin zone, such as an
-    unfolding projector. ks has nk+1 points per direction, both ends of the
-    zone included, and simplices is the pair of simplices(dim,nk) with the
-    vertices as indices into ks"""
+    """The cells of the uniform mesh with their own corners, for a field
+    that is not periodic over the Brillouin zone, such as an unfolding
+    projector. It is the pair of simplices(dim,nk), with the vertices as
+    indices into a mesh of nk+1 points per direction, both ends of the zone
+    included"""
     ns = nk_per_direction(nk,dim)
     ms = [n+1 for n in ns]
     sim = simplices(dim,ms)[0] # one block over the cells per simplex of a cell
     corner = np.array(np.unravel_index(np.arange(np.prod(ms)),ms))
     inside = np.all(corner.T<ns,axis=1) # the cells that do not go around
     sim = sim[np.tile(inside,len(sim)//len(inside))]
-    ks = uniform_mesh(dim,ms)
-    ks[:,0:dim] *= np.array(ms)/np.array(ns)
-    return ks,(sim,1./len(sim))
+    return sim,1./len(sim)
+
 
 
 # ------------------------------------------------------------ fields
@@ -436,16 +438,23 @@ class _Fields():
     to <u_n|O|u_n>. kind="green" returns the eigenvectors U[k,i,n] in
     place of W, n times smaller than the band projectors, and
     green_triangle averages over the multiplets on the resolvent instead.
-    ndiag counts the diagonalizations"""
+    ndiag counts the diagonalizations.
+
+    The bands are ordered by energy inside each sector of H that never mixes
+    with the others (dostk/bandsectors.py), one sector after the other. Bands
+    of two sectors cross, and the linear interpolation then follows each one
+    through the crossing"""
     def __init__(self,h,kind="dos",operator=None,batch=2**15):
         from ..check import require_hermitian
         require_hermitian(h,"the simplex integration ('triangle', 'qtci')")
         if h.is_sparse: h = h.get_dense()
-        self.hkgen = h.get_hk_gen()
-        self.scale = scaled_energy(h,1.) # of the degenerate multiplets
+        self.bands = BandSectors(h)
+        self.hkgen,self.scale = self.bands.hkgen,self.bands.scale
         self.kind = kind
         self.ndiag = 0
         self.op = None
+        self.corners = None # of the cells of the mesh, see mesh
+        self.near = None # the levels around each corner, see mesh_average
         n = h.intra.shape[0]
         # keep the Bloch matrices and the eigenvectors of one batch, n^2
         # per k-point each, near 2^22 complex numbers (64 MB)
@@ -465,32 +474,54 @@ class _Fields():
                 raise ValueError("the operator of the simplex DOS must be a "
                         "matrix of the size of the Hamiltonian, "
                         +str(h.intra.shape)+", got "+str(self.op.shape))
-    def __call__(self,ks):
-        from ..htk.eigenvectors import parallel_diagonalization, peigvalsh
+    def mesh(self,nk):
+        """the corners of the cells of the uniform mesh of nk points per
+        direction, and the pair of simplices(dim,nk) on them"""
+        self.corners = self.bands.corners(nk)
+        return self.corners.ks,self.corners.simplices
+    def multiplet_average(self,es,W):
+        """average W[k,n,:] over the degenerate multiplets, in place. Two
+        sectors at one energy do not mix, so each one is averaged alone"""
+        tol = _degeneracy_tol(es,self.scale)
+        for b in self.bands.blocks: _multiplet_average(es[:,b],W[:,b],tol)
+    def mesh_average(self,es,W):
+        """multiplet_average for the bands es and the weights W of all the
+        corners of mesh(nk), which also reduces the difference between
+        two levels of one sector that nearly touch (dostk/bandtouching.py)"""
+        if self.near is None:
+            self.near = self.corners.to_corners(neighbor_mean(
+                self.corners.simplices[0],es,self.corners))
+        tol = _degeneracy_tol(es,self.scale)
+        for b in self.bands.blocks:
+            if b.stop-b.start==1: continue
+            Wb = np.ascontiguousarray(W[:,b])
+            average_levels(es[:,b],self.near[:,b],Wb,tol)
+            W[:,b] = Wb
+    def __call__(self,ks,average=True):
+        """(es,W) at the k-points ks. average=False leaves the weights of each
+        state to mesh_average, which takes the whole mesh"""
         ks = np.asarray(ks,dtype=np.float64)
         parallel.set_num_threads()
         ess = Ws = None # filled batch by batch, never concatenated
         for i0 in range(0,len(ks),self.batch):
-            hks = _hk_batch(self.hkgen,ks[i0:i0+self.batch])
+            es,U = self.bands.diagonalize(ks[i0:i0+self.batch],
+                    vectors=self.kind!="dos")
             if self.kind=="dos":
-                es = peigvalsh(hks)
                 W = np.ones((es.shape[0],es.shape[1],1),dtype=np.complex128)
-            else:
-                es,U = parallel_diagonalization(hks)
-                if self.kind=="operator":
-                    w = np.einsum("kin,ij,kjn->kn",U.conj(),self.op,U,
-                            optimize=True).real
-                    W = w[:,:,None].astype(np.complex128)
-                elif self.kind=="site": # density on each site
-                    if self.op is None: # |u_n(a)|^2, (k,orbital,band)
-                        rho = (U.real**2 + U.imag**2)
-                    else: # the local element Re[conj(u_n(a)) (O u_n)(a)]
-                        rho = (U.conj()*np.matmul(self.op,U)).real
-                    W = np.einsum("kin,ic->knc",rho,self.sites,
-                            optimize=True).astype(np.complex128)
-                else: W = U # the eigenvectors, (k,orbital,band)
-                if self.kind!="green":
-                    _multiplet_average(es,W,_degeneracy_tol(es,self.scale))
+            elif self.kind=="operator":
+                w = np.einsum("kin,ij,kjn->kn",U.conj(),self.op,U,
+                        optimize=True).real
+                W = w[:,:,None].astype(np.complex128)
+            elif self.kind=="site": # density on each site
+                if self.op is None: # |u_n(a)|^2, (k,orbital,band)
+                    rho = (U.real**2 + U.imag**2)
+                else: # the local element Re[conj(u_n(a)) (O u_n)(a)]
+                    rho = (U.conj()*np.matmul(self.op,U)).real
+                W = np.einsum("kin,ic->knc",rho,self.sites,
+                        optimize=True).astype(np.complex128)
+            else: W = U # the eigenvectors, (k,orbital,band)
+            if average and self.kind in ("operator","site"):
+                self.multiplet_average(es,W)
             if ess is None:
                 ess = np.empty((len(ks),)+es.shape[1:],dtype=es.dtype)
                 Ws = np.empty((len(ks),)+W.shape[1:],dtype=W.dtype)
@@ -501,11 +532,13 @@ class _Fields():
 
 # ------------------------------------------------------------ integration
 
-def simplex_sum(dim,nk,es,W,energies,delta):
+def simplex_sum(dim,nk,es,W,energies,delta,simplex_mesh=None):
     """sum_n int dk wbar_n(k)/(E + i delta - E_n(k)) over the Brillouin
     zone (normalized to one), from the fields on the uniform nk^dim mesh,
-    at every energy: a (len(energies),nc) complex array"""
-    sim,frac = simplices(dim,nk)
+    at every energy: a (len(energies),nc) complex array. simplex_mesh: None
+    for simplices(dim,nk), or the pair that belongs to the k-points of the
+    fields (BandSectors.mesh)"""
+    sim,frac = simplices(dim,nk) if simplex_mesh is None else simplex_mesh
     esT = np.ascontiguousarray(np.transpose(es)) # one row per band
     energies = np.asarray(energies,dtype=np.float64)
     out = np.zeros((len(energies),W.shape[2]),dtype=np.complex128)
@@ -516,21 +549,25 @@ def simplex_sum(dim,nk,es,W,energies,delta):
     return out*(frac/sim.shape[1])
 
 
-def simplex_dos_from_fields(dim,nk,es,W,energies,delta,scale=1.):
+def simplex_dos_from_fields(dim,nk,es,W,energies,delta,scale=1.,
+        simplex_mesh=None):
     """the (projected) density of states from the fields on the mesh"""
     return simplex_channels_from_fields(dim,nk,es,W,energies,delta,
-            scale)[:,0]
+            scale,simplex_mesh)[:,0]
 
 
-def simplex_channels_from_fields(dim,nk,es,W,energies,delta,scale=1.):
+def simplex_channels_from_fields(dim,nk,es,W,energies,delta,scale=1.,
+        simplex_mesh=None):
     """the density of states of every channel c of the real weights
     W[k,n,c] (a site of the LDOS, or the one channel of the DOS), from the
     fields on the mesh: a (len(energies),nc) real array. scale is the energy
-    scale of the Hamiltonian, topologytk.green.scaled_energy(h,1.)"""
+    scale of the Hamiltonian, topologytk.green.scaled_energy(h,1.), and
+    simplex_mesh as in simplex_sum"""
     energies = np.asarray(energies,dtype=np.float64)
     if delta>0.:
-        return -simplex_sum(dim,nk,es,W,energies,delta).imag/np.pi
-    sim,frac = simplices(dim,nk)
+        return -simplex_sum(dim,nk,es,W,energies,delta,
+                simplex_mesh).imag/np.pi
+    sim,frac = simplices(dim,nk) if simplex_mesh is None else simplex_mesh
     order = np.argsort(energies)
     parallel.set_num_threads()
     import numba
@@ -568,10 +605,14 @@ def dos_triangle(h,energies,nk=100,delta=0.,operator=None):
       along the mesh, as the van Hove lines of graphene do for an even
       nk, and around a K point at the centroid of a triangle (3 does not
       divide nk). An odd nk divisible by 3 avoids both in graphene.
-    - the bands are ordered by energy at each k, so where two bands cross
-      the interpolation has a kink inside the triangles, which gives an
-      error of order one in a window of width of order v/nk around the
-      crossing energy; it shrinks with the window as nk grows.
+    - bands that a symmetry keeps from mixing at every k, as the folded bands
+      of a supercell, are followed through their crossings (see
+      dostk/bandsectors.py). The others are ordered by energy at each k, so
+      where they touch, at a Dirac point or a nodal line, the interpolation
+      has a kink inside the triangles. So does a folded cell with a coupling
+      of the folded bands above 1e-6 of the hopping and below v/nk. This
+      gives an error in a window of width of order v/nk around the crossing
+      energy, which shrinks as nk grows.
     - in 1D the pointwise error is first order in 1/nk, in 2D and 3D it
       is close to second order away from van Hove singularities."""
     return dos_triangle_counted(h,energies,nk=nk,delta=delta,
@@ -585,10 +626,12 @@ def dos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
         raise ValueError("the simplex DOS needs a periodic Hamiltonian of "
                 "dimensionality 1, 2 or 3, got "+str(dim))
     fields = _Fields(h,kind=_mesh_kind(operator),operator=operator)
-    es,W = fields(uniform_mesh(dim,nk))
+    ks,smesh = fields.mesh(nk)
+    es,W = fields(ks,average=False)
+    if operator is not None: fields.mesh_average(es,W)
     energies = np.asarray(energies,dtype=np.float64)
     ds = simplex_dos_from_fields(dim,nk,es,W,energies,delta,
-            fields.scale)
+            fields.scale,smesh)
     return energies,ds,fields.ndiag
 
 
@@ -614,6 +657,21 @@ def dos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
 # and are left as they are.
 from ..qtcitk.meshfields import qtci_fields,mesh_exponent
 from ..qtcitk.meshfields import qtci_stacked_fields,stacked_maxbonddim
+
+
+def _with_both_ends(mesh,periodic,evaluate,dim,R,vals):
+    """(values, simplices) of the reconstructed 2^R mesh, with mesh(nk) the
+    function that gives its points and its simplices. When periodic is False
+    (BandSectors.periodic), the points at the end of
+    the zone are added, diagonalized one by one: they are a line of the mesh
+    per direction in 2D and a plane in 3D"""
+    ks,smesh = mesh(2**R)
+    if periodic: return vals,smesh
+    end = np.any(ks[:,:dim]>1.-2.**(-R-1),axis=1)
+    out = np.empty((len(ks),vals.shape[1]),dtype=vals.dtype)
+    out[~end] = vals
+    out[end] = evaluate(ks[end])
+    return out,smesh
 
 
 def dos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
@@ -645,12 +703,16 @@ def dos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
     nf = nb if operator is None else 2*nb
     vals,ncalls,ranks = qtci_fields(evaluate,R,nf,tolerance=tolerance,
             dim=dim,ordering=ordering,centred=np.arange(nb))
+    vals,smesh = _with_both_ends(fields.mesh,fields.bands.periodic,evaluate,
+            dim,R,vals)
     es = np.ascontiguousarray(vals[:,:nb])
     if operator is None: W = np.ones((len(es),nb,1),dtype=np.complex128)
-    else: W = vals[:,nb:,None].astype(np.complex128)
+    else:
+        W = vals[:,nb:,None].astype(np.complex128)
+        fields.mesh_average(es,W)
     energies = np.asarray(energies,dtype=np.float64)
     ds = simplex_dos_from_fields(dim,2**R,es,W,energies,delta,
-            fields.scale)
+            fields.scale,smesh)
     return energies,ds,fields.ndiag,ranks
 
 
@@ -666,7 +728,7 @@ def ldos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
     Nambu components summed, from the simplex integration on the uniform
     nk^d mesh, at every energy: (energies, ldos, ndiag, mesh) with ldos a
     (len(energies),nsites) array and mesh the (dim, nk, band energies,
-    energy scale) that dos_from_band_mesh takes. The weight of band n on
+    energy scale, simplices) that dos_from_band_mesh takes. The weight of band n on
     site i is the multiplet-averaged sum of |u_n,a|^2 over the orbitals a
     of site i, or with an operator of the local matrix element Re[conj(u_n,a) (O u_n)_a]
     (the convention of every mode of ldos.get_ldos). One diagonalization
@@ -679,11 +741,13 @@ def ldos_triangle_counted(h,energies,nk=100,delta=0.,operator=None):
         raise ValueError("the simplex LDOS needs a periodic Hamiltonian of "
                 "dimensionality 1, 2 or 3, got "+str(dim))
     fields = _Fields(h,kind="site",operator=operator)
-    es,W = fields(uniform_mesh(dim,nk))
+    ks,smesh = fields.mesh(nk)
+    es,W = fields(ks,average=False)
+    fields.mesh_average(es,W)
     energies = np.asarray(energies,dtype=np.float64)
     ds = simplex_channels_from_fields(dim,nk,es,W,energies,delta,
-            fields.scale)
-    return energies,ds,fields.ndiag,(dim,nk,es,fields.scale)
+            fields.scale,smesh)
+    return energies,ds,fields.ndiag,(dim,nk,es,fields.scale,smesh)
 
 
 def ldos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
@@ -716,21 +780,24 @@ def ldos_qtci_counted(h,energies,nk=128,delta=0.,operator=None,
     vals,ncalls,ranks = qtci_stacked_fields(evaluate,R,nb*(1+ns),
             tolerance=tolerance,maxbonddim=stacked_maxbonddim,
             centred=bands,families=[bands])
+    vals,smesh = _with_both_ends(fields.mesh,fields.bands.periodic,evaluate,
+            2,R,vals)
     es = np.ascontiguousarray(vals[:,:nb])
     W = np.ascontiguousarray(vals[:,nb:].reshape(len(es),nb,ns)
             ).astype(np.complex128)
+    fields.mesh_average(es,W)
     energies = np.asarray(energies,dtype=np.float64)
     ds = simplex_channels_from_fields(2,2**R,es,W,energies,delta,
-            fields.scale)
-    return energies,ds,fields.ndiag,(2,2**R,es,fields.scale)
+            fields.scale,smesh)
+    return energies,ds,fields.ndiag,(2,2**R,es,fields.scale,smesh)
 
 
 def dos_from_band_mesh(mesh,energies,delta):
     """the DOS from the band energies a simplex LDOS call already has, the
     mesh tuple it returns, with no new diagonalization"""
-    dim,nk,es,scale = mesh
+    dim,nk,es,scale,smesh = mesh
     W = np.ones((es.shape[0],es.shape[1],1),dtype=np.complex128)
-    return simplex_dos_from_fields(dim,nk,es,W,energies,delta,scale)
+    return simplex_dos_from_fields(dim,nk,es,W,energies,delta,scale,smesh)
 
 
 # ------------------------------------------------------------ Green's function
@@ -780,9 +847,9 @@ class _GreenMesh():
         self.nk,self.dim = nk_per_direction(nk,dim),dim
         fields = _Fields(h,kind="green")
         self.bloch = getattr(fields.hkgen,"bloch_data",None)
-        self.es,self.U = fields(uniform_mesh(dim,nk)) # U[k,i,n]
-        self.sim,self.frac = simplices(dim,nk)
-        self.tol = _degeneracy_tol(self.es,fields.scale)
+        ks,(self.sim,self.frac) = fields.mesh(nk)
+        self.es,self.U = fields(ks) # U[k,i,n]
+        self.average = fields.mesh_average
         self.esT = np.ascontiguousarray(np.transpose(self.es)) # row per band
         self.g = dict() # {(energy,delta): G}, filled inside keep_green_mesh
 
@@ -802,7 +869,7 @@ def _green_from_mesh(mesh,energies,delta):
     parallel.set_num_threads()
     for b,A in _vertex_resolvent_blocks(sim,mesh.esT,energies,delta):
         A = np.ascontiguousarray(np.transpose(A,(2,0,1))) # A[k,n,ie]
-        _multiplet_average(es,A,mesh.tol) # in place of averaging projectors
+        mesh.average(es,A) # in place of averaging the projectors
         for k0 in range(0,nkp,chunk):
             # U[i,(k,n)] of this chunk, a copy of the chunk only
             Ut = np.ascontiguousarray(np.transpose(U[k0:k0+chunk],

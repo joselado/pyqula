@@ -619,13 +619,16 @@ from .htk.kchain import kchain
 def _largest_entries(h):
     """The largest modulus of the entries of a Hamiltonian between two
     different sites, in the cell and between cells, and of every entry.
-    With the Nambu spinor they are read on the electron block"""
+    With the Nambu spinor they are read on the electron block. For an
+    Embedding they are those of the crystal and of the embedded cell"""
     from scipy.sparse import issparse, coo_matrix
+    from .embedding import Embedding
     spin = 2 if h.has_spin else 1 # electron components of a site
     nper = 4 if h.has_eh else spin # every component, 4i, 4i+1 the electrons
     site = np.repeat(np.arange(h.intra.shape[0]//nper),spin)
     e = nper*site + np.arange(len(site))%spin # electrons
-    hop,every = 0.,0.
+    # the dictionary of an Embedding has the embedded cell only
+    hop,every = _largest_entries(h.H) if isinstance(h,Embedding) else (0.,0.)
     for (d,m) in h.get_dict().items():
         a = m[e,:][:,e]
         # the stored entries only, so a sparse block stays sparse
@@ -643,22 +646,22 @@ def hopping_scale(h):
     """The largest hopping of a Hamiltonian: the largest modulus of its
     entries between two different sites, in the cell and between cells.
     With the Nambu spinor it is read on the electron block. Without any
-    hopping, isolated sites, it is the largest entry instead"""
+    hopping (or with one that is only rounding), isolated sites, it is the
+    largest entry instead"""
     hop,every = _largest_entries(h)
-    return hop if hop>0. else every
+    return hop if hop>1e-12*every else every
 
 
-def energy_unit(h):
+def energy_unit(h,coupling=0.):
     """The unit of energy of the defaults of a mean-field loop: the largest
-    hopping of h, and 1, the energies as they are, without any hopping (or
-    with one that is only rounding). For an Embedding it is the one of the
-    crystal and of the embedded cell"""
-    from .embedding import Embedding
+    hopping of h. Without any hopping (or with one that is only rounding),
+    as in a spinon Hamiltonian before its loop, it is coupling, the largest
+    one of the interaction (scftk.convergence.largest_coupling), and 1, the
+    energies as they are, without that either. For an Embedding it is the one
+    of the crystal and of the embedded cell"""
     hop,every = _largest_entries(h)
-    if isinstance(h,Embedding): # its dictionary has the embedded cell only
-        (hop0,every0) = _largest_entries(h.H)
-        hop,every = max(hop,hop0),max(every,every0)
-    return hop if hop>1e-12*max(1.,every) else 1.
+    if hop>1e-12*max(1.,every): return hop
+    return coupling if coupling>0. else 1.
 
 
 def get_hopping_dict(h):

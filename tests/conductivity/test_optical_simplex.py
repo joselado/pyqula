@@ -90,13 +90,69 @@ def test_qtci_keeps_a_small_fermi_pocket(interband):
     h.shift_fermi(-mu)
     kw = dict(energies=[0., 0.05], nk=512, T=1e-3, delta=delta,
             interband=interband)
-    _, s_tri = conductivity.optical_conductivity(h, integration="triangle",
-            **kw)
+    kw_inter = dict(kw, interband=True, intraband=False)
+    ws, s_ref = conductivity.optical_conductivity(h, integration="triangle",
+            **kw_inter)
+    s_ref = s_ref*interband # the interband part, if it is asked for
+    fermi = kubo._weight_sums(h, 512, 1e-3)[2] # sum over the Fermi surface
+    s_ref = s_ref + 1j*fermi/(ws+1j*delta)[:,None,None]
     _, s_q = conductivity.optical_conductivity(h, integration="qtci", **kw)
-    scale = np.max(np.abs(s_tri))
-    assert np.max(np.abs(s_q-s_tri)) < 1e-3*scale
+    scale = np.max(np.abs(s_ref))
+    assert np.max(np.abs(s_q-s_ref)) < 1e-3*scale
     # the mesh of spacing 1/512 resolves T to about 20 percent
     assert abs(s_q[0,0,0].real/(mu/(2*np.pi*delta))-1.) < 0.3
+
+
+@pytest.mark.parametrize("integration", ["triangle", "qtci"])
+def test_supercell_gives_the_conductivity_of_the_primitive_cell(integration):
+    """The 2x2 cell is the same crystal, and its nk mesh holds the k-points
+    of the 2 nk mesh of the primitive cell. The folded bands cross, and
+    they have to be followed through the crossings: ordered by energy they
+    lose the absorption at 2.1, a third of it at this mesh."""
+    h = _gapped_honeycomb()
+    kw = dict(energies=[0.7, 1.9, 2.1], T=0.02, delta=0.05,
+            integration=integration)
+    _, s1 = conductivity.optical_conductivity(h, nk=32, **kw)
+    _, s2 = conductivity.optical_conductivity(h.get_supercell(2), nk=16,
+            **kw)
+    assert np.max(np.abs(s1-s2)) < 1e-5*np.max(np.abs(s1))
+
+
+def _ladder(tperp=0.8):
+    """Two chains at y = 0 and y = 1 joined by a rung hopping: the mirror
+    that exchanges them splits H(k) in bonding and antibonding bands"""
+    g = geometry.chain()
+    g.r = np.array([[0., 0., 0.], [0., 1., 0.]])
+    g.r2xyz()
+    def tij(r1, r2):
+        d = np.abs(r1-r2)
+        if abs(np.sum(d**2)-1.) > 1e-3: return 0.
+        return tperp if d[1] > 0.5 else 1.
+    h = g.get_hamiltonian(has_spin=False, tij=tij)
+    h.add_onsite(0.3)
+    return h
+
+
+def test_absorption_across_a_ladder():
+    """A field across the ladder excites from the bonding to the antibonding
+    band, at 2 tperp for every k. The current across is
+    v_y = i tperp (|1><2| - |2><1|), of matrix element tperp between the two
+    bands, so that at the resonance
+    Re sigma_yy = tperp^2 (n_b - n_a)/(2 tperp delta), with n_b - n_a the
+    difference of the occupations per cell"""
+    tperp, delta, T, nk = 0.8, 0.02, 0.05, 400
+    h = _ladder(tperp)
+    kw = dict(energies=[1.5, 2*tperp], T=T, delta=delta)
+    _, s = conductivity.optical_conductivity(h, nk=nk, integration="triangle",
+            **kw)
+    ek = 2*np.cos(2*np.pi*np.arange(nk)/nk) + 0.3
+    f = lambda e: 1./(1.+np.exp(e/T))
+    dn = np.mean(f(ek-tperp) - f(ek+tperp))
+    assert abs(s[1, 1, 1].real/(tperp*dn/(2*delta))-1.) < 1e-3
+    _, sg = conductivity.optical_conductivity(h, nk=nk, integration="grid",
+            **kw)
+    assert np.max(np.abs(s[:, 1, 1]-sg[:, 1, 1])) < 1e-3*np.max(
+            np.abs(sg[:, 1, 1]))
 
 
 def _kernel_pair(h, nk, ws, T, delta):

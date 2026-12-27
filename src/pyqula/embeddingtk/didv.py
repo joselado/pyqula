@@ -9,7 +9,7 @@ def probe_gf(eb,nsuper):
     """The Green's function a LocalProbe reads, for the cell of the embedding
     eb. The probe also passes the options of the bulk Green's function of a
     crystal (mode, gtype, numba), and the embedding has its own, eb.gf_mode"""
-    def get_gf(energy=0.,delta=1e-2,mode=None,gtype=None,numba=None):
+    def get_gf(energy=0.,delta=None,mode=None,gtype=None,numba=None):
         return eb.get_gf(energy=energy,delta=delta,nsuper=nsuper)
     return get_gf
 

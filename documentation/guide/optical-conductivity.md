@@ -127,10 +127,14 @@ which are the separate k-points of the mesh. At `nk=200` they are gone, and
 The keywords are
 
 - `energies`: the frequencies $\hbar\omega$.
-- `nk`: number of k-points per direction, by default 100 in 1D, 34 in 2D and 28
+- `nk`: number of k-points per direction, by default 100 in 1D, 58 in 2D and 28
   in 3D. A small `delta` needs a large `nk`, otherwise the absorption shows
-  the discrete k-mesh. The Drude peak of a metal converges the slowest: in 2D
-  its height can be off by 20% at the default, and by 2% at `nk=60`.
+  the discrete k-mesh. The error of the default is largest when bands touch
+  close to the Fermi energy, up to about 2% in 2D and 3% in 3D. A supercell
+  with a very coarse mesh can miss the Fermi surface, and the weight of the
+  Drude peak can then come out negative. There is a warning, and the
+  negative weight is set to zero. The f-sum rule does not hold on that mesh, so
+  increase `nk` until the result does not change.
 - `T`: temperature of the Fermi function, equal to `delta` by default, see
   [The temperature of a response](#the-temperature-of-a-response).
 - `delta`: the broadening $\eta$.
@@ -157,7 +161,7 @@ are five families, one default each:
 | Family | Methods | `T` when not given |
 |---|---|---|
 | Responses with a broadening $\delta$ | `h.get_optical_conductivity()`, `h.get_dc_conductivity()`, `h.get_shg_conductivity()`, `h.get_nonlinear_conductivity()`, `h.get_shift_current()`, `h.get_injection_current()`, `h.get_chi()`, `h.get_kpm_chi()`, and the spin responses of the next row with `RPA=False` | `delta` |
-| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` and `h.get_plasmon_bands()` with the Hubbard $U$ of the mean-field calculation | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
+| Responses dressed on a mean field | `h.get_spinchi_full()`, `h.get_spinchi_ladder()`, `h.get_magnon_bands()`, `h.get_transverse_spinchi()`, and `h.get_densitychi_RPA()` and `h.get_plasmon_bands()` with the interaction of the mean-field calculation | the temperature of the mean-field calculation that gave `h`, and `delta` for any other `h` (a step for `h.get_transverse_spinchi()`) |
 | Fermi-surface quantities without a broadening | `h.get_drude_weight()`, `h.get_sum_rule_weight()`, `h.get_berry_curvature_dipole()`, `h.get_nonlinear_dc_conductivity()`, `h.get_nonlinear_drude_conductivity()`, `h.get_rkky(mode="LR")` | $0.05\,t$, with $t$ the largest hopping of `h` |
 | Fermi-sea quantities | `h.get_anomalous_hall_conductivity()`, `h.get_fermi4filling()` | $0$ |
 | Ground-state expectation values | `h.get_density_matrix()`, `h.get_filling()`, `h.get_vev()`, `h.get_magnetization()` | the temperature of the mean-field calculation that gave `h`, and almost zero for any other `h` |
@@ -166,10 +170,15 @@ are five families, one default each:
 The responses with a broadening use $T=\delta$ because their intraband
 (Drude) part is weighted by $-\partial f/\partial E$, which at $T=0$ is a
 delta function at the Fermi energy, and no point of a k-mesh falls on it. So
-a metal at $T=0$ loses its Drude peak, while at $T=\delta$ the mesh that
-resolves the broadening resolves it too. There is one exception:
-`h.get_dc_conductivity(mode="singleshot")` is at zero temperature when `T` is
-not given.
+a metal at $T=0$ loses this part, while at $T=\delta$ the mesh that
+resolves the broadening resolves it too. There is one exception to this
+default: `h.get_dc_conductivity(mode="singleshot")` is at zero temperature when
+`T` is not given.
+
+The linear optical conductivity keeps its Drude peak also at $T=0$, because we
+compute its weight as a sum over the occupied states. With a band window or
+`integration="qtci"` the weight is a sum over the Fermi surface, and it needs a
+finite $T$. At $T=0$ a metal has no Drude peak there, and there is a warning.
 
 The spin responses dressed with the RPA on a mean field use the temperature
 of the mean-field calculation that gave `h`, for an onsite $U$ and for an
@@ -551,9 +560,8 @@ $\varepsilon_{xy}$ diverges at $\omega=0$. So there the full tensor and
 example `component="xx"`, give the static constant. A thermal occupation
 of the bands also gives a Drude part. So for an insulator at $\omega=0$ keep
 $T$ at least 7 times smaller than the distance from the Fermi energy to the
-closest band edge. A semimetal such as graphene has no static constant. When
-$T$ is far below the energy spacing of the k-mesh there is no error, but the
-result grows with `nk`.
+closest band edge. A semimetal such as graphene has no static constant,
+and $\omega=0$ gives an error at any $T$.
 
 Every keyword of `h.get_optical_conductivity()` works, so
 `integration="kpm"` gives the dielectric function of a large disordered

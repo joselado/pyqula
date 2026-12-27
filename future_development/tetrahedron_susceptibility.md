@@ -140,7 +140,50 @@ and leaves the decision to the maintainer. One point,
 k + q = (3/4, 1/2), splits only quadratically, by 1e-11 at eps = 1e-6,
 and stays averaged in the whole scan.
 
+### A Dirac point on the mesh
+
+This section is of the nineteenth sweep and changes the conclusion above for
+levels that touch at a mesh point and split around it. A sublattice mass m opens
+the Dirac point K of the honeycomb lattice. The two states of K are polarized for
+any m, but only in a region of size m/v, much smaller than a triangle. The
+matrix elements of K entered with the weight of the whole star of K, so the
+response had a step at m = 0, in the same way as in q above. At Fermi energy
+0.6 t, T = 0.02 and nk = 12, the static chi_AA - chi_BB at q = (1/3, 1/3) over m
+was -466 at m = 1e-6 and -0.128 at m = 0.1, and the sum over a fine mesh gives
+-0.14. Now it is between -0.127 and -0.137 at every m from 1e-9 to 0.1.
+
+The construction is `StarAverage` of `src/pyqula/dostk/bandtouching.py`. At
+such a point the products G_nm = <n|A|m><m|B|n> are replaced by
+K G_nm + (1-K) <G_nm>, with <G_nm> their mean over the neighbours of the
+point. K = F_n(k) F_m(k+q) is 0 for an exact touching and 1 once the splitting is
+a quarter of the one of the neighbours. This gives the smooth blend that is discussed
+above a physical scale, the splitting that the mesh resolves. We average the
+products and not each state on its own, since at q = 0 the states at k and k+q
+turn together. So the total charge still connects no two bands, and D times the
+transverse response of the honeycomb magnet with a splitting D is still its moment
+to 1e-14 at nk = 12 and 24.
+
+- The response is linear in eps for q0 + eps u at q0 = (1/3, 1/3): it changes by
+  2.3e-8 at eps = 1e-7 and 2.3e-6 at 1e-5, where the step was 1.1e-3 for both.
+- At the Dirac energy, q = 0, T = 0.02 and nk = 12 the static charge response was
+  -0.038 at m = 0 and -0.0086 at m = 1e-6. Now it is -0.0086 for both. At T = 0 it
+  is zero, minus the density of states.
+- Only the points whose splitting is below a quarter of the one of their
+  neighbours enter. These include some avoided crossings of a coarse mesh: in a
+  disordered cell of 8 sites the error of the static response is 6.4e-3 at nk = 8
+  and 1.3e-3 at nk = 12, and 6.6e-3 and 1.4e-3 without the average. With one half in
+  place of a quarter it is 2.1e-3 at nk = 12.
+
 ### A basis per simplex for crossing bands
+
+Since the nineteenth sweep the library follows the crossings of folded bands
+in another way. The bands are ordered by energy inside each sector of the
+Bloch Hamiltonian that never mixes with the others
+(`src/pyqula/dostk/bandsectors.py`), and the translations inside a supercell
+give such sectors. So the supercell below, whose sectors come from the
+primitive momentum, has no kink any more, and the numbers of this section are
+those of the library before it. What this section still says is for bands of
+one sector that touch, such as a Dirac point or a nodal line.
 
 We will now see whether a basis chosen per simplex removes the kink of
 crossing bands and the direction dependence at a mesh q, and what it

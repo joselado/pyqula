@@ -166,3 +166,45 @@ def test_an_embedded_cell_has_no_total_energy():
     assert s.total_energy is None
     with pytest.raises(NotImplementedError, match="total energy"):
         s.hamiltonian.get_total_energy()
+
+
+@pytest.mark.parametrize("nambu", [False, True])
+def test_the_loop_of_a_cluster_is_the_one_of_its_levels(nambu):
+    """An embedded cluster that is almost decoupled from its environment, a
+    selfenergy of 1e-9, has the state of the isolated cluster. The loop of
+    the first one reads the contour integral of the Green's function, and
+    the loop of the second one the eigenstates. With V, J and a guess given
+    by its name, without and with a pairing"""
+    g = geometry.chain().get_supercell(4)
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=True)
+    h.add_onsite(-1.2)
+    if nambu:
+        h.add_swave(0.2)
+        kw = dict(U=-2., mf="swave", fermi=-0.1)
+    else: kw = dict(U=3., V1=0.4, J1=0.5, mf="ferroX", fermi=0.1)
+    kw.update(nk=1, tol=1e-6)
+    ref = meanfield.VJinteraction(h, **kw).mf[(0, 0, 0)]
+    mf = meanfield.VJinteraction(embedding.Embedding(h, selfenergy=1e-9),
+            **kw).mf[(0, 0, 0)]
+    assert np.max(np.abs(ref)) > 0.5
+    assert np.max(np.abs(np.array(mf) - np.array(ref))) < 1e-5
+
+
+def test_a_bond_order_that_the_embedded_cell_cannot_have_is_refused():
+    """The guess of a Kekule order lives on the bonds between cells of the
+    honeycomb lattice, and a cell embedded alone has none of them. A zero
+    guess would give the state without the order as a converged one"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    with pytest.raises(ValueError, match="zero"):
+        meanfield.VJinteraction(embedding.Embedding(h), V1=1., fermi=0.,
+                mf="kekule")
+
+
+def test_a_defect_that_changes_the_bonds_between_cells_is_refused():
+    """Only the matrix of one cell is embedded, so a weak bond of the defect
+    to the next cell would give the pristine crystal"""
+    h = geometry.chain().get_hamiltonian()
+    hd = geometry.chain().get_hamiltonian(tij=[0.5])
+    with pytest.raises(ValueError):
+        embedding.Embedding(h, m=hd)

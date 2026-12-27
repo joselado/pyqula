@@ -2,10 +2,10 @@
 # Hamiltonian. The physics, the units and the sign conventions are
 # documented in the public entry point, conductivity.py -- read that
 # first; this module only holds the machinery.
+import warnings
 from .. import keywords
 import numpy as np
 from numba import jit, prange
-from scipy.optimize import minimize
 
 from .. import algebra
 from .. import current
@@ -16,8 +16,8 @@ from ..check import require_hermitian
 from ..temperaturetk.defaults import kubo_temperature
 from ..temperaturetk.defaults import fermi_surface_temperature
 from ..htk.eigenvectors import hk_matrix_batch, parallel_diagonalization
-from ..htk.eigenvectors import bloch_on_gpu
-from ..kpointstk.kmesh import mesh_valleys, nk_per_direction
+from ..htk.eigenvectors import bloch_on_gpu, peigvalsh_bloch
+from ..kpointstk.bandsearch import closest_level
 
 
 _kbatch = 64 # k-points whose Bloch matrices are held in memory at once by
@@ -32,9 +32,12 @@ _slab_bytes = 2e8 # bytes of velocities and occupation weights held at once
 # k-points per direction at nk=None, for each dimensionality. The errors are
 # the largest over several fillings of one-band and multiband lattices
 _default_nk_weights = {1:200,2:40,3:40} # Drude and sum-rule weights
-_default_nk_conductivity = {1:100,2:34,3:28} # optical conductivity. At
-             # T = delta = 0.1 its Drude peak is off by up to 1e-5, 20% and
-             # 7% of the largest conductivity in 1D, 2D and 3D
+_default_nk_conductivity = {1:100,2:58,3:28} # optical conductivity. At
+             # T = delta = 0.1 the error is below 0.1% for a metal with one
+             # band at the Fermi level, and up to 2% in 2D and 3% in 3D of the
+             # largest conductivity where bands touch there. The mesh of
+             # 2D is not a multiple of 3, so K, the Dirac point of the
+             # honeycomb lattice, is not one of its points
 
 
 def _resolve_nk(h,nk,defaults):
@@ -352,41 +355,13 @@ def _hk(hkgen,k):
     return np.asarray(algebra.todense(hkgen(k)))
 
 
-def insulator_edge(h,nk,es=None):
-    """The distance from the Fermi level to the closest band edge, if the
-    same number of bands is filled at every k-point (an insulator), and zero
-    otherwise (a metal or a semimetal).
-
-    A band edge or a crossing is in general not a point of the k-mesh, so the
-    highest filled band and the lowest empty one are followed from every
-    valley of the mesh to their extrema, as the search of gap.py does. They
-    are followed by index, so a band that crosses the Fermi level between
-    the points of the mesh gives zero too"""
-    hkgen = _setup(h)[2]
-    def bands(k): return np.linalg.eigvalsh(_hk(hkgen,k))
-    dim = h.dimensionality
-    ks = np.array(_kmesh(h,nk))[:,0:dim]
-    if es is None: # the bands on the mesh, one row per k-point
-        es = np.array([bands(k) for k in ks])
-    filled = np.sum(es<0.,axis=1) # filled bands at each k-point
-    n = filled[0]
-    if np.any(filled!=n): return 0.
-    nks = nk_per_direction(nk,dim)[0:dim]
-    # the simplex starts with half the spacing of the mesh
-    simplex = np.vstack([np.zeros(dim),np.diag(0.5/np.array(nks))])
-    edge = np.inf
-    for side,i in ((-1,n-1),(1,n)): # last filled band and first empty one
-        if not 0<=i<es.shape[1]: continue # no band on that side
-        vals = side*es[:,i]
-        for j in mesh_valleys(vals,nks,dim):
-            res = minimize(lambda k: side*bands(k)[i],ks[j],
-                    method="Nelder-Mead",tol=1e-8,
-                    options={"initial_simplex":ks[j]+simplex})
-            edge = min(edge,vals[j],res.fun)
-    return max(edge,0.)
+def gapless_limit(h):
+    """The largest distance of a level to the Fermi level that counts as no
+    gap, 1e-6 times the energy scale of h"""
+    return 1e-6*_setup(h)[6]
 
 
-def _bands_and_velocities(h,ks,setup=None):
+def _bands_and_velocities(h,ks,setup=None,T=None,bands=None):
     """Diagonalize H(k) on every k-point of ks and rotate the Cartesian
     velocity operators into the instantaneous eigenbasis. Returns the band
     energies es[k,n], the velocity matrix elements vs[k,alpha,n,m] =
@@ -411,7 +386,14 @@ def _bands_and_velocities(h,ks,setup=None):
 
     setup, if given, is the tuple (_setup(h), _hopping_arrays(...)) built
     once by a caller that diagonalizes many small sets of k-points (the
-    quantics path of kubosimplex.py), so that it is not rebuilt per call."""
+    quantics path of kubosimplex.py), so that it is not rebuilt per call.
+
+    bands, if given, is the dostk.bandsectors.BandSectors of h, and the
+    bands are then ordered by energy inside each of its sectors, one sector
+    after the other, for the consumers that interpolate them in k.
+
+    With a temperature T the diamagnetic weight of these k-points, the 3x3
+    matrix W of _slab_weights, is returned as a fifth element."""
     if setup is None:
         hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
         tms,dirs = _hopping_arrays(hm) # hoppings, stacked once for the mesh
@@ -420,11 +402,13 @@ def _bands_and_velocities(h,ks,setup=None):
     n = hm.intra.shape[0]
     es = np.zeros((nk,n),dtype=np.float64)
     vs = np.zeros((nk,3,n,n),dtype=np.complex128)
+    W = np.zeros((3,3),dtype=np.float64)
     for i0 in range(0,nk,_kbatch): # loop over batches of k-points
         kb = ks[i0:i0+_kbatch]
         i1 = i0 + len(kb)
         hks = hk_matrix_batch(hkgen,kb) # H(k) for the batch, densified
-        eb,wb = parallel_diagonalization(hks) # batched numba eigh
+        if bands is None: eb,wb = parallel_diagonalization(hks) # batched
+        else: eb,wb = bands.diagonalize(kb) # sector by sector
         ph = _bloch_phases(dirs,kb) # Bloch phases of the batch
         dhs = [_derivative_batch(tms,dirs,ph,o) for o in orders]
         v = _velocities_batch(orders,jac,dr,hks,dhs)
@@ -432,7 +416,14 @@ def _bands_and_velocities(h,ks,setup=None):
         es[i0:i1] = eb
         for alpha in range(3): # one Cartesian slice at a time
             vs[i0:i1,alpha] = wc@v[:,alpha]@wb # <n|v_alpha|m>
-    return es,vs,cellvol,scale
+        if T is None: continue
+        d2 = _second_derivatives_batch(orders,jac,dr,hks,tms,dirs,ph)
+        # sum_n f_n <n|d2H/dK_a dK_b|n>, the trace with the density matrix
+        rhot = (np.conjugate(wb)*_fermi(eb,T)[:,None,:])@wb.transpose(0,2,1)
+        for a in range(3):
+            for b in range(3): W[a,b] += np.sum(d2[a][b]*rhot).real
+    if T is None: return es,vs,cellvol,scale
+    return es,vs,cellvol,scale,W
 
 
 def _fermi(es,T):
@@ -600,10 +591,12 @@ def _slab_size(n):
     return max(_kbatch,int(_slab_bytes//(300.*n*n)))
 
 
-def _mesh_sum(h,ks,window,degeneracy_tol,term):
-    """sum over the k-points ks of term(es,vs,scale), with es and vs the
-    bands and velocity matrix elements of a slab of ks and scale the
-    energy scale of h, together with the cell volume. The sum is linear in
+def _mesh_sum(h,ks,window,degeneracy_tol,term,T=None):
+    """sum over the k-points ks of term(es,vs,scale,W), with es and vs the
+    bands and velocity matrix elements of a slab of ks, scale the
+    energy scale of h and W the diamagnetic weight of the slab at the
+    temperature T (_bands_and_velocities, None with no T or with a band
+    window), together with the cell volume. The sum is linear in
     k, so it is added up one slab at a time, and the memory does not grow
     with the mesh beyond the k-points themselves (24 bytes each).
 
@@ -614,18 +607,20 @@ def _mesh_sum(h,ks,window,degeneracy_tol,term):
     if window is not None:
         esw,vsw,cellvol,scale = mesh_bands(h,ks,window,degeneracy_tol)
         size = _slab_size(esw.shape[1])
-        slabs = ((esw[i:i+size],vsw[i:i+size])
+        slabs = ((esw[i:i+size],vsw[i:i+size],None)
                 for i in range(0,len(ks),size))
     else:
         setup = _setup(h)
         setup = (setup,_hopping_arrays(setup[0]))
         cellvol,scale = setup[0][5],setup[0][6]
         size = _slab_size(setup[0][0].intra.shape[0])
-        slabs = (_bands_and_velocities(h,ks[i:i+size],setup=setup)[:2]
-                for i in range(0,len(ks),size))
+        def slab(kb): # with the weight if there is a temperature
+            out = _bands_and_velocities(h,kb,setup=setup,T=T)
+            return out[0],out[1],None if T is None else out[4]
+        slabs = (slab(ks[i:i+size]) for i in range(0,len(ks),size))
     out = 0.
-    for es,vs in slabs: # one slab at a time
-        out = out + term(es,vs,scale)
+    for es,vs,W in slabs: # one slab at a time
+        out = out + term(es,vs,scale,W)
         del es,vs # freed before the next slab is built
     return out,cellvol
 
@@ -638,47 +633,103 @@ def _sigma_grid(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
 
 
 def _sigma_grid_channels(h,energies,nk,T,delta,channels,degeneracy_tol,
-        window=None):
+        window=None,bands=False):
     """The grid conductivity for every (intraband,interband) switch pair of
-    channels, as an array (len(channels),len(energies),3,3). The channels
-    differ only in the occupation weights, so they share one
-    diagonalization of the mesh and one rotation of the velocities"""
+    channels, as an array (len(channels),len(energies),3,3), from one
+    diagonalization of the mesh.
+
+    The interband part is the sum of the Kubo formula, and the intraband one
+    is i D/(w + i delta), with D the Drude weight of the same mesh from the
+    f-sum rule, _drude_from_weights. The sum over the Fermi surface converges
+    slowly with the mesh, and here the total weight is the one of the sum
+    rule on any mesh, up to the correction of a mesh that is too coarse. A
+    band window does not have all the occupied states, and there D is the sum
+    over the Fermi surface.
+
+    With bands=True the bands on the mesh and the search for a gap of
+    _drude_from_weights are returned too, as (None,None) with a window"""
     ks = _kmesh(h,nk)
+    intra = any(channel[0] for channel in channels)
+    out = None
     if window is None and gpu.get_gpu(): # the whole sum on the device
-        sigma = _sigma_grid_device(h,ks,energies,T,delta,channels,
-                degeneracy_tol)
-        if sigma is not None: return sigma
-    def term(es,vs,scale): # the Kubo sums over the k-points of a slab
+        out = _sums_device(h,ks,energies,T,delta,degeneracy_tol)
+    if out is None:
+        out = _sums_host(h,ks,energies,T,delta,intra,degeneracy_tol,window)
+    inter,(W,I,F),es,cellvol = out
+    level = None
+    if not intra: D = np.zeros((3,3))
+    elif window is None: D,level = _drude_from_weights(h,nk,W,I,F,es)
+    else:
+        D = F
+        warn_zero_temperature(es,T)
+    drude = _drude_response(D,energies,delta)
+    sigma = np.array([float(a)*drude + float(b)*inter for (a,b) in channels])
+    sigma = sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
+    if bands: return sigma,((es,level) if window is None else (None,None))
+    return sigma
+
+
+def warn_zero_temperature(es,T):
+    """Warn when the Drude term is a sum over the Fermi surface, which is
+    zero at T = 0, and the bands es, one row per k-point, are those of a
+    metal"""
+    filled = np.sum(es<0.,axis=1) # filled bands at each k-point
+    if T>0. or np.all(filled==filled[0]): return
+    warnings.warn("with a band window or integration='qtci' the Drude term "
+        "is a sum over the Fermi surface of width T, so at T=0 this metal has "
+        "none; use a finite T, or integration='grid' without a window")
+
+
+def _drude_response(D,energies,delta):
+    """The intraband conductivity i D/(w + i delta) at every frequency, zero
+    for the components with no weight. With a weight it is infinite at
+    w = delta = 0, and this is refused"""
+    if delta==0. and np.any(D!=0.) and np.any(energies==0.):
+        raise ValueError("the conductivity of a metal is infinite at zero "
+                "frequency with delta=0; use delta>0, or intraband=False "
+                "for the interband part alone")
+    out = np.zeros((len(energies),3,3),dtype=np.complex128)
+    a = D!=0.
+    out[:,a] = 1j*D[a][None,:]/(energies + 1j*delta)[:,None]
+    return out
+
+
+def _sums_host(h,ks,energies,T,delta,intra,degeneracy_tol,window):
+    """The interband Kubo sum over the k-points ks, (len(energies),3,3), the
+    weights W, I and F of _slab_weights (zero without the intraband part), not
+    normalized, the bands and the volume of the cell"""
+    weights = np.zeros((3,3,3))
+    bands = []
+    def term(es,vs,scale,W): # the sums over the k-points of a slab
         parallel.set_num_threads() # set the number of threads for numba
-        out = []
-        for (intra,inter) in channels:
-            ratio,dE = _response_weights(es,T,degeneracy_tol*scale,
-                    intraband=intra,interband=inter)
-            out.append(_sigma_sum(dE,ratio,vs,energies,delta))
-            del ratio,dE # freed before the next channel
-        return np.array(out)
-    sigma,cellvol = _mesh_sum(h,ks,window,degeneracy_tol,term)
-    return sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
+        tol = degeneracy_tol*scale
+        bands.append(es)
+        if intra:
+            weights[:] += _slab_weights(es,vs,
+                    np.zeros((3,3)) if W is None else W,T,tol)
+        ratio,dE = _response_weights(es,T,tol,intraband=False)
+        return _sigma_sum(dE,ratio,vs,energies,delta)
+    inter,cellvol = _mesh_sum(h,ks,window,degeneracy_tol,term,
+            T=T if intra else None)
+    return inter,weights,np.concatenate(bands),cellvol
 
 
-def _sigma_grid_device(h,ks,energies,T,delta,channels,degeneracy_tol):
-    """_sigma_grid_channels under pyqula.gpu.set_gpu(True): the Bloch sum,
+def _sums_device(h,ks,energies,T,delta,degeneracy_tol):
+    """_sums_host under pyqula.gpu.set_gpu(True): the Bloch sum,
     the velocities, the eigensolve, the matrix elements and the sum over
     frequencies in one jit per chunk of the k-mesh (kubojax.py), so that
-    only the finished tensor comes back. None when the device route does
-    not apply, a generator without bloch_data (a sparse Hamiltonian) or a
-    cell below eigenvectors.gpu_min_dimension, and the caller then takes
-    the CPU route"""
+    only the finished sums and the bands come back. None when the device
+    route does not apply, a generator without bloch_data (a sparse
+    Hamiltonian) or a cell below eigenvectors.gpu_min_dimension, and the
+    caller then takes the CPU route"""
     hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
     data = bloch_on_gpu(hkgen) # the hoppings of H(k), if worth the device
     if data is None: return None
     from . import kubojax
     tms,dirs = _hopping_arrays(hm) # the hoppings of the velocities
-    s = kubojax.kubo_sums(data[0],data[1],tms,dirs,jac,dr,ks,energies,
-            delta,T,degeneracy_tol*scale) # (intraband, interband)
-    sigma = np.array([float(intra)*s[0] + float(inter)*s[1]
-            for (intra,inter) in channels])
-    return sigma/(len(ks)*cellvol) # (1/V) sum_k, with V = N_k * V_cell
+    out = kubojax.kubo_sums(data[0],data[1],tms,dirs,jac,dr,ks,
+            energies,delta,T,degeneracy_tol*scale)
+    return None if out is None else (*out,cellvol)
 
 
 def mesh_bands(h,ks,window,degeneracy_tol):
@@ -694,9 +745,17 @@ def mesh_bands(h,ks,window,degeneracy_tol):
 
 def _sigma_triangle(h,energies,nk,T,delta,intraband,interband,
         degeneracy_tol,tolerance=None,window=None):
+    """The interband part with the simplices, and the Drude term, which has
+    no transition energy to interpolate, from the grid"""
     from . import kubosimplex
-    return kubosimplex.sigma_triangle(h,energies,nk,T,delta,intraband,
-            interband,degeneracy_tol,window=window)
+    sigma = np.zeros((len(energies),3,3),dtype=np.complex128)
+    if interband:
+        sigma = sigma + kubosimplex.sigma_triangle(h,energies,nk,T,delta,
+                degeneracy_tol,window=window)
+    if intraband:
+        sigma = sigma + _sigma_grid(h,energies,nk,T,delta,True,False,
+                degeneracy_tol,window=window)
+    return sigma
 
 
 def _sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
@@ -705,6 +764,8 @@ def _sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         "integration='qtci' of the optical conductivity is not implemented "
         "in 3D; use integration='triangle' (tetrahedra) or 'grid'")
     from . import kubosimplex
+    if intraband and T==0.: # on the coarse scan
+        warn_zero_temperature(peigvalsh_bloch(h.get_hk_gen(),_kmesh(h,32)),T)
     return kubosimplex.sigma_qtci(h,energies,nk,T,delta,intraband,
             interband,degeneracy_tol,tolerance=tolerance,window=window)
 
@@ -754,23 +815,27 @@ def _arguments(energies,T,delta,integration,ewindow,nv,nc):
 
 def optical_conductivity_parts(h,energies=None,nk=None,T=None,delta=0.1,
         degeneracy_tol=1e-6,integration="grid",tolerance=1e-6,ewindow=None,
-        nv=None,nc=None):
+        nv=None,nc=None,bands=False):
     """The interband and the intraband parts of optical_conductivity,
     returned as (energies, sigma_inter, sigma_intra), each of shape
     (len(energies),3,3), with the same keywords. With integration="grid"
     both come from one diagonalization of the mesh; the other integrations
-    compute the two parts one after the other"""
+    compute the two parts one after the other. With bands=True the pair of
+    _sigma_grid_channels comes fourth, the bands on the mesh and the search
+    for a gap, (None,None) for the other integrations"""
     nk = conductivity_nk(h,nk)
     window,integration,energies,T = _arguments(energies,T,delta,
             integration,ewindow,nv,nc)
     channels = [(False,True),(True,False)] # interband, intraband
+    known = (None,None)
     if integration=="grid":
-        inter,intra = _sigma_grid_channels(h,energies,nk,T,delta,channels,
-                degeneracy_tol,window=window)
+        (inter,intra),known = _sigma_grid_channels(h,energies,nk,T,delta,
+                channels,degeneracy_tol,window=window,bands=True)
     else:
         inter,intra = [_integrations[integration](h,energies,nk,T,delta,
                 ia,ie,degeneracy_tol,tolerance=tolerance,window=window)
                 for (ia,ie) in channels]
+    if bands: return energies,inter,intra,known
     return energies,inter,intra
 
 
@@ -785,31 +850,43 @@ def drude_weight(h,nk=None,T=None,degeneracy_tol=1e-6):
     """Drude (intraband) weight tensor, see conductivity.drude_weight"""
     T = fermi_surface_temperature(T,h) # the default follows the hopping
     nk = _resolve_nk(h,nk,_default_nk_weights)
-    W,I,F,es = _weight_sums(h,nk,T,True,degeneracy_tol)
-    # with a gap at the Fermi level the Fermi-surface sum F only has the
-    # thermal carriers, and it does not need the mesh to resolve the gap. The
-    # folded bands of a metal can touch at the Fermi level, with no gap
-    if insulator_edge(h,nk,es=es)>1e-6*_setup(h)[6]: return F
-    return W - I
+    return _drude_from_weights(h,nk,*_weight_sums(h,nk,T,degeneracy_tol))[0]
 
 
 def sum_rule_weight(h,nk=None,T=None):
     """Diamagnetic (inverse effective mass) weight tensor, see
     conductivity.sum_rule_weight"""
-    return _weight_sums(h,nk,T,False)[0]
+    T = fermi_surface_temperature(T,h) # the default follows the hopping
+    nk = _resolve_nk(h,nk,_default_nk_weights)
+    return _weight_sums(h,nk,T)[0]
 
 
-def _weight_sums(h,nk,T,interband,degeneracy_tol=1e-6):
-    """The diamagnetic weight W and the interband weight I of the f-sum rule,
+def _weight_sums(h,nk,T,degeneracy_tol=1e-6):
+    """The sums W, I and F of _slab_weights over the k-mesh, divided by the
+    volume, and the bands on the mesh, one row per k-point"""
+    ks = _kmesh(h,nk)
+    bands = []
+    def term(es,vs,scale,W): # the sums over the k-points of a slab
+        bands.append(es)
+        return _slab_weights(es,vs,W,T,degeneracy_tol*scale)
+    sums,cellvol = _mesh_sum(h,ks,None,degeneracy_tol,term,T=T)
+    W,I,F = sums/(len(ks)*cellvol)
+    return W,I,F,np.concatenate(bands)
 
-      W_ab = (1/V) sum_k sum_n f_n <n|d2H/dK_a dK_b|n>
-      I_ab = (1/V) sum_k sum_{n,m} (f_n - f_m)/(E_m - E_n) v^a_nm v^b_mn
 
-    from one diagonalization of the k-mesh. The sum of I runs over the pairs
-    that are not degenerate, |E_m - E_n| above degeneracy_tol times the
-    energy scale of h. With interband=False I is not computed, and left at zero.
+def _slab_weights(es,vs,W,T,tol):
+    """The weights of the f-sum rule on a set of k-points, not normalized: the
+    diamagnetic weight W, which _bands_and_velocities gives, the interband
+    weight I and the Drude weight F as a sum over the Fermi surface,
 
-    W - I is the Drude weight. With F'(E) = f(E), at each k-point
+      W_ab = sum_k sum_n f_n <n|d2H/dK_a dK_b|n>
+      I_ab = sum_k sum_{n,m} (f_n - f_m)/(E_m - E_n) v^a_nm v^b_mn
+      F_ab = sum_k sum_{n,m} (-df/dE) v^a_nm v^b_mn
+
+    with I over the pairs that are not degenerate, |E_m - E_n| above tol, and
+    F over the degenerate ones, n = m included.
+
+    W - I is the Drude weight too. With F'(E) = f(E), at each k-point
 
       d2/dK_a dK_b Tr F(H) = sum_n f_n <n|d2H/dK_a dK_b|n>
              - sum_{n,m} (f_n - f_m)/(E_m - E_n) v^a_nm v^b_mn ,
@@ -818,44 +895,46 @@ def _weight_sums(h,nk,T,interband,degeneracy_tol=1e-6):
     the quotient. Tr F(H) is periodic in K, so the integral of the left-hand
     side over the Brillouin zone is zero, and what W - I leaves is the sum
     over the degenerate pairs, the Drude weight."""
-    T = fermi_surface_temperature(T,h) # the default follows the hopping
-    nk = _resolve_nk(h,nk,_default_nk_weights)
-    hm,orders,hkgen,jac,dr,cellvol,scale = _setup(h)
-    tms,dirs = _hopping_arrays(hm) # hoppings, stacked once for the mesh
-    ks = _kmesh(h,nk)
-    W = np.zeros((3,3),dtype=np.float64)
-    I = np.zeros((3,3),dtype=np.float64)
-    F = np.zeros((3,3),dtype=np.float64)
-    es = [] # the bands
-    # same batched sweep as _bands_and_velocities; both are plain k-sums, so
-    # each batch's contribution is simply accumulated
-    for i0 in range(0,len(ks),_kbatch): # loop over batches of k-points
-        kb = ks[i0:i0+_kbatch]
-        hks = hk_matrix_batch(hkgen,kb) # H(k) for the batch, densified
-        eb,wb = parallel_diagonalization(hks) # batched numba eigh
-        f = _fermi(eb,T)
-        es.append(eb)
-        wc = np.conjugate(wb)
-        ph = _bloch_phases(dirs,kb) # Bloch phases of the batch
-        d2 = _second_derivatives_batch(orders,jac,dr,hks,tms,dirs,ph)
-        rho = np.conjugate((wb*f[:,None,:])@wc.transpose(0,2,1)) # transpose of rho
-        for a in range(3):
-            for b in range(a,3):
-                # sum_n f_n <n|d2H/dK_a dK_b|n>, the trace with rho
-                W[a,b] += np.sum(d2[a][b]*rho).real
-        if not interband: continue
-        dhs = [_derivative_batch(tms,dirs,ph,o) for o in orders]
-        v = _velocities_batch(orders,jac,dr,hks,dhs)
-        bras = wc.transpose(0,2,1)[:,None] # <n|, for the three directions
-        v = bras@v@wb[:,None] # <n|v_a|m>
-        ratio = _response_weights(eb,T,degeneracy_tol*scale,
-                intraband=False)[0]
-        # real and symmetric, since the weights of (n,m) and (m,n) are equal
-        I += np.einsum("knm,kanm,kbmn->ab",ratio,v,v,optimize=True).real
-        ratio = _response_weights(eb,T,degeneracy_tol*scale,
-                interband=False)[0]
-        F += np.einsum("knm,kanm,kbmn->ab",ratio,v,v,optimize=True).real
-    for a in range(3): # mirror the upper triangle, W is symmetric
-        for b in range(a+1,3): W[b,a] = W[a,b]
-    norm = len(ks)*cellvol
-    return W/norm,I/norm,F/norm,np.concatenate(es)
+    def pairs(**kwargs): # real and symmetric, as the weights of (n,m)
+        ratio = _response_weights(es,T,tol,**kwargs)[0]
+        return np.einsum("knm,kanm,kbmn->ab",ratio,vs,vs,optimize=True).real
+    return np.array([W,pairs(intraband=False),pairs(interband=False)])
+
+
+def _drude_from_weights(h,nk,W,I,F,es):
+    """The Drude weight from the sums of _slab_weights, normalized or not,
+    and the bands es on the mesh. It is W - I, a sum over the occupied states
+    that does not need the mesh to resolve the Fermi surface. With a gap at
+    the Fermi level F only has the thermal carriers, and it does not need the
+    mesh to resolve the gap. The folded bands of a metal can touch at the
+    Fermi level, with no gap, so the edges are searched between the points of
+    the mesh, unless W - I and F are the same to 1e-3 of W.
+
+    A Drude weight is a positive matrix. When W - I is not, the mesh misses
+    the Fermi surface. The result is then its positive part, the closest
+    positive matrix, which is never farther from the converged weight, and
+    there is a warning.
+
+    Return the weight and the result of the search, closest_level, None without
+    it"""
+    D = W - I
+    level = None
+    filled = np.sum(es<0.,axis=1) # filled bands at each k-point
+    if np.all(filled==filled[0]): # maybe an insulator
+        if np.max(np.abs(D-F))<=1e-3*np.max(np.abs(W)): return F,None
+        level = closest_level(h,nk,gapless_limit(h),energies=es)
+        if not level.closed: return F,level
+    axes = np.flatnonzero(np.any(D!=0.,axis=0)) # the ones with a weight
+    if len(axes)==0: return D,level
+    block = np.ix_(axes,axes)
+    ws,vs = np.linalg.eigh(D[block])
+    if ws[0]>=0.: return D,level
+    total = np.max(np.abs(W))
+    if ws[0]<-1e-2*total: # above the error of a mesh that resolves the bands
+        warnings.warn("the k-mesh nk="+str(nk)+" is too coarse for the "
+            "Drude weight: it comes out negative, %.2g of the total weight "
+            "of the f-sum rule. Only its positive part is kept, so the sum "
+            "rule does not hold on this mesh; increase nk until the result "
+            "does not change"%(ws[0]/total))
+    D[block] = (vs*np.maximum(ws,0.))@vs.T
+    return D,level

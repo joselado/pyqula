@@ -259,17 +259,38 @@ no such cancellation.
   `get_chern()=-1` and a conductivity of +1 (see the section on the
   handedness of the built-in lattices in `internal_consistency.md`).
 
+## A Dirac point on the mesh
+
+A small mass m at a Dirac point of the mesh gives its two bands the curvature
+-+v^2/(2 m^2), in a region of size m/v. In a metal both bands are occupied there and
+the two cancel. When the Fermi level cuts the triangles around the point, the two
+bands have different weights, and the sum goes as 1/m^2. For the Haldane model
+with only $t_2$, at mu = 0.3 and nk = 12, the conductivity over $t_2$ was 12.5 at
+$t_2=10^{-9}$, 1.7e14 at 1e-6 and 338 at 1e-2. The value at nk = 301 is 14.6. At nk = 25,
+where the Dirac points are not on the mesh, it is 13.9 to 14.3.
+
+The repair has two parts. The weights are the ones of the density matrix, whose
+difference is reduced by the factor F of `src/pyqula/dostk/bandtouching.py`, 3 m/(v b)
+for a small mass, with b the spacing of the mesh. The term of the pair in the two
+curvatures is multiplied by F^2, which gives 4.5/b^2 for a small mass. The mean over
+the cell of the point of the flux pi of a massive cone is 3.6/b^2. Then the same
+numbers are 12.5, 15.5 and 18.0. An insulator whose gap is resolved by the mesh keeps
+its uniform mean, since F = 1 there and a pair with equal weights gives zero.
+
+With the Fermi level inside a gap that the mesh does not resolve the result is
+finite but not quantized.
+
 ## What is left open
 
 - Band crossings. The bands are ordered by energy at each k, so two bands
   that cross, or anticross within the mesh spacing, are interpolated with a
-  kink, and Omega_n is peaked with opposite signs in the two bands. When the
-  Fermi level cuts such a point the triangle makes an error of order one in
-  a window of width of order v/nk around it. A 2 x 2 supercell of the
-  Haldane model at mu = 0.5 and T = 0.05 shows it mildly: its folded bands
-  cross, and the triangle at nk = 60 is off by 3e-4, about what the
-  primitive cell gives at nk = 96, so the folding costs a factor of order
-  one in nk here. The uniform mesh of the supercell at nk = 60 gives the
+  kink. The curvature of such a point is bounded, see "A Dirac point on the
+  mesh", and what stays is a mesh error. The folded bands of a supercell are
+  followed through their crossings since the nineteenth bug audit. Before, a
+  2 x 2 supercell of the Haldane model at mu = 0.5 and T = 0.05 showed the
+  kink mildly: the triangle at nk = 60 was off by 3e-4, about what the
+  primitive cell gives at nk = 96, so the folding cost a factor of order
+  one in nk. The uniform mesh of the supercell at nk = 60 gives the
   primitive nk = 120 result to 1e-13, since it is the same set of states.
 - 3D is built (see "3D crystals"). Open there: the full Hall vector in one
   call, and a reason to prefer the grid or the tetrahedra in a 3D metal

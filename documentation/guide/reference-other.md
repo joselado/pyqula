@@ -316,9 +316,10 @@ Optional arguments:
 - T=1.0: the temperatures, a number or a list
 - directions=None: as in `sm.get_magnon_energies()`
 - nq=24, shift=(0.,0.): the mesh of $\mathbf k$
-- method="plaquette": `"plaquette"` for the Berry fluxes of the plaquettes
-  of the mesh, or `"derivative"` for the curvature at each point of the mesh
-  from the derivatives of the spin-wave Hamiltonian
+- method="derivative": `"derivative"` for the curvature at each point of the
+  mesh from the derivatives of the spin-wave Hamiltonian, or `"plaquette"` for
+  the Berry fluxes of the plaquettes of the mesh, with an error of a few
+  percent at `nq=24`
 - tol=1e-6, full_output=False: as in `h.get_magnon_thermal_hall()`
 
 ## LatticeGas functions and methods
@@ -690,7 +691,9 @@ cell. Without a modulation it is `h.get_kdos_bands()` of the unit cell.
 Optional arguments:
 
 - kpath: the k-path of the unit cell (generated if not given)
-- energies, delta, nk: energies, broadening $\delta$ and number of k-points
+- energies, nk: energies and number of k-points
+- delta=None: broadening, by default $0.01\,t$ with $t$ the largest hopping of
+  the unit cell
 - mode="ED": `"ED"` diagonalizes the ultracell, `"KPM"` uses the kernel
   polynomial method from the states of the momentum of the path, fast for
   an ultracell built from `onsite=` and `exchange=`

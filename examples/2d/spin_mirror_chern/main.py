@@ -15,6 +15,7 @@ for r in [0.,0.05,0.1,0.15]: # Rashba coupling
     h = g.get_hamiltonian() # create hamiltonian of the system
     h.add_kane_mele(0.1) # Add spin-orbit coupling
     h.add_rashba(r) # Add Rashba coupling
+    h.set_filling(0.5) # put the Fermi energy back inside the gap
     cs = h.get_spin_chern(nk=20) # spin Chern number
     z2 = topology.z2_invariant(h,nk=30,nt=30) # Z2 invariant
     w = topology.spin_chern(h,nk=20) # sz-weighted Berry curvature integral

@@ -163,7 +163,8 @@ The keywords are
 
 - `energies`: the energies where $D(\omega)$ is computed.
 - `delta`: the broadening $\delta$. For `mode="ED"` the default is
-  $5/$`nk`.
+  $5t/$`nk`, with $t$ the largest hopping. For a gap or for levels much
+  smaller than $0.01\,t$, give `delta`, smaller than the energy you want to see.
 - `operator`: project the density of states on an operator.
 - `mode`: how the integral is done: `"ED"` (default), `"Green"` (or
   `"RG"`), `"KPM"` or `"adaptive"`.

@@ -28,9 +28,8 @@ def _direct(h, ds, T):
     ks = uniform_mesh(h.dimensionality, NK)
     hk = h.get_hk_gen()
     es, U = np.linalg.eigh(np.array([hk(k) for k in ks]))
-    w = simplexdm.simplex_weights(h.dimensionality, NK, es, mu=0., T=T,
-            bloechl=True)
-    simplexdm._multiplet_average_real(es, w, _degeneracy_tol(es))
+    w = simplexdm.state_weights(h.dimensionality, NK, es, T=T, bloechl=True,
+            tol=_degeneracy_tol(es))
     out = {}
     for d in ds:
         ph = np.exp(2j*np.pi*(ks@np.array(d, dtype=float)))

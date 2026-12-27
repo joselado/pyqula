@@ -746,6 +746,8 @@ def get_geometry(g):
     if type(g)==_geometry_class(): return g
     elif type(g)==str:
         if g in gdict: return gdict[g]() # return the geometry
+        raise ValueError("unknown lattice '"+g+"'; it must be one of "
+                +str(sorted(gdict)))
     elif g is None: return get_geometry("square") # default geometry
     else:
       raise TypeError("get_geometry takes a Geometry, the name of one of the "

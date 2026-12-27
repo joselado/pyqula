@@ -68,15 +68,15 @@
 # The weights are summed over the simplices that share each vertex, and
 # averaged over the degenerate multiplets of n at k and of m at k+q, which
 # makes the result independent of the basis eigh picks inside a multiplet.
-# The bands are ordered by energy at each k, so two bands that cross are
-# interpolated with a kink, as in the simplex DOS. At a mesh q where the
-# bands at k+q cross on the mesh points (a folded supercell), chi is then
-# not continuous in q: off the mesh q it depends on the direction of
-# approach, and its value at the mesh q is the mean of these limits. The
-# step is a mesh error of second order, 1.5e-3 of the largest entry at
-# nk = 16 on a 2x2 honeycomb supercell, so a q-path through such points
-# shows a small step that a finer mesh removes. A basis per simplex removes
-# it at no gain in accuracy, see future_development/
+# The bands are ordered by energy at each k inside each sector of H that
+# never mixes with the others (dostk/bandsectors.py), as in the simplex DOS,
+# so the folded bands of a supercell are followed through their crossings.
+# Two bands of one sector that touch are interpolated with a kink. Where they
+# touch or nearly touch on a mesh point, as a Dirac point opened by a small mass,
+# the states of the point are not the ones of the simplices around it, and their
+# matrix elements are averaged over the star (dostk/bandtouching.py, StarAverage).
+# The response is then continuous in the mass and in q. A basis per simplex was
+# also tried, at no gain in accuracy, see future_development/
 # tetrahedron_susceptibility.md, "A basis per simplex for crossing bands".
 from .. import keywords
 import numpy as np
@@ -287,12 +287,22 @@ def _add_pieces(C,sgn,npc,D,p,w,delta,coef,out,ws2,harm,fact):
 @jit(nopython=True,cache=True)
 def _fermi_surface(en,p,coef,out,ws2,harm,fact):
     """out[j] += coef int_T lambda_j delta(E_n) per unit volume, as
-    -Im/pi of the resolvent average at zero broadening"""
+    -Im/pi of the resolvent average at zero broadening. A face on the
+    level belongs to two simplices, and each one takes half of its limit from
+    inside, (p-1)/|e| with e the energy of the vertex out of the face, in
+    equal parts for the p-1 vertices of the face"""
     t,tb,ib,pb,tt,dcol,a,h,d = ws2
     emin = en[0]; emax = en[0]
     for i in range(1,p):
         emin = min(emin,en[i]); emax = max(emax,en[i])
-    if emin>=0. or emax<=0.: return
+    if emin>=0. or emax<=0.: # nothing of the level inside
+        nface = 0
+        for i in range(p):
+            if en[i]==0.: nface += 1
+        if nface==p-1: # the level is one face
+            for i in range(p):
+                if en[i]==0.: out[i] += coef*0.5/(emax-emin)
+        return
     for i in range(p): t[i] = en[i]
     _vertex_averages(t,p,-0.,harm,fact,h,d,tb,ib,pb,tt,dcol,a)
     for j in range(p): out[j] += coef*(-a[j].imag/np.pi)
@@ -517,8 +527,8 @@ def _pair_fields(sim,E1,E2,it,n,m,tol,L,En,Em,D):
         dmax = max(dmax,abs(D[v]))
     degenerate = dmax<tol
     # skip a pair with an empty A and B at every chemical potential of
-    # the window [-L,L]
-    if degenerate: return not (nmin>=L or nmax<=-L),True
+    # the window [-L,L], and a degenerate one that does not reach it
+    if degenerate: return not (nmin>L or nmax<-L),True
     # A needs nmin < x < mmax, B mmin < x < nmax
     a = nmin<L and mmax>-L and nmin<mmax
     b = mmin<L and nmax>-L and mmin<nmax
@@ -568,16 +578,19 @@ def _weights_jit(sim,E1,E2,omegas,delta,T,tol,tbreaks,out):
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _multiplet_average_pairs(E1,E2,W,tol):
+def _multiplet_average_pairs(E1,E2,W,tol,label):
     """replace W[k,n,m,:] by its mean over the block of the degenerate
-    multiplet of n at k and the one of m at k+q"""
+    multiplet of n at k and the one of m at k+q. A multiplet belongs to one
+    sector of bands, label[n] (dostk/bandsectors.py)"""
     nk = W.shape[0]; nb = W.shape[1]; nw = W.shape[3]
     for ik in prange(nk):
         s1 = np.zeros(nb,dtype=np.int64) # first band of the multiplet
         s2 = np.zeros(nb,dtype=np.int64)
         for i in range(1,nb):
-            s1[i] = s1[i-1] if E1[ik,i]-E1[ik,i-1]<tol else i
-            s2[i] = s2[i-1] if E2[ik,i]-E2[ik,i-1]<tol else i
+            s1[i] = i; s2[i] = i
+            if label[i]!=label[i-1]: continue
+            if E1[ik,i]-E1[ik,i-1]<tol: s1[i] = s1[i-1]
+            if E2[ik,i]-E2[ik,i-1]<tol: s2[i] = s2[i-1]
         e1 = np.zeros(nb,dtype=np.int64) # one past its last band
         e2 = np.zeros(nb,dtype=np.int64)
         e1[nb-1] = nb; e2[nb-1] = nb
@@ -1107,7 +1120,7 @@ def _static_factors(omegas,delta):
     return (omegas==0.).astype(np.complex128)
 
 
-def response_sources(dim,nk,E1,E2,G,omegas,delta,T,scale=1.):
+def response_sources(simplex_mesh,E1,E2,G,omegas,delta,T,scale=1.):
     """sum over k and the pairs (n at k, m at k+q) of the simplex
     integration of G[k,n,m,c] (f_n - f_m)/(E_n - E_m - w + i delta) at
     zero chemical potential, normalized to the Brillouin zone, as an
@@ -1118,8 +1131,8 @@ def response_sources(dim,nk,E1,E2,G,omegas,delta,T,scale=1.):
     (_resonance_fix). scale is the energy scale of the Hamiltonian, see
     operatortk.degenerate.level_tolerance"""
     import numba
-    from ..dostk.simplexdos import simplices, _degeneracy_tol
-    sim,frac = simplices(dim,nk)
+    from ..dostk.simplexdos import _degeneracy_tol
+    sim,frac = simplex_mesh
     E1 = np.ascontiguousarray(E1,dtype=np.float64)
     E2 = np.ascontiguousarray(E2,dtype=np.float64)
     G = np.ascontiguousarray(G,dtype=np.complex128)
@@ -1209,15 +1222,19 @@ def _scatter_add(sim,out,W):
                     for iw in range(nw): W[k,n,m,iw] += out[it,n,m,v,iw]
 
 
-def pair_weights(dim,nk,E1,E2,omegas,delta,T,scale=1.):
+def pair_weights(simplex_mesh,E1,E2,omegas,delta,T,scale=1.,label=None,
+        star=None):
     """Weights W[k,n,m,iw] of every pair (n at k, m at k+q) at every vertex
-    of the uniform nk^dim mesh, from the simplex integration of
+    of the mesh of simplex_mesh, dostk.simplexdos.simplices(dim,nk), from the
+    simplex integration of
     (f_n - f_m)/(E_n - E_m - w + i delta) at zero chemical potential.
     Summed against the matrix elements M_nm(k) they give the bare
     response, normalized to the Brillouin zone. scale is the energy scale of
-    the Hamiltonian, see operatortk.degenerate.level_tolerance"""
-    from ..dostk.simplexdos import simplices, _degeneracy_tol
-    sim,frac = simplices(dim,nk)
+    the Hamiltonian, see operatortk.degenerate.level_tolerance. label is
+    the sector of every band (dostk/bandsectors.py), one for all when None,
+    and star the bandtouching.StarAverage of the bands, or None"""
+    from ..dostk.simplexdos import _degeneracy_tol
+    sim,frac = simplex_mesh
     E1 = np.ascontiguousarray(E1,dtype=np.float64)
     E2 = np.ascontiguousarray(E2,dtype=np.float64)
     omegas = np.ascontiguousarray(omegas,dtype=np.float64)
@@ -1240,7 +1257,9 @@ def pair_weights(dim,nk,E1,E2,omegas,delta,T,scale=1.):
         # it took most of the time at nk = 1024 and 2048 in 2D
         _scatter_add(s,out,W)
     W = W*frac
-    _multiplet_average_pairs(E1,E2,W,tol)
+    if label is None: label = np.zeros(nb,dtype=np.int64)
+    if star is not None: star.weights(W)
+    _multiplet_average_pairs(E1,E2,W,tol,label)
     return W
 
 
@@ -1274,28 +1293,36 @@ mesh_q_tol = 1e-12 # q*nk within this of integers, relative to the size of
 # chi of order eps) at the level of the rounding of the sum itself
 
 
-def mesh_shift(q,dim,nk):
-    """The index map of a q on the uniform nk^dim mesh, or None. nk is one
-    number or one per direction.
+def mesh_steps(q,dim,nk):
+    """The steps of the uniform nk^dim mesh in a q, one integer per direction,
+    or None for a q off the mesh. nk is one number or one per direction.
 
     For q with every component times its nk an integer to mesh_q_tol (relative
     to the largest component of q*nk, one at least), k+q is
     the mesh point (k+q) mod 1, whose Bloch Hamiltonian is the one at k+q
     up to the phases exp(2 pi i G.R) = 1, so the bands at k+q are those of
-    the mesh, reindexed. Returns perm with ks[perm] = (ks+q) mod 1 for ks
-    the row-major uniform_mesh(dim,nk), or None for a q off the mesh"""
+    the mesh, reindexed (bandsectors.MeshCorners)"""
     qv = np.zeros(3)
     if q is not None:
         qa = np.array(q,dtype=np.float64).ravel()
         qv[:len(qa)] = qa[:3]
     if np.any(np.abs(qv[dim:])>mesh_q_tol): return None
-    nks = nk_per_direction(nk,dim)
-    s = qv[:dim]*np.array(nks)
+    s = qv[:dim]*np.array(nk_per_direction(nk,dim))
     si = np.rint(s)
     tol = mesh_q_tol*max(1.,np.max(np.abs(s)))
     if np.max(np.abs(s-si))>tol: return None
-    idx = np.arange(number_of_kpoints(nk,dim)).reshape(nks)
-    shift = tuple(-int(x) for x in si) # np.roll(a,-s)[i] = a[i+s]
+    return si.astype(np.int64)
+
+
+def mesh_shift(q,dim,nk):
+    """The index map of a q on the uniform nk^dim mesh, or None for a q off
+    the mesh: perm with ks[perm] = (ks+q) mod 1 for ks the row-major
+    uniform_mesh(dim,nk), see mesh_steps"""
+    steps = mesh_steps(q,dim,nk)
+    if steps is None: return None
+    idx = np.arange(number_of_kpoints(nk,dim)).reshape(
+            nk_per_direction(nk,dim))
+    shift = tuple(-int(x) for x in steps) # np.roll(a,-s)[i] = a[i+s]
     return np.roll(idx,shift,axis=tuple(range(dim))).ravel()
 
 
@@ -1329,6 +1356,8 @@ class MeshEigen:
         self.U = None # (nk^dim, n, n) eigenvectors as columns, or None
         self.hoppings = None # the hoppings of h when diagonalized
         self.ndiag = 0
+        self.bands = None # the sectors of its bands, see sectors
+        self.by_sector = False # whether E and U are ordered by them
     def check(self,h,nk):
         """Raise ValueError unless this is the mesh of h on nk^dim"""
         if h is not self.h:
@@ -1344,9 +1373,19 @@ class MeshEigen:
             raise ValueError("eigen must hold the bands of h as it is now; "
                     "h was changed in place after its MeshEigen "
                     "diagonalized the mesh, so build a new MeshEigen(h,nk)")
-    def get(self,batch):
-        """(E, U), diagonalizing the mesh on the first call"""
-        if self.E is None:
+    def sectors(self):
+        """The sectors of h that never mix (dostk.bandsectors.BandSectors)"""
+        if self.bands is None:
+            from ..dostk.bandsectors import BandSectors
+            self.bands = BandSectors(self.h)
+            self.hoppings = _hoppings(self.h)
+        return self.bands
+    def get(self,batch,by_sector=False):
+        """(E, U), diagonalizing the mesh on the first call. by_sector orders
+        the bands by energy inside each sector, for the linear interpolation of
+        the triangles"""
+        if self.E is None or self.by_sector!=by_sector:
+            self.by_sector = by_sector
             from ..dostk.simplexdos import uniform_mesh
             self.hoppings = _hoppings(self.h)
             h = self.h
@@ -1356,7 +1395,9 @@ class MeshEigen:
             keep = len(ks)*n*n*16 <= max_memory_gb*1e9 # one copy
             E = np.zeros((len(ks),n))
             U = np.zeros((len(ks),n,n),dtype=np.complex128) if keep else None
-            for i0,(e,u) in _eigen(h.get_hk_gen(),ks,batch,keep):
+            if by_sector: pairs = self.sectors().batches(ks,batch,keep)
+            else: pairs = _eigen(h.get_hk_gen(),ks,batch,keep)
+            for i0,(e,u) in pairs:
                 E[i0:i0+len(e)] = e
                 if keep: U[i0:i0+len(e)] = u
             self.E,self.U = E,U
@@ -1390,8 +1431,8 @@ def _sandwich(U,rows,sub,V):
     return np.conj(np.transpose(Ur,(0,1,3,2))) @ (sub[None] @ V[:,None])
 
 
-def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
-        scale):
+def _chi_simplices(smesh,label,E1,E2,energies,delta,T,elements,diag,ni,nj,
+        scale,star):
     """the weights of every vertex at every frequency (pair_weights), then
     contracted with the matrix elements. Returns the response and the
     number of passes over the matrix elements"""
@@ -1402,7 +1443,7 @@ def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
     npass = 0
     for w0 in range(0,nw,wblock):
         ew = energies[w0:w0+wblock]
-        W = pair_weights(dim,nk,E1,E2,ew,delta,T,scale) # (k,n,m,w)
+        W = pair_weights(smesh,E1,E2,ew,delta,T,scale,label,star) # (k,n,m,w)
         npass += 1
         for i0,MA,MB in elements():
             kb = len(MA)
@@ -1416,8 +1457,8 @@ def _chi_simplices(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
     return out,npass
 
 
-def _chi_sources(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
-        scale):
+def _chi_sources(smesh,label,E1,E2,energies,delta,T,elements,diag,ni,nj,
+        scale,star):
     """the matrix elements contracted first, G[k,n,m,c] for the components
     c = i (diag) or (i,j), then the source kernel (response_sources), by
     blocks of components that keep G, and the moments of the bins, below
@@ -1446,8 +1487,9 @@ def _chi_sources(dim,nk,E1,E2,energies,delta,T,elements,diag,ni,nj,
         npass += 1
         G = G.reshape(nkk,n,n,len(cs))
         # the multiplet average of the weights, moved to G
-        _multiplet_average_pairs(E1,E2,G,tol)
-        out[:,c0:c0+len(cs)] = response_sources(dim,nk,E1,E2,G,energies,
+        _multiplet_average_pairs(E1,E2,G,tol,label)
+        star.elements(G)
+        out[:,c0:c0+len(cs)] = response_sources(smesh,E1,E2,G,energies,
                 delta,T,scale)
         del G
     if not diag: out = out.reshape(nw,ni,nj)
@@ -1474,9 +1516,15 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
     simplex sum, one of _kernels, default_kernel when None; the two agree
     to rounding.
 
+    The bands are followed through the crossings of two sectors that never
+    mix, such as the folded bands of a supercell (dostk/bandsectors.py). When
+    a reciprocal lattice vector exchanges two sectors, the bands at k+q-G are
+    in another order than those at k+q, and the index map of a q on the mesh
+    also exchanges the bands (bandsectors.MeshCorners).
+
     A q on the mesh (q = None, q = 0, every component times nk an integer)
     takes the bands at k+q from those at k, an index map of the mesh
-    (mesh_shift), so the mesh is diagonalized once, nk^dim times instead
+    (mesh_steps), so the mesh is diagonalized once, nk^dim times instead
     of 2 nk^dim. eigen, a MeshEigen of the same h object and nk, shares
     that diagonalization between calls, as chiAB does over the q of the
     local response; a MeshEigen of another Hamiltonian, or of this one
@@ -1497,14 +1545,15 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
     if eigen is not None: eigen.check(h,nk) # the mesh of this h only
     if h.is_sparse: h = h.get_dense()
     dim = h.dimensionality
-    from ..dostk.simplexdos import uniform_mesh
-    ks = uniform_mesh(dim,nk)
+    if eigen is None: eigen = MeshEigen(h,nk)
+    bands = eigen.sectors()
+    corners = bands.corners(nk)
+    ks,smesh = corners.ks,corners.simplices
     qv = np.zeros(3)
     if q is not None:
         qa = np.array(q,dtype=np.float64).ravel()
         qv[:len(qa)] = qa[:3]
     kq = ks + qv[None,:]
-    hkgen = h.get_hk_gen()
     pAs = np.array([np.asarray(a,dtype=np.complex128) for a in pAs])
     pBs = np.array([np.asarray(b,dtype=np.complex128) for b in pBs])
     n = h.intra.shape[0]
@@ -1516,34 +1565,36 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
     if diag and ni!=nj:
         raise ValueError("mode='"+mode+"' needs as many A as B operators, "
                 "got "+str(ni)+" and "+str(nj))
-    perm = mesh_shift(q,dim,nk) if reuse_mesh else None
-    if perm is not None: # a q on the mesh: k+q is a mesh point
-        if eigen is None: eigen = MeshEigen(h,nk)
+    steps = mesh_steps(q,dim,nk) if reuse_mesh else None
+    if steps is not None: # a q on the mesh: k+q is a mesh point
         ndiag0 = eigen.ndiag
-        E1,U1 = eigen.get(batch)
-        E2 = E1[perm]
+        E,U = eigen.get(batch,by_sector=True)
+        identity = not np.any(steps)
+        there = corners if identity else bands.corners(nk,shift=steps)
+        E1,E2 = corners.to_corners(E),there.to_corners(E)
         ndiag = eigen.ndiag - ndiag0
-        keep = U1 is not None
-        identity = np.array_equal(perm,np.arange(len(ks)))
+        keep = U is not None
         def vectors(): # (i0, U at k, U at k+q) per batch
             if keep:
                 for i0 in range(0,len(ks),batch):
-                    yield i0,U1[i0:i0+batch],U1[perm[i0:i0+batch]]
+                    u1 = corners.states(U,i0,i0+batch)
+                    yield i0,u1,(u1 if identity else
+                            there.states(U,i0,i0+batch))
             elif identity:
-                for i0,(_,u1) in _eigen(hkgen,ks,batch,True):
+                for i0,(_,u1) in bands.batches(ks,batch,True):
                     yield i0,u1,u1
             else:
                 for (i0,(_,u1)),(_,(_,u2)) in zip(
-                        _eigen(hkgen,ks,batch,True),
-                        _eigen(hkgen,ks[perm],batch,True)):
+                        bands.batches(ks,batch,True),
+                        bands.batches(kq,batch,True)):
                     yield i0,u1,u2
         npair = 1 if identity else 2 # diagonalizations per k and pass
     else:
         # band energies (and eigenvectors) at k and k+q
         E1 = np.zeros((len(ks),n)); E2 = np.zeros((len(ks),n))
         U1s,U2s = [],[]
-        for (i0,(e1,u1)),(_,(e2,u2)) in zip(_eigen(hkgen,ks,batch,keep),
-                                            _eigen(hkgen,kq,batch,keep)):
+        for (i0,(e1,u1)),(_,(e2,u2)) in zip(bands.batches(ks,batch,keep),
+                                            bands.batches(kq,batch,keep)):
             E1[i0:i0+len(e1)] = e1; E2[i0:i0+len(e2)] = e2
             if keep: U1s.append(u1); U2s.append(u2)
         ndiag = 2*len(ks)
@@ -1553,8 +1604,8 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
                     yield i0,u1,u2
             else:
                 for (i0,(e1,u1)),(_,(e2,u2)) in zip(
-                        _eigen(hkgen,ks,batch,True),
-                        _eigen(hkgen,kq,batch,True)):
+                        bands.batches(ks,batch,True),
+                        bands.batches(kq,batch,True)):
                     yield i0,u1,u2
         npair = 2
     nzA = np.any(pAs!=0.,axis=2) # the nonzero rows of every operator
@@ -1582,6 +1633,16 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
             yield i0,P,np.ones_like(P)
     from ..topologytk.green import scaled_energy
     scale = scaled_energy(h,1.) # of the degenerate multiplets
+    # a corner on the Fermi level to rounding is on it: with the random signs
+    # of the rounding, the two simplices that share a face on the level would
+    # both count all of it, or none of it (_fermi_surface)
+    onlevel = 1e-12*(scale+max(np.max(np.abs(E1)),np.max(np.abs(E2))))
+    E1 = np.where(np.abs(E1)<=onlevel,0.,E1)
+    E2 = np.where(np.abs(E2)<=onlevel,0.,E2)
+    from ..dostk.bandtouching import StarAverage
+    from ..dostk.simplexdos import _degeneracy_tol
+    star = StarAverage(corners,bands.label,E1,E2,
+            _degeneracy_tol(np.concatenate([E1,E2]),scale))
     if kernel is None: kernel = default_kernel
     kernel = keywords.canonical(kernel,_kernels) # any case
     if kernel not in _kernels:
@@ -1592,12 +1653,12 @@ def chi_triangle(h,q=None,energies=np.linspace(-3.,3.,100),nk=60,
         # so the mean over the sites goes before them: one component in
         # place of one per site, and in the source kernel one pass over
         # the matrix elements in place of one per block of sites
-        out,npass = _kernels[kernel](dim,nk,E1,E2,energies,delta,T,traced,
-                True,1,1,scale)
+        out,npass = _kernels[kernel](smesh,bands.label,E1,E2,energies,delta,T,
+                traced,True,1,1,scale,star)
         out = out[:,0]
     else:
-        out,npass = _kernels[kernel](dim,nk,E1,E2,energies,delta,T,
-                elements,diag,ni,nj,scale)
+        out,npass = _kernels[kernel](smesh,bands.label,E1,E2,energies,delta,T,
+                elements,diag,ni,nj,scale,star)
     if not keep: ndiag += npair*len(ks)*npass
     if counted: return energies,out,ndiag
     return energies,out

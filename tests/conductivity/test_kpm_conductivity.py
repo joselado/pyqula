@@ -44,12 +44,14 @@ def test_kpm_full_conductivity_matches_the_band_calculation(shift):
     the band calculation to the same few percent as the absorption (3% of
     the peak, against 2.6% for the absorptive part alone, in the gap), and
     its Hermitian part is the absorptive part exactly. With the Fermi level
-    in a band the Drude peak dominates, and its reactive tail is held to 4%"""
+    in a band the Drude peak dominates, and its reactive tail is held to 4%.
+    KPM takes the Drude peak as a sum over the Fermi surface on the mesh, and
+    so does the band calculation with a window, here one with every band"""
     h = _disordered_cell()
     h.shift_fermi(shift)
     ws = np.linspace(0.,4.,21)
     kw = dict(energies=ws,nk=2,T=0.05,delta=0.05)
-    ws,s0 = h.get_optical_conductivity(**kw)
+    ws,s0 = h.get_optical_conductivity(ewindow=[-20.,20.],**kw)
     ws,s1 = h.get_optical_conductivity(integration="kpm",kernel="lorentz",
             trace="exact",**kw)
     ws,sa = h.get_optical_conductivity(integration="kpm",kernel="lorentz",
@@ -61,6 +63,21 @@ def test_kpm_full_conductivity_matches_the_band_calculation(shift):
         assert np.max(np.abs(s1[:,a,a]-ref)) < 0.05*scale
     herm = (s1+np.conj(np.transpose(s1,(0,2,1))))/2.
     assert np.max(np.abs(herm-sa)) < 1e-10*np.max(np.abs(sa))
+
+
+def test_the_drude_weight_is_positive_on_a_coarse_mesh():
+    """The DC conductivity of a metal is positive. On a mesh of 2x2 the bands
+    of this cell hide the Fermi surface, and the weight that the f-sum rule
+    leaves for the Drude peak is negative. The result keeps its positive
+    part"""
+    h = _disordered_cell()
+    h.shift_fermi(1.2)
+    with pytest.warns(UserWarning,match="too coarse"):
+        D = h.get_drude_weight(nk=2,T=0.05)
+        s = h.get_optical_conductivity(energies=[0.],nk=2,T=0.05,
+                delta=0.05)[1][0]
+    assert np.min(np.linalg.eigvalsh(D)) > -1e-12
+    assert np.min(np.linalg.eigvalsh((s+np.conj(s).T)/2.)) > -1e-12
 
 
 @pytest.mark.parametrize("t2",[0.2])

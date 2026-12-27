@@ -245,6 +245,11 @@ opposite signs. This is most useful in a supercell or a moiré system, where
 the bands of the two valleys are folded on top of each other, and the valley
 operator is the way to separate them.
 
+The operator also works with an orbital magnetic field. Its hoppings get then
+the same Peierls phases as the ones of the Hamiltonian, so the valley of a
+state does not depend on the gauge. Add the field to the final geometry, after
+the supercell or the island is built, otherwise the operator raises an error.
+
 ![Bands of a zigzag honeycomb ribbon, colored by the valley of each state.](img/operators_valley.png#only-light)
 ![Bands of a zigzag honeycomb ribbon, colored by the valley of each state.](img/operators_valley-dark.png#only-dark)
 

@@ -9,7 +9,7 @@ def ldos_generator(h,**kwargs):
     return profile_generator(h,mode="LDOS",**kwargs)
 
 
-def profile_generator(h,delta=0.05,nrep=1,nk=20,mode="LDOS",
+def profile_generator(h,delta,nrep=1,nk=20,mode="LDOS",
         ratomic=1.5,dr=0.2,num_bands=None,energies=(0.,),
         deltax=None, deltay=None,operator=None):
     """Compute the LDOS at different energies with an atomic orbital of radius
@@ -108,13 +108,15 @@ def fixed_basis(operator,evals,vs,ks,scale):
 
 
 def level_width(h,delta,nk):
-    """The Lorentzian width of the atomic maps: delta when it is given, 0.05
-    for the levels of a 0d system, and in a crystal the width that the k-mesh
-    nk resolves, 5/nk as in h.get_dos()"""
+    """The Lorentzian width of the atomic maps: delta when it is given, and
+    without it, in units of the largest hopping, 0.05 for the levels of a 0d
+    system and in a crystal the width that the k-mesh nk resolves, 5/nk as in
+    h.get_dos()"""
     if delta is not None: return delta
-    if h.dimensionality==0: return 0.05
+    from ..topologytk.green import scaled_energy
+    if h.dimensionality==0: return scaled_energy(h,0.05)
     from ..kpointstk.kmesh import mesh_broadening
-    return mesh_broadening(nk,h.dimensionality)
+    return scaled_energy(h,mesh_broadening(nk,h.dimensionality))
 
 
 def get_ldos(h,e=0.0,delta=None,nk=20,write=None,**kwargs):
@@ -128,8 +130,11 @@ def get_ldos(h,e=0.0,delta=None,nk=20,write=None,**kwargs):
     return x,y,out
 
 
-def get_density(h,e=0.0,delta=1e-3,write=None,**kwargs):
-    """Compute a single LDOS"""
+def get_density(h,e=0.0,delta=None,write=None,**kwargs):
+    """The density of the states below the energy e, with a step of width
+    delta, by default 0.001 times the largest hopping"""
+    from ..topologytk.green import scaled_energy
+    if delta is None: delta = scaled_energy(h,1e-3)
     write = filewrite.resolve(write,True) # the call, else the global switch
     ldos_gen,evals,x,y,nkp = profile_generator(h,delta=delta,
                                mode="density",**kwargs)

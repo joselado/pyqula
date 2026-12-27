@@ -57,7 +57,7 @@ def test_closed_form_equals_the_exact_contour(name):
     assert np.max(np.abs(exact)) > 1.
     tol = 1e-8 if name is None else 1e-6  # finite differences of H and of U
     assert np.max(np.abs(b - exact)) < tol*np.max(np.abs(exact))
-    fk = green.berry_green_kfunction(h, delta=1e-6, operator=operator)
+    fk = green.berry_green_kfunction(h, operator=operator)
     assert np.max(np.abs(b - [fk(k) for k in ks])) < 1e-4*np.max(np.abs(b))
     if name is None:
         w = [topology.berry_curvature(h, k, dk=1e-3) for k in ks]
@@ -67,21 +67,21 @@ def test_closed_form_equals_the_exact_contour(name):
 def test_non_hermitian_operator_gives_its_hermitian_part():
     """A product of two operators that do not commute is not Hermitian.
     The closed form takes the Hermitian part, and so must the energy
-    contour, which replaces it where the gap is below 10*delta."""
+    contour."""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
     h.add_haldane(0.1)
     h.add_sublattice_imbalance(0.3)
     m = np.random.default_rng(0).normal(size=(2, 2, 2))
     m = m[0] + 1j*m[1]
     ks = [[0.3, 0.35, 0.]]
-    es = np.linalg.eigvalsh(h.get_hk_gen()(ks[0]))
-    def curvature(o, delta):
-        o = topology.get_operator(h, o)
-        return green.berry_green_mesh(h, ks, operator=o, delta=delta)[0]
-    for delta in [1e-6, (es[1] - es[0])/9.]:  # closed form, contour
-        c = curvature((m + np.conj(m.T))/2., delta)
-        assert abs(c) > 1.
-        assert abs(curvature(m, delta) - c) < 1e-6*abs(c)
+    herm, m = [topology.get_operator(h, o)
+               for o in [(m + np.conj(m.T))/2., m]]
+    c = green.berry_green_mesh(h, ks, operator=herm)[0]
+    assert abs(c) > 1.
+    assert abs(green.berry_green_mesh(h, ks, operator=m)[0] - c) < 1e-6*abs(c)
+    for o in [herm, m]:
+        b = green.berry_green_kfunction(h, operator=o)(ks[0])
+        assert abs(b - c) < 1e-4*abs(c)
 
 
 def _strained(cell, spin):
@@ -128,3 +128,54 @@ def test_weighted_curvature_does_not_depend_on_the_cell(name):
         out.append(np.array(c))
     assert np.max(np.abs(out[0][2:])) > 0.1
     assert np.max(np.abs(out[0] - out[1])) < 1e-4
+
+
+@pytest.mark.parametrize("unit, V", [(1., 1e6), (1., -1e6), (1e-3, 1e6)])
+def test_a_level_far_away_does_not_change_the_energy_contour(unit, V):
+    """A site at V=1e6 is a vacancy, and one at V=-1e6 is an occupied level
+    that no other site sees. The curvature of the rest comes from energies
+    of the order of the gap, a part 1e-6 of a contour as long as V, and the
+    integral used to return zero. The closed form has no contour. Slightly
+    non-Hermitian matrices and operators that depend on the energy always
+    take the contour, which is where this gave a wrong number."""
+    g = geometry.honeycomb_lattice().get_supercell(2)
+    def model(**kwargs):
+        h = g.get_hamiltonian(has_spin=False, **kwargs)
+        h.add_haldane(0.1)
+        h.add_onsite([V - 0.3] + [-0.3]*7)
+        return unit*h
+    h, k = model(), [0.21, 0.13, 0.]
+    exact = green.berry_green_mesh(h, [k])[0]
+    assert abs(exact) > 1.
+    hn = model(non_hermitian=True)
+    hn.add_onsite(-1e-8j*unit)
+    for hi in [h, hn]:
+        b = green.berry_green_kfunction(hi)(k)
+        assert abs(b - exact) < 1e-3*abs(exact)
+
+
+def test_levels_that_cross_the_fermi_energy_do_not_enter_the_curvature():
+    """An exchange field moves the bands of the two spins against each other
+    and changes no state, so the curvature stays the same as long as no
+    level crosses the Fermi energy, also when the empty band of one spin and
+    the occupied band of the other are 1e-2 and 1e-4 from it. The energy
+    contour used to end next to these two levels and gave numbers of the
+    order of the inverse of the broadening. The same holds for one band that
+    the chemical potential brings there."""
+    k = [0.21, 0.13, 0.]
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_haldane(0.1)
+    exact = green.berry_green_mesh(h, [k])[0]
+    assert abs(exact) > 1.
+    e = np.min(np.abs(np.linalg.eigvalsh(h.get_hk_gen()(k))))
+    for g in [1e-2, 1e-4]:
+        for name in ["exchange", "potential"]:
+            hs = h.copy()
+            if name == "exchange": hs.add_exchange([0., 0., e - g])
+            else: hs.add_onsite(e - g)
+            hn = hs.copy()
+            hn.non_hermitian = True
+            hn.add_onsite(-1e-8j)
+            for hi in [hs, hn]:
+                b = green.berry_green_function(hi)(k)
+                assert abs(b - exact) < 1e-4*abs(exact)

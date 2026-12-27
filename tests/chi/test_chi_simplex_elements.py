@@ -19,7 +19,9 @@ from pyqula import geometry
 from pyqula import operators
 from pyqula.chitk import chiAB
 from pyqula.chitk import simplexchi
-from pyqula.dostk.simplexdos import uniform_mesh
+from pyqula.dostk.bandsectors import BandSectors
+from pyqula.dostk.bandtouching import StarAverage
+from pyqula.dostk.simplexdos import simplices, uniform_mesh
 
 
 def _spinful_honeycomb():
@@ -52,14 +54,19 @@ def _operators(h):
 
 
 def _definition(h,q,nk,pAs,pBs,energies,delta,T):
-    """chi_ij from the definition of M, with the weights of pair_weights"""
+    """chi_ij from the definition of M, with the weights of pair_weights. The
+    average over the star of a near touching of two bands is in the weights
+    here, and in the matrix elements in the kernel "sources" """
     ks = uniform_mesh(2,nk)
     hk = h.get_hk_gen()
     def eigh(kk):
         return np.linalg.eigh(np.array([algebra.todense(hk(k)) for k in kk]))
     E1,U1 = eigh(ks)
     E2,U2 = eigh(ks+np.array(q)[None,:])
-    W = simplexchi.pair_weights(2,nk,E1,E2,np.array(energies),delta,T)
+    bands = BandSectors(h) # one sector, so the corners are the points
+    star = StarAverage(bands.corners(nk),bands.label,E1,E2,1e-8)
+    W = simplexchi.pair_weights(simplices(2,nk),E1,E2,np.array(energies),delta,T,
+            star=star)
     MA = np.einsum("kan,iab,kbm->kinm",U1.conj(),pAs,U2) # <n,k|A_i|m,k+q>
     MB = np.einsum("kbm,jbc,kcn->kjmn",U2.conj(),pBs,U1) # <m,k+q|B_j|n,k>
     return np.einsum("knmw,kinm,kjmn->wij",W,MA,MB)

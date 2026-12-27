@@ -79,6 +79,7 @@ from .. import gpu
 # with the site-basis kernels so that both routes treat the same pairs
 from .chiAB import DEGENERATE_TOL
 from ..temperaturetk.defaults import mean_field_temperature
+from ..multicell import energy_unit
 from .channelchi import loop_nk
 
 
@@ -434,6 +435,59 @@ def _setup(h, W=None, q=None):
     return pairs, xvals, diag, K
 
 
+def _with_pairs(pairs, K, need):
+    """The pair basis and its kernel with the pairs of the list need added
+    where they are missing. They carry no coupling"""
+    have = set(pairs)
+    pairs = pairs + [p for p in need if p not in have]
+    out = np.zeros((len(pairs), len(pairs)), dtype=np.complex128)
+    out[0:K.shape[0], 0:K.shape[1]] = K
+    return pairs, out
+
+
+def _one_spin(h, W=None, eigen=None, tol=1e-10):
+    """The spin-up block of h, as a spinless Hamiltonian, when the charge
+    response of h follows from it, and None otherwise.
+
+    This is a state that is the same for the two spins, with an interaction
+    that has no Sz_i n_j term. The charge of a pair, the sum of its up and
+    its down operator, then couples to no spin, and its bare response is
+    twice the one of a single spin (_charge_pairs has the kernel). With
+    eigen the answer is the one of the call that built it"""
+    from ..bsetk.interaction import interaction_channels, spin_block_parts
+    from .localspinchi import is_spin_degenerate
+    if not h.has_spin or h.has_eh: return None
+    if eigen is not None: return None if eigen.h.has_spin else eigen.h
+    tol = tol*energy_unit(h)
+    if not is_spin_degenerate(h, tol=tol): return None
+    for Wc, _ in interaction_channels(h, V=W):
+        parts = spin_block_parts(Wc).values()
+        if max([field for _, _, field in parts], default=0.) > tol: return None
+    h1 = h.copy()
+    h1.remove_spin()
+    return h1
+
+
+def _charge_pairs(pairs, K):
+    """The pairs of sites and the kernel of the charge for the Hamiltonian
+    of _one_spin: K of an up pair with the up and with the down ones"""
+    index = {p: n for n, p in enumerate(pairs)}
+    up = [(a, b, d) for (a, b, d) in pairs if a % 2 == 0 and b % 2 == 0]
+    iu = [index[p] for p in up]
+    idn = [index[(a+1, b+1, d)] for (a, b, d) in up]
+    K1 = K[np.ix_(iu, iu)] + K[np.ix_(iu, idn)]
+    return [(a//2, b//2, d) for (a, b, d) in up], K1
+
+
+def _sz_blocks(h, pairs, K, tol=1e-10):
+    """True when 1 + K chi0 is block diagonal in the change of Sz of the
+    pairs (pair_sectors): neither the state nor K mixes the sectors"""
+    if not h.has_spin or not _conserves_sz(h): return False
+    s = pair_sectors(pairs)
+    cross = s[:, None] != s[None, :]
+    return (not np.any(cross)) or np.max(np.abs(K[cross])) < tol
+
+
 def _entry(W, p):
     """The interaction matrix element of the pair p = (a,b,R), zero if the
     interaction has no entry there"""
@@ -514,6 +568,7 @@ def _require_recorded_exchange(h, channels, tol=1e-8):
     the way to say which one is meant."""
     from ..bsetk.interaction import spin_block_parts
     if getattr(h, "Vchannels", None) is not None: return # recorded
+    if not h.has_spin: return # a density-density interaction
     for (d, i, j), (_, ising, _) in spin_block_parts(channels[0][0]).items():
         if d == (0, 0, 0) and i == j: continue # onsite, Hubbard-like
         if abs(ising) > tol:
@@ -571,7 +626,9 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     lists of 2x2 matrices acting on the spin of one site, the operators A
     and B of the contraction (opsB defaults to ops, and ops to the three
     spin operators), which is how chitk.spinchi gets the S+/S- ladder
-    response out of the same ladder.
+    response out of the same ladder. The identity gives the charge
+    response, which chitk.densitychi takes from here. For a spinless
+    Hamiltonian ops has to be given, as 1x1 matrices.
 
     W defaults to the interaction the mean field was converged with
     (bsetk.interaction's bare_interaction, factor of two included), so
@@ -599,6 +656,8 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     if energies is None: energies = np.linspace(-1., 1., 100)
     energies = np.array(energies, dtype=np.float64)
     if ops is None:
+        from ..check import require_spin
+        require_spin(h, "the spin response in the pair basis")
         ops = [np.array([[0, 1], [1, 0]], dtype=np.complex128)/2.,
                np.array([[0, -1j], [1j, 0]], dtype=np.complex128)/2.,
                np.array([[1, 0], [0, -1]], dtype=np.complex128)/2.]
@@ -607,43 +666,49 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
         raise ValueError("ops and opsB must have the same length, got %d "
                          "and %d" % (len(ops), len(opsB)))
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
-    norb = len(diag)
-    nsite = norb//2
-    index = {p: n for n, p in enumerate(pairs)}
+    ns = 2 if h.has_spin else 1 # spin orbitals per site
+    nsite = len(diag)//ns
     # every (i s, i s') pair is needed as an index; they are all diagonal
     # in the site, so they are in the basis already only when s == s'.
     # The rest are added here rather than in spinorbital_pairs, which
     # builds the KERNEL's basis -- these carry no coupling
-    need = [(2*i + s, 2*i + sp, (0, 0, 0))
-            for i in range(nsite) for s in range(2) for sp in range(2)]
-    missing = [p for p in need if p not in index]
-    if len(missing) > 0:
-        pairs = pairs + missing
-        K2 = np.zeros((len(pairs), len(pairs)), dtype=np.complex128)
-        K2[0:K.shape[0], 0:K.shape[1]] = K
-        K = K2
-        index = {p: n for n, p in enumerate(pairs)}
-    chi0 = pair_chi0(h, pairs, q=q, energies=energies, delta=delta, nk=nk,
-                     T=T, chi_prec=chi_prec, eigen=eigen)
+    pairs, K = _with_pairs(pairs, K, [(ns*i + s, ns*i + sp, (0, 0, 0))
+            for i in range(nsite) for s in range(ns) for sp in range(ns)])
+    T = mean_field_temperature(h, T, None)
+    charge = all(np.allclose(A, A[0][0]*np.identity(ns)) for A in [*ops, *opsB])
+    h1 = _one_spin(h, W=W, eigen=eigen) if charge else None
+    spins = 1. # how many times the response of the pairs is counted
+    if h1 is not None: # the charge, from one of the two spins
+        pairs, K = _charge_pairs(pairs, K)
+        ops, opsB = [[[A[0][0]]] for A in ops], [[[B[0][0]]] for B in opsB]
+        h, ns, spins = h1, 1, 2.
+    index = {p: n for n, p in enumerate(pairs)}
     nop = len(ops)
     L = np.zeros((nop*nsite, len(pairs)), dtype=np.complex128)
     R = np.zeros((nop*nsite, len(pairs)), dtype=np.complex128)
     for a in range(nop):
         A, B = np.array(ops[a]), np.array(opsB[a])
         for i in range(nsite):
-            for s in range(2):
-                for sp in range(2):
-                    L[a*nsite+i, index[(2*i+s, 2*i+sp, (0, 0, 0))]] = A[s, sp]
-                    R[a*nsite+i, index[(2*i+sp, 2*i+s, (0, 0, 0))]] = B[s, sp]
-    out = np.zeros((len(energies), nop*nsite, nop*nsite), dtype=np.complex128)
-    if fixed_number: # the total number, a vector of the pair basis
-        from .channelchi import fixed_number as project
-        one = np.zeros(len(pairs), dtype=np.float64)
-        for o in range(norb): one[index[(o, o, (0, 0, 0))]] = 1.
+            for s in range(ns):
+                for sp in range(ns):
+                    P, Pt = (ns*i+s, ns*i+sp), (ns*i+sp, ns*i+s)
+                    L[a*nsite+i, index[P + ((0, 0, 0),)]] = A[s, sp]
+                    R[a*nsite+i, index[Pt + ((0, 0, 0),)]] = B[s, sp]
+    one = np.zeros(len(pairs), dtype=np.float64) # the total number
+    for o in range(ns*nsite): one[index[(o, o, (0, 0, 0))]] = 1.
+    if _sz_blocks(h, pairs, K): # only the sectors that ops and opsB reach
+        s = pair_sectors(pairs)
+        keep = np.isin(s, s[np.any(L != 0., axis=0) | np.any(R != 0., axis=0)])
+        pairs = [p for p, k in zip(pairs, keep) if k]
+        K, L, R, one = K[np.ix_(keep, keep)], L[:, keep], R[:, keep], one[keep]
+    chi0 = pair_chi0(h, pairs, q=q, energies=energies, delta=delta, nk=nk,
+                     T=T, chi_prec=chi_prec, eigen=eigen)
     c0 = np.moveaxis(chi0, 2, 0) # frequency first
-    if fixed_number: c0 = np.array([project(c, one) for c in c0])
+    if fixed_number and np.any(one): # the electrons are held
+        from .channelchi import fixed_number as project
+        c0 = np.array([project(c, one) for c in c0])
     # c0 (1 + K c0)^-1, the dressing with V = -K, one batched solve
-    out[:] = L@dress(c0, -K)@R.T
+    out = spins*(L@dress(c0, -K)@R.T)
     if component is not None:
         a, b = component
         out = out[:, a*nsite:(a+1)*nsite, b*nsite:(b+1)*nsite]
@@ -771,10 +836,7 @@ def _channel_pairs(h, pairs, K, channel, nk=None, T=None, tol=1e-10):
     if channel == "all": return every
     split = channel in ("exchange", "both") # needs the two sectors
     s = pair_sectors(pairs)
-    blocks = _conserves_sz(h)
-    if blocks:
-        cross = s[:, None] != s[None, :]
-        blocks = (not np.any(cross)) or np.max(np.abs(K[cross])) < tol
+    blocks = _sz_blocks(h, pairs, K, tol=tol)
     sectors = spin_flip_sectors(h, nk=nk, T=T) if blocks else None
     if sectors is None:
         if split:
@@ -797,7 +859,19 @@ def _channel_pairs(h, pairs, K, channel, nk=None, T=None, tol=1e-10):
     return every[np.isin(s, keep[channel])]
 
 
-def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
+def _pole_grid(h, energies=None, delta=None):
+    """(energies,delta) of a pole scan: the ascending grid from zero
+    (chitk.rpa._grid_from_zero), by default 300 frequencies from 0 to 3
+    times the largest hopping of h, and the broadening, by default 0.01
+    times it"""
+    from .rpa import _grid_from_zero
+    unit = energy_unit(h)
+    if delta is None: delta = 1e-2*unit
+    if energies is None: energies = np.linspace(0., 3., 300)*unit
+    return _grid_from_zero(energies, delta), delta
+
+
+def pair_rpa_poles(h, W=None, q=None, energies=None, delta=None, nk=None,
                    T=None, chi_prec=None, channel="acoustic", eigen=None):
     """Return the poles of the pair-basis ladder: the frequencies where an
     eigenvalue of 1 + K chi0 crosses zero, i.e. the magnons. Same
@@ -826,9 +900,9 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     The names refer to positive frequencies. A sector also has poles at
     negative frequency, minus the energies of the other channel, since
     chi_{S^+S^-}(w) and chi_{S^-S^+}(-w) have the same poles. The default
-    grid, 100 frequencies from 0 to 1, starts at zero, so a channel
-    returns its own modes only. On a grid that goes below zero "acoustic"
-    also returns the exchange magnons of a ferrimagnet with a minus sign.
+    grid, 300 frequencies from 0 to 3 times the largest hopping, starts at
+    zero, so a channel returns its own modes only. On a grid that goes below
+    zero "acoustic" also returns the exchange magnons of a ferrimagnet with a minus sign.
     A magnon of the channel itself at negative energy, the sign that the
     state is not the mean-field ground state (-0.39 at q=1/4 on the
     saturated Hubbard chain with U=10 at half filling), shows on such a
@@ -863,10 +937,9 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
     eigen is the diagonalization of the mesh shared between calls, as in
     pair_chi0. It belongs to the spin frame of h, which is then kept."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
-    from .rpa import _track_eigenvalue_branches, _zero_crossings, _grid_from_zero
+    from .rpa import _track_eigenvalue_branches, _zero_crossings
     channel = _check_channel(channel) # before any work
-    if energies is None: energies = np.linspace(0., 1., 100)
-    es = _grid_from_zero(energies, delta) # ascending, from zero
+    es, delta = _pole_grid(h, energies, delta)
     if channel != "all" and eigen is None: # the frame of the sectors
         h = _along_z(h, W)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
@@ -879,6 +952,98 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=1e-2, nk=None,
                     for w in range(len(es))])
     eigs = _track_eigenvalue_branches(raw)
     return _zero_crossings(es, eigs)
+
+
+def _charge_and_spin_pairs(pairs):
+    """(T,kinds): the matrix that writes the charge and the three spin
+    components of every pair of sites in terms of the pair operators,
+    O_a = sum_st (o_a)_st A_(is,jt) with o_a = (1, sigma/2), and the name
+    "charge" or "spin" of every row. pairs must hold the four spin
+    combinations of each pair of sites"""
+    from .channelchi import _site_matrices
+    index = {p: n for n, p in enumerate(pairs)}
+    ops = _site_matrices(False) # the charge and the spin
+    bonds = list(dict.fromkeys([(a//2, b//2, d) for (a, b, d) in pairs]))
+    T = np.zeros((len(pairs), len(pairs)), dtype=np.complex128)
+    for o in range(4):
+        for m, (i, j, d) in enumerate(bonds):
+            for s in range(2):
+                for t in range(2):
+                    n = index[(2*i+s, 2*j+t, d)]
+                    T[o*len(bonds)+m, n] = ops[o][s, t]
+    return T, ["charge"]*len(bonds) + ["spin"]*(3*len(bonds))
+
+
+def pair_charge_poles(h, q=None, energies=None, delta=None, nk=None, T=None,
+                      chi_prec=None, eigen=None):
+    """The poles of the pair-basis ladder whose mode is mostly on the
+    charge, in the convention of pair_rpa_poles: the plasmons and the
+    charge-order modes of a mean field with an interaction between sites.
+
+    The ladder is written in the charge and the three spin components of
+    every pair of sites, and each zero of 1 + K chi0 is given to the block
+    that holds most of its mode, as for an onsite interaction
+    (chitk.channelchi.block_zeros). The charge of a bond, the change of a
+    hopping that the Fock term makes, counts as charge. A spinless
+    Hamiltonian, and one that is the same for the two spins (_one_spin),
+    has the charge alone, and every zero is returned"""
+    nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
+    from .channelchi import block_zeros
+    es, delta = _pole_grid(h, energies, delta)
+    pairs, _, _, K = _setup(h, q=q)
+    T = mean_field_temperature(h, T, None)
+    h1 = _one_spin(h, eigen=eigen)
+    if h1 is not None: # the charge, from one of the two spins
+        pairs, K = _charge_pairs(pairs, K)
+        h = h1
+    if h.has_spin: # the four spin combinations of each pair of sites
+        bonds = dict.fromkeys([(a//2, b//2, d) for (a, b, d) in pairs])
+        pairs, K = _with_pairs(pairs, K, [(2*i+s, 2*j+t, d)
+            for (i, j, d) in bonds for s in range(2) for t in range(2)])
+        R, kinds = _charge_and_spin_pairs(pairs)
+        if _sz_blocks(h, pairs, K): # the charge moves with Sz alone
+            keep = pair_sectors(pairs) == 0
+            rows = np.any(R[:, keep] != 0., axis=1)
+            pairs = [p for p, k in zip(pairs, keep) if k]
+            R, K = R[np.ix_(rows, keep)], K[np.ix_(keep, keep)]
+            kinds = [x for x, k in zip(kinds, rows) if k]
+    else: R, kinds = np.identity(len(pairs)), ["charge"]*len(pairs)
+    chi0 = pair_chi0(h, pairs, q=q, energies=es, delta=delta, nk=nk, T=T,
+                     chi_prec=chi_prec, eigen=eigen)
+    chi0 = R@np.moveaxis(chi0, 2, 0)@R.conj().T # frequency first
+    Ri = np.linalg.inv(R)
+    return block_zeros(es, chi0, -Ri.conj().T@K@Ri, kinds, "charge")
+
+
+def _bands_over_path(h, poles, qpath=None, nq=None, write=None, bands=None,
+                     **kwargs):
+    """The poles of poles(h,q=,**kwargs) along a q-path, as the flat
+    arrays (qs,ws,gammas) of chitk.spinchi.magnon_bands. The poles at q are
+    those of the ladder at -q, whose modes have momentum q. The bands at k
+    are the same at every q of the path and are diagonalized once. They are
+    those of the Hamiltonian bands, h by default"""
+    from .spinchi import _map_over_q
+    from .gridchi import path_eigen
+    from ..klist import get_qpath
+    qpath = get_qpath(h.geometry, qpath, nq, write=write)
+    if kwargs.get("eigen", None) is None:
+        nk = loop_nk(h, kwargs.get("nk", None), 20) # the mesh of the loop
+        kwargs = dict(kwargs, nk=nk, eigen=path_eigen(h if bands is None else bands, nk))
+    # serially under pyqula.gpu.set_gpu(True): with a single device,
+    # pcall's worker processes are contention rather than parallelism
+    outs = _map_over_q(lambda q: poles(h, q=-np.array(q), **kwargs), qpath)
+    qs, ws, gammas = [], [], []
+    for iq, found in enumerate(outs):
+        for (w, gm) in found:
+            qs.append(iq) ; ws.append(w) ; gammas.append(gm)
+    return np.array(qs), np.array(ws), np.array(gammas)
+
+
+def plasmon_bands_pair(h, **kwargs):
+    """The bands of pair_charge_poles along a q-path, with the arguments
+    and the layout of magnon_bands_pair. chitk.densitychi.plasmon_bands
+    takes this route for a mean field with an interaction between sites"""
+    return _bands_over_path(h, pair_charge_poles, bands=_one_spin(h), **kwargs)
 
 
 def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
@@ -903,25 +1068,10 @@ def magnon_bands_pair(h, qpath=None, nq=None, write=None, **kwargs):
     chitk.spinchi.magnon_bands: judge how well defined a mode is by
     abs(gammas), not by its sign. The poles at q are those of
     pair_rpa_poles at -q, whose modes have momentum q."""
-    from .spinchi import _map_over_q
-    from ..klist import get_qpath
     if "channel" in kwargs: # refused here, before any q-point is solved
         kwargs["channel"] = _check_channel(kwargs["channel"])
-    qpath = get_qpath(h.geometry, qpath, nq, write=write)
-    # the bands at k are the same at every q of the path, diagonalized once
-    from .gridchi import path_eigen
-    if kwargs.get("eigen", None) is None:
-        if kwargs.get("channel", None) != "all": # the frame of the sectors
-            h = _along_z(h, kwargs.get("W", None))
-        nk = loop_nk(h, kwargs.get("nk", None), 20) # the mesh of the loop
-        kwargs = dict(kwargs, nk=nk, eigen=path_eigen(h, nk))
-    def f(q): # chi(-q) holds the magnons of momentum q
-        return pair_rpa_poles(h, q=-np.array(q), **kwargs)
-    # serially under pyqula.gpu.set_gpu(True): with a single device,
-    # pcall's worker processes are contention rather than parallelism
-    outs = _map_over_q(f, qpath)
-    qs, ws, gammas = [], [], []
-    for iq, poles in enumerate(outs):
-        for (w, gm) in poles:
-            qs.append(iq) ; ws.append(w) ; gammas.append(gm)
-    return np.array(qs), np.array(ws), np.array(gammas)
+    if kwargs.get("eigen", None) is None and \
+            kwargs.get("channel", None) != "all": # the frame of the sectors
+        h = _along_z(h, kwargs.get("W", None))
+    return _bands_over_path(h, pair_rpa_poles, qpath=qpath, nq=nq,
+                            write=write, **kwargs)

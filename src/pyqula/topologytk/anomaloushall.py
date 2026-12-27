@@ -41,7 +41,8 @@
 # 2D (dmtk/simplexdm.py, which also gives the finite-T weights as the T=0
 # ones convolved with -f'(x), and the Bloechl term). A fully occupied
 # triangle gives every vertex the uniform weight 1/nk^2, so in an insulator
-# the triangle and the grid are the same number. In a metal the error is of
+# the triangle and the grid are the same number when the mesh resolves the gap.
+# In a metal the error is of
 # second order in 1/nk at any T, T=0 included. In 3D the same holds with
 # the six tetrahedra per cube of dostk/simplexdos.py, which share the
 # diagonal from (0,0,0) to (1,1,1) of the reduced mesh. For decoupled
@@ -57,11 +58,26 @@
 # same grouping (consecutive energies closer than the tolerance). The terms
 # of a pair n, m enter Omega_n and Omega_m with opposite signs, so with equal
 # weights they cancel exactly and the multiplet contributes its non-Abelian
-# trace, which is gauge invariant. A crossing or an avoided crossing that is
-# narrower than the mesh spacing still gives a peaked Omega_n of opposite
-# sign in the two bands, and when the Fermi level cuts it the linear
-# interpolation of the ordered bands makes an error of order one in a window
-# of width of order v/nk around it.
+# trace, which is gauge invariant. With "triangle" the bands are ordered by
+# energy inside each sector of H that never mixes with the others, as the
+# folded bands of a supercell (dostk/bandsectors.py), so that they are
+# followed through their crossings.
+#
+# Dirac points. A small mass m at a Dirac point of the mesh gives the two bands
+# there the curvature -+v^2/(2 m^2), in a region of size m/v. With both bands
+# occupied they cancel. But the weights of the two bands are different when the
+# Fermi level cuts the triangles around the point, one being the top of a cone
+# and the other one the bottom, and the sum then goes as 1/m^2 instead of m. So
+# the weights are the ones of the density matrix, whose difference is
+# reduced by the factor F of dostk/bandtouching.py, and the term of the pair in
+# the curvature of the two bands is multiplied by F^2. For a small mass F = 3t
+# with t = m/(v b) and b the spacing of the mesh, so the curvature of the point
+# becomes 4.5/b^2. This is close to the mean over the cell of the point of the
+# flux pi that a massive Dirac cone has, pi/(0.87 b^2) for a triangular mesh. The
+# sum is then linear in m in a metal. With the Fermi level in a gap that the mesh
+# does not resolve it is finite, but not quantized. F = 1 when the mesh resolves
+# the gap, and a pair with equal weights gives zero with any F, so an insulator
+# keeps its uniform mean.
 #
 # Units and sign. The result is in units of e^2/h, and in a gap it is the
 # Chern number of h.get_chern() for a right-handed lattice basis (a1 x a2
@@ -72,10 +88,12 @@
 # sigma_xy 2 pi = -C, so the same physical quantity there is
 # -anomalous_hall_conductivity/(2 pi).
 from .. import keywords
+import warnings
 import numpy as np
 from numba import jit, prange
 
 from .. import parallel
+from ..dostk.bandtouching import _kept
 from ..temperaturetk.defaults import fermi_sea_temperature
 
 
@@ -86,21 +104,38 @@ _max_batch_bytes = 2e8 # memory of the velocity matrices of one batch
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _band_curvature_jit(es,vx,vy,tol,out):
+def _band_curvature_jit(es,vx,vy,tol,out,sector,near):
     """Kubo Berry curvature of every band, out[k,n], leaving out the pairs
-    inside a degenerate multiplet (consecutive energies closer than tol)"""
+    inside a degenerate multiplet (consecutive energies closer than tol) and
+    those of two sectors, which a velocity along the lattice does not
+    connect. near[k,n] are the mean energies of the neighbours of every point
+    for the pairs that nearly touch, or an empty array. Both velocities are
+    along the lattice in 3D, and in 2D for a lattice in the xy plane"""
     nk = es.shape[0]; nb = es.shape[1]
     for ik in prange(nk):
         lab = np.zeros(nb,dtype=np.int64)
         for n in range(1,nb): # multiplet labels, chained as the weights are
-            if es[ik,n]-es[ik,n-1]<tol: lab[n] = lab[n-1]
+            if sector[n]==sector[n-1] and es[ik,n]-es[ik,n-1]<tol:
+                lab[n] = lab[n-1]
             else: lab[n] = lab[n-1]+1
+        around = np.zeros(nb) # near, one value per multiplet, whose basis is any
+        if len(near)>0:
+            i = 0
+            while i<nb: # the levels from i to j-1 are one multiplet
+                j = i
+                while j<nb and lab[j]==lab[i]: j += 1
+                around[i:j] = np.mean(near[ik,i:j])
+                i = j
         for n in range(nb):
             acc = 0.
             for m in range(nb):
-                if lab[m]==lab[n]: continue
+                if lab[m]==lab[n] or sector[m]!=sector[n]: continue
                 d = es[ik,n]-es[ik,m]
-                acc += (vx[ik,n,m]*vy[ik,m,n]).imag/(d*d)
+                x = (vx[ik,n,m]*vy[ik,m,n]).imag/(d*d)
+                if len(near)>0: # the part of the star that the pair keeps
+                    t = abs(d)/max(abs(around[n]-around[m]),abs(d))
+                    x *= _kept(t)**2
+                acc += x
             out[ik,n] = -2.*acc
 
 
@@ -136,12 +171,19 @@ def _axes(direction):
     return _directions[direction]
 
 
-def band_curvature_mesh(h,nk=default_nk,degeneracy_tol=1e-6,direction="xy"):
+def band_curvature_mesh(h,nk=default_nk,degeneracy_tol=1e-6,direction="xy",
+        bands=None,ks=None,near=None):
     """Band energies es[k,n] and Kubo Berry curvatures Omega^ab[k,n]
     (Cartesian, per unit area of k-space, (a,b) set by direction) on the
     uniform nk^dim mesh, row-major as klist.kmesh, together with the cell
     area (2D) or volume (3D) and the absolute degeneracy tolerance,
-    degeneracy_tol times the hopping scale of h"""
+    degeneracy_tol times the hopping scale of h.
+
+    bands, if given, is the dostk.bandsectors.BandSectors of h and ks its
+    mesh, and the bands are then ordered by energy inside each sector, one
+    sector after the other. near, if given, are the energies of
+    _neighbor_energies, and the term of two bands that nearly touch then has
+    the factor of the module comment"""
     check_hamiltonian(h)
     a,b = _axes(direction)
     dim = h.dimensionality
@@ -151,40 +193,60 @@ def band_curvature_mesh(h,nk=default_nk,degeneracy_tol=1e-6,direction="xy"):
     setup = (setup,kubo._hopping_arrays(setup[0]))
     cellvol,scale = setup[0][5],setup[0][6]
     tol = degeneracy_tol*scale
-    ks = uniform_mesh(dim,nk)
+    if ks is None: ks = uniform_mesh(dim,nk)
     n = setup[0][0].intra.shape[0]
+    sector = np.zeros(n,dtype=np.int64) if bands is None else bands.label
     batch = int(max(64,min(2**14,_max_batch_bytes/(48.*n*n))))
+    if near is None: near = np.zeros((0,n))
     es = np.zeros((len(ks),n))
     om = np.zeros((len(ks),n))
     parallel.set_num_threads()
     for i0 in range(0,len(ks),batch):
-        eb,vb = kubo._bands_and_velocities(h,ks[i0:i0+batch],setup=setup)[:2]
+        eb,vb = kubo._bands_and_velocities(h,ks[i0:i0+batch],setup=setup,
+                bands=bands)[:2]
         ob = np.zeros(eb.shape)
         _band_curvature_jit(eb,np.ascontiguousarray(vb[:,a]),
-                np.ascontiguousarray(vb[:,b]),tol,ob)
+                np.ascontiguousarray(vb[:,b]),tol,ob,sector,
+                near[i0:i0+len(eb)])
         es[i0:i0+len(eb)] = eb
         om[i0:i0+len(eb)] = ob
     return es,om,cellvol,tol
 
 
-def _grid_weights(dim,es,nk,fermi,T,tol,bloechl,simplex_mesh=None):
+def _neighbor_energies(dim,nk,bands,corners):
+    """near[c,n], the mean energy of the band n around the corner c"""
+    from ..dostk.bandtouching import neighbor_mean
+    from ..dostk.simplexdos import uniform_mesh
+    es = np.concatenate([e for (_,(e,_)) in bands.batches(
+        uniform_mesh(dim,nk),2**12,vectors=False)])
+    return corners.to_corners(neighbor_mean(corners.simplices[0],
+        corners.to_corners(es),corners))
+
+
+def _grid_weights(dim,es,nk,fermi,T,tol,bloechl):
     """Fermi occupations on the uniform mesh, divided by the number of
-    k-points (bloechl and simplex_mesh do not apply)"""
+    k-points (bloechl does not apply)"""
     x = es-fermi
     if T<=0.: f = np.where(x<0.,1.,0.)
     else: f = 1./(1.+np.exp(np.clip(x/T,-500.,500.)))
     return f/len(es)
 
 
-def _triangle_weights(dim,es,nk,fermi,T,tol,bloechl,simplex_mesh=None):
-    """Linear triangle (2D) or tetrahedron (3D) weights, averaged over the
-    degenerate multiplets. simplex_mesh: None, or the simplices of the mesh
-    from dostk.simplexdos.simplices(dim,nk), built once by the caller for
-    every Fermi level"""
-    from ..dmtk.simplexdm import simplex_weights, _multiplet_average_real
+def _triangle_weights(dim,es,nk,fermi,T,tol,bloechl,simplex_mesh,blocks,
+        near):
+    """Linear triangle (2D) or tetrahedron (3D) weights on the simplices
+    simplex_mesh. In each block of bands (BandSectors.blocks) they are averaged
+    over the degenerate levels, and the difference of two levels that nearly
+    touch is reduced as in the density matrix (dostk/bandtouching.py). near are
+    the energies of _neighbor_energies"""
+    from ..dmtk.simplexdm import simplex_weights
+    from ..dostk.bandtouching import average_levels
     w = simplex_weights(dim,nk,es,mu=fermi,T=T,bloechl=bloechl,
             simplex_mesh=simplex_mesh)
-    _multiplet_average_real(es,w,tol)
+    for b in blocks:
+        wb = np.array(w[:,b])[:,:,None]
+        average_levels(es[:,b],near[:,b],wb,tol,mu=fermi,T=T)
+        w[:,b] = wb[:,:,0]
     return w
 
 
@@ -198,6 +260,22 @@ _integrations = {
 def get_integration_names():
     """Accepted values of integration= in anomalous_hall_conductivity"""
     return list(_integrations)
+
+
+def _warn_unresolved(es,fermis,T,sigma,nk,tol=0.05):
+    """Warn when the mesh sees a gap at a Fermi level, the same number of
+    occupied bands at every k, and sigma is not an integer. A 2D insulator is
+    quantized, so there is a gap or a Fermi pocket smaller than the spacing of
+    the mesh. A gap that the temperature closes is not one of these"""
+    for (mu,s) in zip(fermis,sigma):
+        n = np.sum(es<mu,axis=1)
+        if np.any(n!=n[0]) or np.min(np.abs(es-mu))<10.*T: continue
+        if abs(s-np.round(s))>tol:
+            warnings.warn("the Hall conductivity is %.3g at fermi=%g, where "
+                "the mesh nk=%s finds a gap. In a gap it is an integer, so a "
+                "gap or a Fermi pocket is smaller than what the mesh "
+                "resolves. Increase nk"%(s,mu,nk))
+            return
 
 
 def anomalous_hall_conductivity(h,fermi=0.,T=None,nk=default_nk,
@@ -228,13 +306,17 @@ def anomalous_hall_conductivity(h,fermi=0.,T=None,nk=default_nk,
       temperaturetk.defaults.FERMI_SEA_T, T=0, the step: a Fermi-sea
       integral has an exact T=0 limit on the triangles
     nk : int
-      k-points per direction of the uniform mesh
+      k-points per direction of the uniform mesh. Near a crossing that is
+      narrower than the mesh the convergence is slow: for a Weyl semimetal
+      (nodes at one sixth of the zone, exact value -1/3) the error is 4.5% at
+      the default nk=100, and it is not monotonic in nk
     integration : str
       one of get_integration_names(): "triangle" (default) integrates the
       Fermi step exactly on the triangles of the mesh, with E_n and Omega_n
       linear in each, so a metal converges as 1/nk^2 at any T; "grid" is
       the uniform mean of the Fermi-weighted curvature, which in a metal
-      needs a mesh spacing below T. In a gap both give the same number
+      needs a mesh spacing below T. In a gap that the mesh resolves both
+      give the same number
     bloechl : bool or None
       add the Bloechl term to the triangle weights, None takes
       bloechl_default (True)
@@ -263,19 +345,27 @@ def anomalous_hall_conductivity(h,fermi=0.,T=None,nk=default_nk,
                 +repr(direction))
     if bloechl is None: bloechl = bloechl_default
     T = float(abs(fermi_sea_temperature(T)))
-    es,om,cellvol,tol = band_curvature_mesh(h,nk=nk,
-            degeneracy_tol=degeneracy_tol,direction=direction)
-    wf = _integrations[integration]
     dim = h.dimensionality
+    check_hamiltonian(h)
+    order = {} # the order of the bands: by energy for the uniform mean
+    kw = {}
+    if integration=="triangle": # inside each sector, to interpolate them, and
+        # one build of the simplices for every level
+        from ..dostk.bandsectors import BandSectors
+        bands = BandSectors(h)
+        corners = bands.corners(nk)
+        near = _neighbor_energies(dim,nk,bands,corners)
+        order = dict(bands=bands,ks=corners.ks,near=near)
+        kw = dict(simplex_mesh=corners.simplices,blocks=bands.blocks,near=near)
+    es,om,cellvol,tol = band_curvature_mesh(h,nk=nk,
+            degeneracy_tol=degeneracy_tol,direction=direction,**order)
+    wf = _integrations[integration]
     fermis = np.atleast_1d(np.array(fermi,dtype=np.float64))
-    simplex_mesh = None
-    if integration=="triangle": # one build of the simplices for every level
-        from ..dostk.simplexdos import simplices
-        simplex_mesh = simplices(dim,nk)
-    out = np.array([np.sum(wf(dim,es,nk,float(mu),T,tol,bloechl,
-        simplex_mesh=simplex_mesh)*om) for mu in fermis])
+    out = np.array([np.sum(wf(dim,es,nk,float(mu),T,tol,bloechl,**kw)*om)
+        for mu in fermis])
     # (1/2 pi) int d^2k = (2 pi/A_cell) mean_k in 2D, and
     # (1/(2 pi)^2) int d^3k = (2 pi/V_cell) mean_k in 3D
     out = out*2.*np.pi/cellvol
+    if dim==2: _warn_unresolved(es,fermis,T,out,nk)
     if np.ndim(fermi)==0: return float(out[0])
     return out

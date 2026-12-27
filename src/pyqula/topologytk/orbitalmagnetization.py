@@ -37,6 +37,7 @@ from .. import parallel
 from ..check import require_hermitian
 from ..conductivitytk import kpmkubo
 from ..kpmtk import kernels as kpmkernels
+from ..multicell import energy_unit
 
 
 def _moment_operator(h,ops):
@@ -103,7 +104,7 @@ def get_mode_names():
     return list(_modes)
 
 
-def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=0.01,ntries=10,
+def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=None,ntries=10,
         trace="stochastic",seed=None,scale=None,volume=None,
         return_error=False):
     """Total orbital magnetization M_z(E_F) of a finite flake, in the
@@ -131,7 +132,7 @@ def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=0.01,ntries=10,
       resolution of the Chebyshev expansion ("kpm"), the half width of the
       peak of a single level, which sets the number of polynomials. The
       Fermi step is smoothed over about delta, so delta should be well
-      below the gap or T, default 0.01
+      below the gap or T, default 0.01 times the largest hopping
     ntries, trace, seed
       number of random vectors, "stochastic" (default) or "exact" trace
       (all the basis vectors, small flakes only), and the seed ("kpm")
@@ -154,6 +155,7 @@ def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=0.01,ntries=10,
             +" for the orbital magnetization, accepted values are "
             +", ".join(get_mode_names()))
     kpmkubo._check_trace(trace)
+    if delta is None: delta = 0.01*energy_unit(h) # largest hopping
     fermis = np.atleast_1d(np.array(fermi,dtype=np.float64))
     samples = _modes[mode](h,fermis,T,delta,ntries,trace,seed,scale,volume)
     m,err = kpmkubo._mean_and_error(samples)

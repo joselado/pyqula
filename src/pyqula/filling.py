@@ -132,10 +132,10 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     states hold it (spectrum.paired_fermi_energy), which takes several
     diagonalizations of the mesh. Where the charge of a paired state without
     a gap jumps on the mesh, the level fills the state at the jump in part,
-    at the smearing of the density matrix. With no pairing a Nambu
-    Hamiltonian gets the Fermi level of its normal state. Both are always
-    done by exact diagonalization, and keep the k-mesh of the count for
-    get_filling (h.filling_nk) but no filling
+    at the smearing of the density matrix. It keeps the k-mesh of the count
+    for get_filling (h.filling_nk) but no filling. A Nambu Hamiltonian
+    without pairing is its normal state, and gets the Fermi level and the
+    filling of it. Both are always done by exact diagonalization
     """
     modes = ("ED","KPM")
     mode = keywords.canonical(mode,modes)
@@ -153,9 +153,14 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
             raise NotImplementedError("set_filling of a Nambu Hamiltonian is "
                 "only implemented by exact diagonalization; use mode='ED', "
                 "without delta and scale")
-        if T>0.: # the Fermi-Dirac level, which holds a fraction too
-            h0 = h.copy()
-            h0.remove_nambu()
+        h0 = h.copy()
+        h0.remove_nambu()
+        from .spectrum import _is_paired
+        paired = _is_paired(h)
+        if not paired and not h.non_hermitian: # the one of the normal state
+            from .temperaturetk.occupations import fermi_level
+            ef = fermi_level(eigenvalues(h0,nk=nk,notime=True),fill,T=T)
+        elif T>0.: # the Fermi-Dirac level, which holds a fraction too
             ef = h0.get_fermi4filling(fill,nk=nk,T=T,fractional=True)
         else: # on the level that holds a fraction, as a paired loop starts
             from .spectrum import bdg_start, normal_fermi4filling
@@ -165,7 +170,10 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
         ef = paired_fermi_energy(h,fill,ef,nk=nk,T=T) # with the pairing
         h.filling = h.filling_nk = None
         h.add_onsite(-ef)
-        if T==T_state: h.filling_nk = nk # the mesh that holds the charge
+        if T==T_state:
+            h.filling_nk = nk # the mesh that holds the charge
+            h.simplex_filling = None # and not the simplices of a loop
+            if not paired and not h.non_hermitian: h.filling = fill
         return
     if n>algebra.maxsize: # use the KPM method
         mode="KPM"

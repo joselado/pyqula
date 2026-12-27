@@ -84,6 +84,9 @@ def _mean_field_scf_result(scf,return_total_energy):
 class Hamiltonian():
     """ Class for a hamiltonian """
     has_orbital_field = False # whether the hoppings carry a Peierls phase
+    orbital_phases = [] # those phases, see peierls.add_phase_of
+    loop_terms = None # the mean-field loops a sum was made of, see
+    # algebratk.loopterms.get_terms
     def _require_no_orbital_field(self,name,*amplitudes):
         """Refuse a hopping term on hoppings that carry a Peierls phase,
         since the term would have none and its flux would be wrong. A term
@@ -530,7 +533,7 @@ class Hamiltonian():
         (chitk.spinchi.magnon_bands);
         for one that couples different sites it is the pair-basis
         ladder of method="pair", with the broadening and k-mesh defaults
-        of "rpa" and 100 frequencies from 0 to 3 (see
+        of "rpa" and 100 frequencies from 0 to 3 times the hopping (see
         chitk.spinchi._use_pair_basis).
 
         method="pair" sums the same ladder as "rpa" but in the basis of
@@ -562,8 +565,8 @@ class Hamiltonian():
         other one, with the gapped exchange mode of a ferrimagnet), "both"
         or "all" (the whole pair basis). The frequency scans of "pair" and
         "rpa" read the names at positive frequency, and their default
-        grids start at zero: 0 to 1 for "pair", and 0 to 3 for "rpa" with
-        an interaction between sites. See
+        grids go from zero to 3 times the largest hopping, for "pair" and
+        for "rpa" with an interaction between sites. See
         bsetk.spinflip.magnon_bands_tdhf and chitk.pairchi.pair_rpa_poles."""
         import importlib
         module,name = _MAGNON_BAND_METHODS[magnon_band_method(method)]
@@ -614,11 +617,12 @@ class Hamiltonian():
         return bse.goldstone_residual(self,**kwargs)
     def get_densitychi_RPA(self,**kwargs):
         """Density (charge) RPA response function for a V1/V2/V3/U/Vr
-        neighbor-shell density-density interaction. U=None is the onsite
-        U of the mean-field loop of this Hamiltonian, which is dressed in
-        the charge and the spin together, and on a Nambu Hamiltonian in
-        the onsite pairing too, so that the response is the derivative of
-        the loop and a superconductor conserves the charge. At w>0 the
+        neighbor-shell density-density interaction, by default the one of
+        the mean-field loop of this Hamiltonian, so that the response is
+        the derivative of the loop. An onsite U is dressed in the charge
+        and the spin together, and on a Nambu Hamiltonian in the onsite
+        pairing too, so that a superconductor conserves the charge, and an
+        interaction between sites in the pair basis, with its Fock term. At w>0 the
         response at q holds the excitations of momentum -q; see
         chitk.densitychi.densitychi_RPA"""
         from . import chi
@@ -626,7 +630,7 @@ class Hamiltonian():
     def get_plasmon_bands(self,**kwargs):
         """Return the plasmon/charge-order bands: the poles of the density
         RPA kernel for a V1/V2/V3/U/Vr neighbor-shell density-density
-        interaction, scanned along a q-path, with the onsite U of
+        interaction, scanned along a q-path, with the interaction of
         get_densitychi_RPA. A superconducting Nambu
         Hamiltonian is refused, see chitk.channelchi.refuse_pole_scan"""
         from . import chi
@@ -817,8 +821,12 @@ class Hamiltonian():
     @get_docstring(ldos.get_ldos)
     def get_ldos(self,**kwargs):
         return ldos.get_ldos(self,**kwargs)
-    def get_gk_gen(self,delta=1e-3,operator=None,canonical_phase=False):
-      """Return the Green function generator"""
+    def get_gk_gen(self,delta=None,operator=None,canonical_phase=False):
+      """Return the Green function generator, with the broadening delta, by
+      default 1e-3 times the largest hopping"""
+      if delta is None:
+          from .htk.green import gk_delta,scaled_energy
+          delta = scaled_energy(self,gk_delta)
       hkgen = self.get_hk_gen() # Hamiltonian generator
       def f(k=[0.,0.,0.],e=0.0,inv=False):
           hk = hkgen(k) # get matrix
@@ -1040,6 +1048,8 @@ class Hamiltonian():
           def f(m):
               return superconductivity.get_eh_sector(m,i=0,j=0)
           self.modify_hamiltonian_matrices(f) # modify the matrices
+          from .bsetk.interaction import laboratory_interaction
+          self.V = laboratory_interaction(self) # the record of a normal loop
           self.has_eh = False # set to normal
       elif self.check_mode("spinful"): pass
       elif self.check_mode("spinless"): pass
@@ -1149,6 +1159,8 @@ class Hamiltonian():
         # lattice direction present only in h was dropped in silence
         from .multihopping import MultiHopping
         self.non_hermitian = self.non_hermitian or h.non_hermitian
+        from .peierls import phases_of_a_sum
+        self.orbital_phases = phases_of_a_sum(self,h)
         self.has_orbital_field = self.has_orbital_field or h.has_orbital_field
         term = h.get_dict()
         require_hermitian_term(self,term,"the added hopping")

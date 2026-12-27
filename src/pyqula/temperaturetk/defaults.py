@@ -39,12 +39,13 @@ of documentation/guide/optical-conductivity.md):
   bare responses (RPA=False, get_chi) and the bond-only spinon saddle
   (h.site_spin_vertex) keep T=delta. Resolved by mean_field_temperature.
   The charge response get_densitychi_RPA and get_plasmon_bands are in
-  this family when they dress with the onsite interaction that the loop
-  recorded (chitk/densitychi.py, chitk/channelchi.py): the response is
+  this family when they dress with the interaction that the loop recorded,
+  onsite (chitk/channelchi.py) or between sites (chitk/pairchi.py), see
+  chitk/densitychi.py: the response is
   then the derivative of the loop, and in a superconductor the zero
   mode of the phase needs the occupations of the loop. With a U of the
-  call on a Hamiltonian that recorded none, or with a recorded
-  interaction between sites, they are in the Kubo family, T=delta.
+  call on a Hamiltonian that recorded none they are in the Kubo family,
+  T=delta.
   The Kondo tunneling spectrum of the spinons (kondotk/spinonspectrum.py,
   SpinonHamiltonian.get_kondo_spectrum) takes the spinon occupations at
   h.temperature too, and the temperature T of the electrodes otherwise,

@@ -184,6 +184,30 @@ def test_the_dos_at_a_touching_of_folded_bands_is_that_of_the_chain():
         assert np.max(np.abs(np.array(l)-1./(2.*np.pi))) < 1e-3
 
 
+def test_the_dos_of_a_folded_cell_at_a_crossing_surface():
+    """In a supercell the folded bands cross on a surface of the zone. At E=0,
+    where the bands +e and -e of the half-filled lattice go through each
+    other, the DOS per site is the exact one of the lattice: in 2D the
+    elliptic integral at complex energy, in 3D 0.1427 (the integral of
+    J0(2t)^3 over pi). With all the bands ordered by energy both of them lose
+    weight at this energy, most of it in 3D"""
+    delta = 0.05
+    z = 1j*delta # G = 2/(pi z) K(m=(4/z)^2)
+    exact2 = 2./(np.pi*delta)*ellipk(-(4./delta)**2)/np.pi
+    from scipy.special import jv
+    t = np.linspace(0.,200.,200001)
+    exact3 = np.trapezoid(np.exp(-delta*t)*jv(0,2.*t)**3,t)/np.pi
+    for (g,n,nk,exact) in (
+            (geometry.square_lattice(),(2,2),100,exact2),
+            (geometry.cubic_lattice(),(2,2,2),16,exact3)):
+        h = g.get_supercell(n).get_hamiltonian(has_spin=False)
+        kw = dict(integration="triangle",nk=nk,delta=delta,write=False)
+        d = h.get_dos(energies=[0.],**kw)[1][0]/len(h.geometry.r)
+        assert abs(d/exact-1.) < 5e-3
+        l = np.array(h.get_ldos(e=0.,**kw)[2])
+        assert np.max(np.abs(l/exact-1.)) < 5e-3
+
+
 def test_a_nearly_flat_band_leaves_the_dos_of_the_other_bands():
     """Two decoupled orbitals, one with hopping 1 at the energy 20 and one
     at zero with a hopping t2 close to rounding. The DOS at 20.5 is the one of

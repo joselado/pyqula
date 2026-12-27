@@ -227,7 +227,7 @@ def _default_energies(es, delta, ne, emax):
     return np.linspace(-emax, emax, ne)
 
 
-def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
+def composite_spectral_function(h, kpath=None, energies=None, delta=None,
         J=None, hybridization_scale=1.0, site=None, green=False, nk=100,
         ne=400, emax=None, gamma_c=0.0, gamma_f=0.0):
     """Spectral functions of the conduction electron c and the composite
@@ -245,7 +245,8 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     energies: array of energies, measured from the chemical potential.
         Default: ne points from -emax to emax, with emax given or 1.2 times
         the largest |eigenvalue| at the first k-point plus 10*delta.
-    delta: Lorentzian broadening of the levels, in the units of h.
+    delta: Lorentzian broadening of the levels, in the units of h. Default:
+        0.02 times the largest hopping of the conduction electrons.
     J: None, and the composite fermion is the f fermion (F = f, the
         identification of the paper). Or the Coqblin-Schrieffer coupling of
         the self-consistent loop, twice the J of the paper, and F is
@@ -302,6 +303,7 @@ def composite_spectral_function(h, kpath=None, energies=None, delta=2e-2,
     what = "the composite fermion spectral function"
     pairs = pairstk.get_pairs(h, what)
     sites = pairstk.select_sites(site, len(pairs))
+    if delta is None: delta = pairstk.scaled_energy(h, pairs, 2e-2)
     if delta <= 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "levels; got "+str(delta))

@@ -48,3 +48,22 @@ def test_an_explicit_emin_above_the_spectrum_is_refused():
     """an explicit emin that cuts the spectrum gives a wrong number"""
     with pytest.raises(ValueError, match="emin"):
         _embedding().get_density_matrix(emin=-10.)
+
+
+def test_a_vacancy_ends_the_chain():
+    """A site at 1e6 is empty and cuts the chain in two, so the next site has
+    the density of the end of a semi-infinite chain, the integral of
+    sqrt(4-E^2)/(2 pi) up to mu. The empty level far above the Fermi energy
+    does not move the start of the contour, whose number of energies would
+    grow with it"""
+    mu = 0.6
+    h = geometry.bichain().get_hamiltonian(has_spin=False)
+    h.shift_fermi(-mu)
+    m = np.array(h.intra)
+    m[0, 0] += 1e6
+    eb = embedding.Embedding(h, m=m)
+    n = 0.5 + (mu*np.sqrt(4.-mu**2)/2. + 2.*np.arcsin(mu/2.))/(2.*np.pi)
+    dm = eb.get_density_matrix()
+    assert np.max(np.abs(np.diag(dm) - [0., n])) < 1e-5
+    from pyqula.embeddingtk.embedded import contour_start
+    assert contour_start(eb) > -20.

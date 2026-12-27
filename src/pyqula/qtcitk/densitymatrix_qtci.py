@@ -61,8 +61,9 @@
 # bytes per point in 3D, which the next density matrix takes and drops, so
 # that they are built once per iteration and not held past it.
 #
-# The bands are ordered by energy at each k, so two bands that cross give
-# fields with a kink, which costs rank, as in the qtci DOS.
+# The bands are ordered by energy inside each sector of H that never mixes
+# with the others (dostk/bandsectors.py), as in simplexdm and in the qtci DOS.
+# Two bands of one sector that touch give fields with a kink, which costs rank.
 #
 # The earlier qtci density matrix integrated each entry with a tensorized
 # Gauss-Kronrod rule of 4 ceil(log2 nk)+1 nodes per axis. That is spectral
@@ -103,7 +104,9 @@ class _Eigen():
     diagonalizations"""
     def __init__(self,h,R):
         if h.is_sparse: h = h.get_dense()
-        self.hkgen = h.get_hk_gen()
+        from ..dostk.bandsectors import BandSectors
+        self.h = h
+        self.bands = BandSectors(h,split=not h.has_eh)
         self.R = R
         self.dim = h.dimensionality
         self.n = 2**R
@@ -112,10 +115,8 @@ class _Eigen():
         self.U = {} # (i,j) -> eigenvectors as columns
         self.ndiag = 0
     def _diagonalize(self,ks):
-        from ..dostk.simplexdos import _hk_batch
-        from ..htk.eigenvectors import parallel_diagonalization
         parallel.set_num_threads()
-        es,U = parallel_diagonalization(_hk_batch(self.hkgen,ks))
+        es,U = self.bands.diagonalize(ks,coupled=True)
         self.ndiag += len(ks)
         return es,U
     def __call__(self,ks):
@@ -132,6 +133,16 @@ class _Eigen():
                 self.U[q] = u
         return (np.array([self.es[q] for q in ij]),
                 np.array([self.U[q] for q in ij]))
+    def multiplet_average(self,es,W,tol):
+        """average W[k,n,:] over the degenerate levels of each group of bands
+        that H connects, in place"""
+        from ..dostk.simplexdos import _multiplet_average
+        for g in self.bands.groups:
+            order = g.start+np.argsort(es[:,g],axis=1,kind="stable")
+            at = (np.arange(len(es))[:,None],order)
+            Wg = np.ascontiguousarray(W[at])
+            _multiplet_average(es[at],Wg,tol)
+            W[at] = Wg
 
 
 def _bloch_data(h):
@@ -164,18 +175,19 @@ def _energies(h,R,tolerance):
     """band energies of h reconstructed on the 2^R mesh, with the
     eigenpair cache they were computed with, the number of
     diagonalizations this call did, the bond dimensions of the TCI and the
-    simplices of the mesh or None. When h is the Hamiltonian of the last
+    corners of the cells (bandsectors.MeshCorners). When h is the Hamiltonian of the last
     Fermi search shifted by a constant, that search's energies and
-    eigenpairs are reused, and so are its simplices when it kept them
+    eigenpairs are reused, and so are its corners when it kept them
     (keep_mesh), for one call only: they are 192 bytes per point in 3D,
     so the record loses them here whether h is that Hamiltonian or not"""
     c = _shift_from(h,_last_mesh,R,tolerance)
     if c is not None:
         m = _last_mesh
-        smesh, m["simplex_mesh"] = m.get("simplex_mesh"), None
-        return m["es"]+c,m["eigen"],0,m["ranks"],smesh
+        corners, m["corners"] = m.get("corners"), None
+        if corners is None: corners = m["eigen"].bands.corners(2**R)
+        return m["es"]+c,m["eigen"],0,m["ranks"],corners
     if _last_mesh is not None: # another Hamiltonian: the simplices kept
-        _last_mesh["simplex_mesh"] = None # for the one next call are dropped
+        _last_mesh["corners"] = None # for the one next call are dropped
     eigen = _Eigen(h,R)
     nb = eigen.nb
     # each band measured from the middle of its range and the bands scaled
@@ -186,7 +198,8 @@ def _energies(h,R,tolerance):
     es,ncalls,ranks = qtci_stacked_fields(lambda ks: eigen(ks)[0],R,nb,
             tolerance=tolerance,dim=h.dimensionality,
             maxbonddim=stacked_maxbonddim,centred=bands,families=[bands])
-    return np.ascontiguousarray(es),eigen,eigen.ndiag,ranks,None
+    return (np.ascontiguousarray(es),eigen,eigen.ndiag,ranks,
+            eigen.bands.corners(2**R))
 
 
 def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
@@ -217,10 +230,9 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     from ..topologytk.green import scaled_energy
     R = loop_exponent(h,nk)
     dim = h.dimensionality
-    es,eigen,nd,ranks,smesh = _energies(h,R,tolerance)
-    if smesh is None: smesh = simplexdm._simplices(dim,2**R)
-    mu = simplexdm.fermi_from_energies(dim,2**R,es,filling,T=T,
-            simplex_mesh=smesh,scale=scaled_energy(h,1.))
+    es,eigen,nd,ranks,corners = _energies(h,R,tolerance)
+    mu = simplexdm.fermi_from_energies(dim,2**R,corners.to_corners(es),
+            filling,T=T,simplex_mesh=corners.simplices,scale=scaled_energy(h,1.))
     data = _bloch_data(h)
     # the eigenvectors are kept for the next call only below the memory
     # limit of the triangle mesh; above it the density matrix starts over
@@ -228,7 +240,7 @@ def get_fermi4filling_qtci(h,filling,nk=None,T=1e-7,tolerance=1e-6,
     if data is not None and keep:
         _last_mesh = dict(R=R,tolerance=tolerance,es=es,eigen=eigen,
                 ranks=ranks,bloch=(data[0].copy(),data[1].copy()),
-                simplex_mesh=smesh if keep_mesh else None)
+                corners=corners if keep_mesh else None)
     else: _last_mesh = None # nor the record of an earlier Hamiltonian
     return mu
 
@@ -252,13 +264,13 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
     the cross interpolations when counted"""
     check_hamiltonian(h,"the qtci density matrix")
     from ..dmtk import simplexdm
-    from ..dostk.simplexdos import _multiplet_average, _degeneracy_tol
+    from ..dostk.simplexdos import _degeneracy_tol
     from ..topologytk.green import scaled_energy
     if bloechl is None: bloechl = simplexdm.bloechl_default
     R = loop_exponent(h,nk)
     n = 2**R
     dim = h.dimensionality
-    es,eigen,ndiag,eranks,smesh = _energies(h,R,tolerance)
+    es,eigen,ndiag,eranks,corners = _energies(h,R,tolerance)
     nd0 = eigen.ndiag
     entries = _canonical_entries(needed)
     nb = eigen.nb
@@ -272,7 +284,7 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
         e,U = eigen(ks)
         W = np.transpose(U[:,I,:].conj()*U[:,J,:],(0,2,1)) # (k,band,entry)
         W = np.ascontiguousarray(W)
-        _multiplet_average(e,W,_degeneracy_tol(e,scale))
+        eigen.multiplet_average(e,W,_degeneracy_tol(e,scale))
         ph = np.exp(2j*np.pi*(np.asarray(ks)@dvecs.T)) # (k,entry)
         return (W*ph[:,None,:]).reshape(len(ks),nb*ne)
     # each interpolated entry fills (d,i,j) and its partner (-d,j,i), so
@@ -286,8 +298,10 @@ def dm_entries_qtci(h,needed,nk=None,T=1e-7,tolerance=1e-6,bloechl=None,
         X,ncalls,xranks = qtci_stacked_fields(evaluate,R,nb*ne,
                 tolerance=tolerance,dtype=np.complex128,dim=dim,
                 maxbonddim=stacked_maxbonddim)
-        w = simplexdm.simplex_weights(dim,n,es,mu=0.,T=T,bloechl=bloechl,
-                simplex_mesh=smesh)
+        w = simplexdm.state_weights(dim,n,es,mu=0.,T=T,bloechl=bloechl,
+                corners=corners,groups=eigen.bands.groups,
+                # the interpolation splits a level by its own error
+                tol=max(_degeneracy_tol(es,scale),10.*tolerance*np.ptp(es)))
         vals = np.einsum("kn,kne->e",w,X.reshape(n**dim,nb,ne),optimize=True)
         for (d,i,j),x in zip(entries,vals):
             # an onsite diagonal entry is its own partner and is real,
@@ -389,9 +403,10 @@ def band_energy_qtci(h,nk=None,tolerance=1e-6,bloechl=None,mu=0.):
     from ..dmtk import simplexdm
     if bloechl is None: bloechl = simplexdm.bloechl_default
     R = loop_exponent(h,nk)
-    es,eigen,nd,ranks,smesh = _energies(h,R,tolerance)
+    es,eigen,nd,ranks,corners = _energies(h,R,tolerance)
     e = simplexdm.band_energy_from_energies(h.dimensionality,2**R,es,
-            bloechl=bloechl,simplex_mesh=smesh,mu=mu)
+            bloechl=bloechl,mu=mu,corners=corners,groups=eigen.bands.groups,
+            tol=10.*tolerance*np.ptp(es))
     if h.has_eh:
         from .. import operators, algebra
         pe = np.array(algebra.todense(operators.get_electron(h)))

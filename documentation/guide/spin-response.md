@@ -216,7 +216,7 @@ see in the next paragraph, and a superconductor has two more operators (see
 [Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
 See `examples/1d/ferromagnet_charge_spin_response` for a runnable version.
 
-In the spin channel, an interaction between different sites needs more care.
+An interaction between different sites needs more care.
 We write the interaction as $H_{\rm int} = \tfrac12\sum_{ij} V_{ij}\, n_i n_j$.
 In the transverse channel, the electron-hole pair $(i,j)$ with the electron on
 site $i$ and the hole on site $j$ is scattered by $-V_{ij}$, the Fock
@@ -225,12 +225,19 @@ the site index. An onsite $U$ only has pairs with $i=j$, and then a vertex
 with one index per site is exact. A neighbor interaction $V_{ij}$ acts on
 pairs with $i\neq j$, which a vertex with one index per site does not
 contain. For example, a ferromagnetic chain ordered only by $V_1$ would have
-no magnon at all with a site vertex. For this reason the spin response
-functions (`get_spinchi_full`, `get_spinchi_ladder`, `get_iets_ldos`,
-`get_magnon_bands`) use the site vertex only for an onsite $U$, and sum the
-series in the pair basis for any interaction between different sites. The
-call is the same in both cases. The pair basis does not support Nambu
-Hamiltonians, and `get_magnon_bands` raises for a superconductor (see
+no magnon at all with a site vertex. In the charge channel $V_{ij}$ also
+has its Hartree term, and the Fock term changes the hopping of the bond. For
+this reason the spin response functions (`get_spinchi_full`,
+`get_spinchi_ladder`, `get_iets_ldos`, `get_magnon_bands`) and the charge
+ones (`get_densitychi_RPA`, `get_plasmon_bands`) use the site vertex only
+for an onsite $U$. For a mean-field calculation with an interaction between
+different sites they sum the series in the pair basis. The
+call is the same in both cases. The pair basis is slower, because the matrix
+of the response has the size of the number of bonds and not of the number of
+sites, so with a large unit cell use few energies. For the charge response
+of a state without magnetism the matrix is 4 times smaller. The pair basis does not
+support Nambu Hamiltonians, and `get_magnon_bands` raises for a
+superconductor (see
 [Charge and spin response of a superconductor](#charge-and-spin-response-of-a-superconductor)).
 
 ### Fixed filling or fixed chemical potential
@@ -407,22 +414,27 @@ kernel along a q-path. At each $q$ of the path it gives the modes of
 momentum $q$, the poles of `h.get_densitychi_RPA()` at $-q$. The collective modes are now plasmons, or the modes of a charge order. The
 interaction is a density-density interaction with an onsite `U`, neighbor
 shells `V1`, `V2`, `V3`, and a general `Vr(r)`, as in `Vinteraction` and
-`VJinteraction`. The interaction between sites is given as keywords, so no
-mean-field calculation is needed: the bare response of the Hamiltonian you
-give is dressed with this interaction. The onsite `U` follows the
-Hamiltonian. For a converged mean-field Hamiltonian with a Hubbard $U$, `U`
-is the one of the mean-field calculation when it is not given, and the
-temperature is the one of that calculation. A different `U` raises
-`ValueError`, because the result would not be the response of any
+`VJinteraction`.
+
+For a converged mean-field Hamiltonian the interaction is the one of the
+mean-field calculation, and you do not give it in the call. The temperature
+and the k-mesh are also the ones of that calculation. The result is then the
+derivative of the self-consistent state: at $\omega=0$ it is the change of
+the density in a calculation with a small onsite potential, converged again.
+This holds for a Hubbard $U$, and for an interaction between sites, `V1` or
+`J1`, with its Hartree and its Fock term. A different `U` raises
+`ValueError`, and so does a different interaction between sites when the
+calculation had one, because the result would not be the response of any
 self-consistent state. In a magnetic state the charge is dressed together
 with the spin (see
 [Spin and charge respond together](#spin-and-charge-respond-together)).
-For a Hamiltonian that does not come from a mean-field calculation, the `U`
-that you give is used. A spinless Hamiltonian has no onsite $U$, so a nonzero
-`U` raises `ValueError` there. The `U` that you give is also used for a
-mean-field calculation that also had an interaction between sites, `V1` or
-`J1`: its $U$ is not taken,
-and without `U` and `V1` in the call you get the bare response.
+
+For a Hamiltonian that does not come from a mean-field calculation, the
+interaction is given as keywords, and it dresses the bare response of the
+Hamiltonian. Here the interaction between sites enters with its Hartree term
+only. After a mean-field calculation with only a Hubbard $U$ you can add an
+interaction between sites in the same way. A spinless Hamiltonian has no
+onsite $U$, so a nonzero `U` raises `ValueError` there.
 
 ```python
 import numpy as np
@@ -576,7 +588,11 @@ hand after any mean-field calculation without pairing is computed in the
 same way, also when that calculation had the Nambu basis. A Nambu Hamiltonian
 without pairing is a normal state. It gives the same response as the
 Hamiltonian without the Nambu basis: `U`, `T` and `nk` are those of the
-mean-field calculation, and an interaction between sites is accepted.
+mean-field calculation, and an interaction between sites given in the call
+is accepted. When the mean-field calculation in the Nambu basis had an
+interaction between sites, these functions raise `NotImplementedError`. For
+a state without pairing, call `h.remove_nambu()` first, and they give the
+response of the normal state.
 `h.get_magnon_bands()`, `h.get_plasmon_bands()` and
 `h.get_rpa_kernel_poles()` raise `NotImplementedError` for a superconductor.
 Scan the frequency of the two response functions to find its collective

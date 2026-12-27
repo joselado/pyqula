@@ -108,7 +108,8 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
     if np.all(np.asarray(kwargs.get("fermi",0.))==0.) and \
             kwargs.get("shell") is None:
         from .temperaturetk.occupations import (loop_occupations,
-                loop_simplex_dm)
+                loop_simplex_dm,partly_filled_normal_state,
+                nambu_density_matrix)
         # a loop that integrated over the simplices of its mesh is read
         # with the same weights, on that mesh, by both modes. A keyword or
         # a mode that neither of them takes goes on to its error below
@@ -118,6 +119,14 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
             dm = loop_simplex_dm(h,[(0,0,0)] if ds is None else ds,T=T,
                     nk=nk)
             if dm is not None: return dm[(0,0,0)] if ds is None else dm
+        # a Nambu h without pairing takes them from its electrons
+        h0,_ = partly_filled_normal_state(h,T)
+        if h0 is not None:
+            dm = full_dm(h0,T=T,dm_mode=dm_mode,nk=nk,default_nk=default_nk,
+                    **kwargs)
+            if kwargs.get("ds") is None:
+                return nambu_density_matrix({(0,0,0):dm})[(0,0,0)]
+            return nambu_density_matrix(dm)
         occupations = loop_occupations(h,T)
     from .temperaturetk.occupations import readout_nk
     if default_nk is None: nk = readout_nk(h,nk,10)

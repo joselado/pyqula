@@ -89,7 +89,8 @@ The keywords are
   other cell, most of them are between the points of the k-mesh, and the map is
   interpolated there. With `False` they are in units of the reciprocal lattice
   vectors, and the sum is exact at each one.
-- `delta`: the broadening $\delta$.
+- `delta`: the broadening $\delta$, by default $0.1\,t$ with $t$ the largest
+  hopping.
 - `mode`: `"pm"`, the autocorrelation above, or `"response"` (default), a
   nesting function of the clean bands, defined below.
 - `operator`: with `"unfold"`, the spectral function of a supercell is
@@ -225,7 +226,7 @@ The keywords are
   `{"position": [x,y,z], "vacancy": True}`. The impurity goes to the site
   closest to the position, and the supercell is periodic.
 - `energies`: one energy or an array of energies.
-- `nk`, `delta`: as in `h.get_ldos()`.
+- `nk`, `delta`: as in `h.get_ldos()`, with `delta` $0.05\,t$ by default.
 
 A vacancy is modeled as a very large onsite potential on the site, $10^5$
 times the largest hopping, which in practice removes the site.

@@ -18,7 +18,11 @@ def _system(nsuper=4):
     h = g.get_hamiltonian()
     scf = Vinteraction(h, V1=1.0, U=1.0, filling=0.5, nk=2, maxiter=0,
             load_mf=False, verbose=0)
-    return scf.hamiltonian, scf.v
+    h = scf.hamiltonian
+    # the density matrix of a loop holds its filling, and the kernel of the
+    # mean field takes the levels below zero, which is another charge at T
+    h.filling = None
+    return h, scf.v
 
 
 def test_sparse_density_matrix_gives_the_same_mean_field(tmp_path,

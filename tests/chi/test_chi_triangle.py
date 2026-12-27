@@ -180,3 +180,58 @@ def test_the_response_scales_with_the_unit_of_energy():
                 out.append(u*c)
             assert np.max(np.abs(out[0])) > 1e-2
             assert np.max(np.abs(out[0]-out[1])) < 1e-8*np.max(np.abs(out[0]))
+
+
+def test_the_response_of_a_supercell_is_that_of_the_primitive_cell():
+    """The half-filled square lattice in a cell of 2x2 sites, whose folded
+    bands cross on the whole Fermi surface. On the mesh with the same k-points
+    its density response, summed over the sites with the phases of q, is the
+    one of the primitive cell, at the nesting vector and at another q. At q=0
+    the static response is minus the density of states at the Fermi level,
+    where half of the Fermi surface runs along edges of the triangles, and
+    each edge is shared by two of them. With all the bands ordered by energy
+    and the edges left to the rounding it was 0.18 for 0.43. A reciprocal
+    lattice vector exchanges the folded bands, and the mesh is still
+    diagonalized once for all q"""
+    nk = 16
+    h1 = _square(mu=0.)
+    h = geometry.square_lattice().get_supercell((2,2)).get_hamiltonian(
+            has_spin=False)
+    r = np.array(h.geometry.r)
+    P = [np.diag(p) for p in np.eye(4)]
+    eigen = simplexchi.MeshEigen(h,nk)
+    kw = dict(energies=[0.,0.3],delta=0.05,T=0.)
+    for q in (np.array([0.5,0.5,0.]),np.array([0.25,0.125,0.])):
+        ref = simplexchi.chi_triangle(h1,q=q,nk=2*nk,pAs=[np.eye(1)],
+                pBs=[np.eye(1)],**kw)[1][:,0,0]
+        c = simplexchi.chi_triangle(h,q=2.*q,nk=nk,pAs=P,pBs=P,eigen=eigen,
+                **kw)[1]
+        ph = np.exp(-2j*np.pi*(r[:,:2]@q[:2])) # the sites are at integers
+        c = np.einsum("i,wij,j->w",ph,c,ph.conj())/4.
+        assert np.max(np.abs(c-ref)) < 1e-8
+    assert eigen.ndiag == nk**2
+    c0 = np.sum(simplexchi.chi_triangle(h,q=[0.,0.,0.],nk=nk,pAs=P,pBs=P,
+            energies=[0.],delta=0.05)[1][0])/4.
+    dos = h1.get_dos(energies=[0.],nk=2*nk,delta=0.,integration="triangle",
+            write=False)[1][0]
+    assert abs(c0+dos) < 1e-8*dos
+
+
+def test_the_response_of_a_supercell_with_a_flat_band():
+    """The Lieb lattice in a cell of 2x2, with the Fermi level at the van Hove
+    singularity of its upper band. At zero energy the four folded momenta have
+    the flat level at every k, and the folded bands still have to be followed
+    through their crossings. The static density response per cell of the
+    crystal is then the one of the primitive cell on the same k-points, 1.83.
+    With all the bands ordered by energy it was 8.25"""
+    g = geometry.lieb_lattice()
+    out = []
+    for (gi,cells) in ((g,1),(g.get_supercell(2),4)):
+        h = gi.get_hamiltonian(has_spin=False)
+        h.add_onsite(-2.)
+        one = [np.eye(h.intra.shape[0])]
+        out.append(simplexchi.chi_triangle(h,energies=[0.],nk=20*2//int(
+                cells**0.5),delta=1e-9,T=0.,pAs=one,pBs=one)[1].ravel()[0]
+                /cells)
+    assert abs(out[0]) > 1.
+    assert abs(out[1]-out[0]) < 1e-8*abs(out[0])

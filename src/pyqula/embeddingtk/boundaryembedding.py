@@ -1,6 +1,6 @@
 import numpy as np
 
-def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=1e-4,
+def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=None,
         nsuper=1,nk=None):
     """Green's function of EB.H with a selfenergy at the boundaries of
     the system, -1j*selfenergy on the edge sites.
@@ -16,8 +16,11 @@ def boundary_embedding_gf(EB,selfenergy=1.,energy=0.,delta=1e-4,
     Any other callable is called as selfenergy(z + i delta), the same
     contract as embeddingtk.embedded.object2selfenergy (boundary_selfenergy).
 
-    nsuper and nk belong to the embedding in a crystal and are not read:
-    the system is finite."""
+    delta is 1e-4 times the largest hopping by default. nsuper and nk belong
+    to the embedding in a crystal and are not read: the system is finite."""
+    if delta is None:
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(EB.H,1e-4)
     if delta<0.: # advanced branch, the continuation below the real axis
         gv = boundary_embedding_gf(EB,selfenergy=selfenergy,
                 energy=np.conjugate(energy),delta=-delta)

@@ -5,11 +5,12 @@ from ..htk.matrixcomponent import full2profile
 from ..check import require_hermitian
 
 
-def real_space_ldos(h,energies,delta=0.05,nk=2):
+def real_space_ldos(h,energies,delta=None,nk=2):
     """Real-space LDOS map of h at each energy in energies, averaged over
     an nk k-mesh: the sum over every eigenstate of H(k) of
     |psi(r)|^2 delta/((e-E)^2+delta^2)/pi. All the energies come from one
-    dense diagonalization per k-point.
+    dense diagonalization per k-point. delta is 0.05 times the largest
+    hopping by default.
 
     Every state is kept, since the tail of a Lorentzian falls only as the
     inverse square of the distance: with a flat density of states, the
@@ -25,6 +26,9 @@ def real_space_ldos(h,energies,delta=0.05,nk=2):
     positions, ldos_r is (len(energies),nsites)."""
     require_hermitian(h,"the map of the LDOS around impurities")
     from .tmatrix import electron_weights
+    if delta is None:
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(h,0.05)
     w = electron_weights(h) # one per component, 0 on the holes
     hkgen = h.get_hk_gen()
     ks = klist.kmesh(h.dimensionality,nk=nk)

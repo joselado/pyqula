@@ -35,11 +35,14 @@ def closest_sites(g,nn):
 
 
 def ldosr_generator(h,rs=0.2,es=np.linspace(-1.,1.,100),
-        delta=3e-2,nn=20,sector="electron",**kwargs):
+        delta=None,nn=20,sector="electron",**kwargs):
     """Return a function that computes the LDOS as a function of the
     position, averaged over the k-mesh. It is the average of the LDOS of
     the nn sites of the crystal closest to the position, with the
-    weights exp(-d/rs) of their distances d"""
+    weights exp(-d/rs) of their distances d. delta is the broadening, by
+    default 0.03 times the largest hopping"""
+    from ..topologytk.green import scaled_energy
+    if delta is None: delta = scaled_energy(h,3e-2)
     (evals,vs,ks) = h.get_eigenvectors(**kwargs,kpoints=True)
     nk = len(np.unique(ks,axis=0)) # number of k-points of the mesh
     ds = np.array([(np.conjugate(v)*v).real for v in vs]) # densities

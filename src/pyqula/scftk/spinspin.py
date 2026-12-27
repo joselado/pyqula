@@ -34,7 +34,7 @@ from ..multihopping import MultiHopping
 from ..rotate_spin import global_spin_rotation as _gsr
 from ..checkclass import is_iterable
 from ..multicell import energy_unit
-from .convergence import loop_tol
+from .convergence import loop_tol, loop_temperature, largest_coupling
 
 # NOTE: densitydensity is imported lazily (inside each function, not here at
 # module level). densitydensity.py itself does `from ..meanfield import
@@ -194,11 +194,12 @@ _AXIS_ROTATION = {
         }
 
 
-def _rotate_mf_guess(h0, axis, mf, **fwd):
+def _rotate_mf_guess(h0, mf, coupling=0., **fwd):
     """Turn a user-supplied `mf=` guess -- given in the lab frame, as a
     string mode name (e.g. "ferroX"), a matrix, a dict, or a Hamiltonian --
     into a plain hopping dict expressed in the internally-rotated frame
-    that SzSz(hr,...) actually gets called with. Without this, an
+    that SzSz(hr,...) actually gets called with. coupling is the unit of
+    a named guess without any hopping, see meanfield.guess. Without this, an
     axis-appropriate guess like mf="ferroX" passed to SxSx would be handed
     unrotated to the internal (rotated) SzSz call, seeding a guess that has
     no overlap with the computational-z order parameter the rotated SCF
@@ -207,7 +208,8 @@ def _rotate_mf_guess(h0, axis, mf, **fwd):
     from .mfconstrains import obj2mf
     if isinstance(mf, str):
         from ..meanfield import guess
-        mf = guess(h0, mode=mf) # resolve the guess in the lab frame first
+        # resolve the guess in the lab frame first
+        mf = guess(h0, mode=mf, coupling=coupling)
         if mf is None: return None # e.g. guess() modes that return nothing
     mf = obj2mf(mf, h0) # a hopping dict, whatever was given
     return {d: _gsr(m, **fwd) for (d, m) in mf.items()}
@@ -246,7 +248,8 @@ def _rotated_axis_exchange(h, axis, J1, J2, J3, Jr, constraints, **kwargs):
     hr.V, hr.Vchannels = None, None
     hr.global_spin_rotation(**fwd) # rotate so that `axis` becomes computational z
     mf0 = kwargs.pop("mf", None)
-    mf_rot = _rotate_mf_guess(h0, axis, mf0, **fwd)
+    coupling = largest_coupling(density=[_build_v(h0, J1, J2, J3, Jr)])
+    mf_rot = _rotate_mf_guess(h0, mf0, coupling=coupling, **fwd)
     callback_mf = _rotated_constrains_callback(h0, constraints, fwd, bwd,
             callback_mf=kwargs.pop("callback_mf", None))
     # the projection of the density matrix of no_net_moment removes the
@@ -311,7 +314,7 @@ def _rotate_dict(dd, vector, angle):
 def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
         J1z=0.0, J2z=0.0, J3z=0.0, Jxr=None, Jyr=None, Jzr=None,
         mf=None, filling=0.5, fermi=None, mix=0.6, nk=8, tol=None, maxiter=1000,
-        T=1e-7, verbose=0, constraints=[]):
+        T=None, verbose=0, constraints=[]):
     """Self-consistent anisotropic exchange mean field,
     H = sum Jx Sx_i Sx_j + Jy Sy_i Sy_j + Jz Sz_i Sz_j,
     combining all three channels in a single SCF loop: at every iteration
@@ -349,8 +352,6 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     scf.total_energy subtracts the double counting of both the normal and
     the anomalous mean field (see _run_anisotropic_scf's total-energy
     tail), so it is the mean-field energy of a paired state too."""
-    tol = loop_tol(tol,h0)
-    maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy
     h1 = h0.get_multicell().get_dense()
@@ -359,7 +360,7 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     vx = _build_v(h1, J1x, J2x, J3x, Jxr, nd=nd)
     vy = _build_v(h1, J1y, J2y, J3y, Jyr, nd=nd)
     return _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
-            maxerror, maxiter, T, verbose, constraints)
+            tol, maxiter, T, verbose, constraints)
 
 
 def _build_density_v(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None, nd=None,
@@ -744,8 +745,6 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     matrices are the engine's own, sparse on the sparse KPM path. Not
     available with use_jax=True, for the same reason `constraints` is
     not."""
-    tol = loop_tol(tol,h0)
-    maxerror = tol # the convergence threshold of the loop
     mu = fermi # the fixed chemical potential, None finds it from filling
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
     if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy/non-jax below -- checked first so the NotImplemented-sentinel contract holds regardless of use_jax
@@ -787,8 +786,8 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         # T left at _T_UNSET (i.e. the caller never passed T at all) picks
         # the jax engine's own default (None -> vjinteraction_jax.
         # default_T_jax, 1e-4) instead of this function's own near-zero-T
-        # default (1e-7, tuned for the numpy engine's exact-diagonalization
-        # Fermi step -- too sharp for JAX's autodiff-through-eigh, which
+        # default (1e-7 of the hopping, tuned for the numpy engine's
+        # exact-diagonalization Fermi step -- too sharp for JAX's autodiff-through-eigh, which
         # needs finite smearing away from degeneracies); an explicitly
         # passed T (including literally 1e-7) is always forwarded as-is
         T_jax = None if T is _T_UNSET else T
@@ -799,12 +798,15 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
                 else maxiter
         return VJinteraction_jax(h0, V1=V1, V2=V2, V3=V3, U=U, Vr=Vr, rcut=rcut,
                 J1=J1, J2=J2, J3=J3, Jr=Jr, J1x=J1x, J1y=J1y, J1z=J1z,
-                mf=mf, filling=filling, fermi=mu, nk=nk, tol=maxerror,
+                mf=mf, filling=filling, fermi=mu, nk=nk, tol=tol,
                 maxiter=maxite_jax, T=T_jax, mix=mix, verbose=verbose,
                 solver="newton" if solver is None else solver,
                 gmres_tol=1e-6 if gmres_tol is None else gmres_tol,
                 gmres_restart=20 if gmres_restart is None else gmres_restart,
                 kick_steps=60 if kick_steps is None else kick_steps)
+    if integration in _INTEGRATIONS and integration != "ed":
+        from .densitydensity import refuse_embedding
+        refuse_embedding(h0, "integration=\"%s\"" % integration)
     # solver/gmres_* choose among the use_jax=True engine's solvers; the
     # numpy engine below always runs plain linear mixing, so passing them
     # without use_jax=True is refused rather than silently ignored
@@ -825,7 +827,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         from .densitydensity_kpm import refuse_kpm_keywords
         refuse_kpm_keywords(dict(scale=scale, npol=npol, ne=ne, cores=cores,
                 kpm_prec=kpm_prec, kpm_radius=kpm_radius), integration)
-    T = 1e-7 if T is _T_UNSET else T
+    if T is _T_UNSET: T = None # the default of the loop, loop_temperature
     # the plain-mixing factor: 0.6 halves the iterations of the exact loops,
     # while the KPM loop, whose Fermi level lags one iteration, keeps 0.3
     # (it diverged from 0.7 on, see future_development/mean_field_survey.md)
@@ -865,7 +867,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
         from .densitydensity import load_cached_mf
         mf = load_cached_mf(h1)
     scf = _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
-            maxerror, maxiter, T, verbose, constraints, vd=vd,
+            tol, maxiter, T, verbose, constraints, vd=vd,
             vz_exchange=vz_exchange, vd_reference=vd_reference,
             integration=integration, scale=scale, npol=npol, ne=ne,
             cores=cores, kpm_prec=kpm_prec, kpm_radius=kpm_radius,
@@ -1044,8 +1046,10 @@ def _rot_dm(dd, R):
 
 def _require_collinear_loop(h1, integration):
     """Refuse collinear=True where the loop does not diagonalize H(k) spin
-    by spin: a Nambu or non-Hermitian Hamiltonian, the engines that do not
-    diagonalize the cell, and the device"""
+    by spin: an embedded cell, a Nambu or non-Hermitian Hamiltonian, the
+    engines that do not diagonalize the cell, and the device"""
+    from .densitydensity import refuse_embedding
+    refuse_embedding(h1, "collinear=True")
     if h1.has_eh:
         raise NotImplementedError("collinear=True is not built for a "
                 "Nambu (Bogoliubov-de Gennes) Hamiltonian, whose loop "
@@ -1123,23 +1127,33 @@ class SiteStep:
     compressibility a fixed gain overshoots at every iteration and the loop
     goes around the solution forever, and in a narrow band it crawls. So the
     gain is halved when the error points against the one before, and grows
-    while it does not, as in superscf.BdGFermiLevel"""
+    while it does not, as in superscf.BdGFermiLevel. An error that keeps
+    changing sign at the smallest gain does not come from this step. It is the
+    mean field that goes from one side of the solution to the other, since the
+    Hartree shift U n of a site moves its charge by more than the change it
+    came from when U is much larger than the band width. field_overshoots
+    says so, and the loop then halves its mixing"""
     smallest,largest = 1./64.,8. # of the starting gain
     def __init__(self,gain):
         self.gain = gain # the starting gain, an energy
         self.factor = 1. # the gain in use, over the starting one
         self.last = None # the last error
+        self.field_overshoots = False # see above
     def __call__(self,error):
         if self.last is not None:
             if np.dot(self.last,error)<0.:
+                self.field_overshoots = self.factor<=self.smallest
                 self.factor = max(self.smallest,0.5*self.factor)
             else: self.factor = min(self.largest,1.5*self.factor)
         self.last = np.array(error)
         return self.gain*self.factor*error
+    def restart(self):
+        """Start again from the first gain, after a change of the mixing"""
+        self.factor,self.last,self.field_overshoots = 1.,None,False
 
 
 def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
-        maxerror, maxiter, T, verbose, constraints, vd=None, vz_exchange=None,
+        tol, maxiter, T, verbose, constraints, vd=None, vz_exchange=None,
         vd_reference=None, integration="ed", scale=None, npol=None, ne=None, cores=None,
         kpm_prec=None, kpm_radius=None, callback_mf=None, collinear=False):
     """Shared SCF core for Jinteraction/VJinteraction: decouples the
@@ -1278,7 +1292,13 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     matrix is not built on the pairs; a callback_mf of the caller, which
     was written for dense matrices; and a starting mean field that is
     itself dense (_is_dense_guess)."""
-    unit = energy_unit(h1) # makes an occupation an energy, for tol
+    # the unit without any hopping, as the one of the spinons before the loop
+    coupling = largest_coupling(
+            exchange=[vx, vy, vz if vz_exchange is None else vz_exchange],
+            density=[vd if vd_reference is None else vd_reference])
+    unit = energy_unit(h1, coupling) # makes an occupation an energy, for tol
+    maxerror = loop_tol(tol, h1, coupling) # the threshold of the loop
+    T = loop_temperature(T, unit)
     from .densitydensity import (get_dm, get_mf, get_mf_normal, mix_mf,
             diff_mf, number_of_sites, update_hamiltonian, set_hoppings,
             hamiltonian2dict, SCF, random_hermitian_guess)
@@ -1343,8 +1363,11 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     # it. A callback_mf of the caller keeps the dense storage, since it
     # was written for the dense matrices of this route
     from .. import limits
+    from ..embedding import Embedding
+    embedded = isinstance(h1, Embedding) # a cell with no Bloch matrices,
+    # which gives its own density matrix, whole
     sparse_ed = (integration == "ed" and not has_eh and not non_hermitian
-            and not h1.is_sparse and callback_mf is None
+            and not embedded and not h1.is_sparse and callback_mf is None
             and h1.intra.shape[0] >= limits.sparse_mean_field_dimension
             and not _is_dense_guess(mf))
     sparse_mf = sparse_engine or sparse_ed
@@ -1397,6 +1420,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set after the loop at a held filling
     h1.simplex_filling = None # no simplex weights here
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # set after the loop too
     h1.integration = integration # how the density matrix is summed
     # union of the three exchange channels' bond directions (+ vd's, if
@@ -1449,7 +1473,8 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     # spin-orbital one _build_sparse_pairs assumes, so the Nambu case keeps
     # the existing dense get_dm call below rather than risk misreading that
     # reordering here -- a possible follow-up, not attempted in this pass.
-    use_sparse_dm = not has_eh and not sparse_engine
+    # An embedded cell takes that call too.
+    use_sparse_dm = not has_eh and not sparse_engine and not embedded
     if use_sparse_dm:
         n_dm = vz[(0, 0, 0)].shape[0]
         sparse_pairs = _build_sparse_pairs(
@@ -1606,6 +1631,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             bdg_fermi = BdGFermiLevel(h1, filling, search, T=T,
                     start=lambda hh, f: bdg_start(search(hh, f), hh, f,
                     nk=hh.nk, T=T))
+        bdg_fermi.unit = unit # the same one
 
     def callback_h(hh):
         if mu is None:
@@ -1935,7 +1961,7 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
     else:
         if isinstance(mf, str):
             from ..meanfield import guess
-            mf = guess(h0_ref, mode=mf)
+            mf = guess(h0_ref, mode=mf, coupling=coupling)
         mf = obj2mf(mf) # the matrix of a named guess
         if collinear: _require_spin_diagonal(mf, "the initial guess mf")
         # a dense start would keep the sparse loop dense, and its
@@ -1986,6 +2012,11 @@ def _run_anisotropic_scf(h1, vx, vy, vz, mf, filling, mu, mix, nk,
             occ_err = unit*np.max(np.abs(_site_resolved(
                     filling_arr - scf.local_occupation)))
             diff = max(diff, occ_err)
+            # see SiteStep. An occupation held to tol only alternates in sign
+            # by its rounding, as in a symmetric state at half filling
+            if lam_step.field_overshoots and occ_err >= maxerror:
+                mix = mix/2.
+                lam_step.restart()
         if use_kpm and lagged is not None:
             # the charge error of the lagged Fermi level, its filling error
             # times the number of states, held to tol in total as in

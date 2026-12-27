@@ -16,7 +16,7 @@ max_intervals_outer = 32
 
 
 def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
-                 error=1e-1,nk=None,operator=None,delta=1e-2,
+                 error=1e-1,nk=None,operator=None,delta=None,
                  **kwargs):
     """Compute DOS using adaptive integration
 
@@ -28,6 +28,8 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
         reached a ValueError is raised.
     nk: not used, there is no k-mesh here; h.get_dos hands it to every mode.
 
+    delta: the broadening, by default 0.01 times the largest hopping.
+
     The cost grows as the broadening delta drops. A 1d Hamiltonian takes
     about 900 diagonalizations at one energy at the default delta=1e-2.
     In 2d the integral is nested and the cost depends on the bands and on the
@@ -36,12 +38,17 @@ def adaptive_dos(h,energies=np.linspace(-1.,1.,200),
     At delta=0.03 the honeycomb takes 2.6e5 (about 40 s) for energies in
     [-0.5,0.5] and over three minutes for the whole band. A larger error
     saves little, since the estimate drops by orders of magnitude with each
-    subdivision. For a smaller delta use mode="Green" or "ED". In 1d the
-    integral starts from a number of intervals that grows as 1/delta, and a
+    subdivision. In 2d the inner integral can stop on a part of a small
+    pocket: the largest error found is 1.5e-2 of the DOS, for a pocket of the
+    gapped honeycomb lattice at delta=0.01. For a smaller delta use
+    mode="Green" or "ED". In 1d the integral starts from a number of intervals that grows as 1/delta, and a
     delta below about 2.5e-5 times the largest |dE/dk|/(2 pi) raises a
     ValueError (see number_of_panels)."""
     keywords.refuse_unknown(kwargs,keywords.named_keywords(adaptive_dos),
             "get_dos(mode=\"adaptive\")")
+    if delta is None:
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(h,1e-2)
     f = generate_function(h,energies=energies,operator=operator,
             delta=delta) # function to integrate
     dim = h.dimensionality # dimensionality

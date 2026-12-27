@@ -67,6 +67,14 @@ def test_matches_an_independent_implementation():
         assert _distance(p, p0) < 1e-4
 
 
+def test_the_transition_has_no_quadrupole_moment():
+    """At delta=0 the bulk gap closes, between the points of one of the two
+    meshes, and the quadrupole moment came out as 0"""
+    h = specialhamiltonian.square_2OTI(delta=0.)
+    for nk in (20, 21):
+        with pytest.raises(ValueError): h.get_quadrupole_moment(nk=nk)
+
+
 def test_closing_of_the_wannier_gap_raises():
     """At delta=-1 the plaquettes decouple: the bulk gap stays open, but
     every Wannier center sits at 0, so the two sectors cannot be told apart"""

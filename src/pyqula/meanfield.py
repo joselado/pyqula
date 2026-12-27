@@ -398,21 +398,47 @@ def get_guess_names():
     return list(_guesses)
 
 
-def guess(h,mode="ferro",fun=None):
+def _is_zero(mf):
+    """Whether a guess, a matrix or a hopping dictionary, dense or sparse,
+    has no entry that is not zero"""
+    ms = mf.values() if isinstance(mf,dict) else [mf]
+    return all(m is None or m.shape[0]==0 or abs(m).max()==0. for m in ms)
+
+
+def guess(h,mode="ferro",fun=None,coupling=0.):
   """Return a mean field matrix guess given a certain Hamiltonian. fun is
   its amplitude, in the units of h. When it is not given it is the largest
   hopping of h times 0.1, or times 1 for the CDW, random,
-  randomXY and dimerization guesses (the default_fun of their builder)"""
+  randomXY and dimerization guesses (the default_fun of their builder).
+  coupling is the largest coupling of the interaction, the unit of that
+  amplitude for an h without any hopping (multicell.energy_unit), which the
+  mean-field loops give.
+
+  A guess that comes out zero raises a ValueError, unless fun is zero: the
+  loop would start without the order that was asked for"""
   if mode not in _guesses:
       raise ValueError("Unrecognized mean-field initialization '"+str(mode)
         +"'. Known modes: "+str(sorted(set(known_guesses))))
   if fun is None: # in units of the largest hopping
       from .multicell import energy_unit
-      fun = getattr(_guesses[mode],"default_fun",1e-1)*energy_unit(h)
+      fun = getattr(_guesses[mode],"default_fun",1e-1)*energy_unit(h,coupling)
+  from .embedding import Embedding
+  # the guess of an embedded cell is the one of the cell alone, in the unit
+  # of the crystal
+  embedded = isinstance(h,Embedding)
+  if embedded: h = h.get_cell_hamiltonian()
   h0 = h.copy() # copy Hamiltonian
   h0 = h0.get_multicell() # multicell
   h0.clean() # clean the Hamiltonian
-  return _guesses[mode](h,h0,fun,mode)
+  mf = _guesses[mode](h,h0,fun,mode)
+  if _is_zero(mf) and (callable(fun) or np.any(fun)):
+      where = "this Hamiltonian"
+      if embedded: where = "the embedded cell, taken without its crystal"
+      raise ValueError("the mean-field guess '"+str(mode)+"' is zero on "
+        +where+", so the loop would start without that order. An order on "
+        "the bonds needs a cell with sites that have such bonds: take a "
+        "larger cell, another guess, or give mf as a matrix")
+  return mf
 
 
 
@@ -495,7 +521,10 @@ def identify_symmetry_breaking(h0,h,as_string=False,tol=1e-3):
     keep every symmetry or not, and is called a mean field of no known
     order"""
     from .multicell import hopping_scale
+    from .embedding import Embedding
     scale = hopping_scale(h0) or 1. # a zero Hamiltonian has no unit
+    if isinstance(h0,Embedding): # the two embedded cells, alone
+        h0,h = h0.get_cell_hamiltonian(),h.get_cell_hamiltonian()
     dt0 = h0.get_multihopping() # first multihopping
     dt = h.get_multihopping() # second multihopping
     dd = dt0 - dt # difference between Hamiltonians

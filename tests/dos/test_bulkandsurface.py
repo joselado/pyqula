@@ -29,3 +29,23 @@ def test_bulkandsurface_returns_bulk_then_surface():
     assert np.allclose(data[:,0],es)
     assert np.allclose(data[:,1],dbulk)
     assert np.allclose(data[:,2],dsurf)
+
+
+def test_the_default_momenta_resolve_the_broadening():
+    """The square lattice is a chain with the onsite energy 2 cos(2 pi k) at
+    each momentum along the edge, with the bulk and the surface functions
+    above. Their average over 20000 momenta is what the two routines give
+    with their own momenta. With 30 random ones the error was about 20 percent"""
+    from pyqula import embedding
+    h = geometry.square_lattice().get_hamiltonian(has_spin=False)
+    delta = 0.05
+    E = np.array([-0.4,0.3,0.7])
+    x = E[:,None]+1j*delta-2.*np.cos(2.*np.pi*np.arange(20000)/20000)
+    s = np.sqrt(x-2.)*np.sqrt(x+2.) # the branch that goes as x far away
+    bulk = np.mean(-(1./s).imag,axis=1)
+    surface = np.mean(-((x-s)/2.).imag,axis=1)
+    for out in (dos.bulkandsurface(h,energies=E,write=False),
+            dos.bulkandsurface(h,energies=E,delta=delta,write=False),
+            embedding.bulk_and_surface(h,energies=E,write=False)):
+        assert np.allclose(out[1],bulk,rtol=2e-3)
+        assert np.allclose(out[2],surface,rtol=2e-3)

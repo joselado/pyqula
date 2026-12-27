@@ -459,7 +459,7 @@ def _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites):
 
 
 def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
-        component="+-", orbitals="f", site=None, U=None, nk=60, delta=0.05,
+        component="+-", orbitals="f", site=None, U=None, nk=60, delta=None,
         T=None, gamma_c=0.0, gamma_f=0.0, curie=False):
     """Dynamical spin susceptibility of the slave-rotor mean field of an
     Anderson lattice, the bubble of the spinons and the conduction
@@ -489,7 +489,8 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
         or for 2 chi^zz, which differ in a Zeeman field. U=0 is the
         response without U.
     nk: k-mesh of the bubble for each periodic direction.
-    delta: broadening of the frequency.
+    delta: broadening of the frequency, by default 0.05 times the largest
+        hopping of the conduction electrons.
     T: temperature of the occupations, that of the loop by default, as
         in KondoLatticeHamiltonian.get_moment_spinchi.
     gamma_c, gamma_f: width of the conduction orbitals of the pairs and of
@@ -513,6 +514,7 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
     pairstk.get_pairs(h, what) # spinful, no Nambu
     _check_option("component", component, tuple(COMPONENTS))
     _check_option("orbitals", orbitals, ORBITALS)
+    if delta is None: delta = pairstk.scaled_energy(h, pairs, 0.05)
     if not delta > 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "frequency; got "+str(delta))

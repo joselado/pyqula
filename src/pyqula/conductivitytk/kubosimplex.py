@@ -26,6 +26,17 @@
 # degenerate multiplets at each vertex: a single W_nm inside a degenerate
 # multiplet depends on the basis chosen there (numba's eigh picks its own),
 # while the multiplet average is basis independent and continuous in k.
+#
+# The bands are ordered by energy inside each sector of H that never mixes
+# with the others (dostk/bandsectors.py), one sector after the other. The
+# folded bands of a supercell cross on lines of the zone, and with all the
+# bands ordered by energy the transition energy of a pair jumps there from
+# one branch to another: on a 2x2 honeycomb cell with a sublattice imbalance
+# of 0.3 this made sigma_xx above the van Hove energy 18% too large on 24^2
+# k-points. The pairs of two sectors are kept: the velocity along the lattice
+# does not connect them, and their weights are then zero to rounding, but the
+# velocity along an axis outside the lattice, i[H,r], does when a mirror gives
+# the sectors, as the bonding and antibonding bands of a ladder.
 from .. import keywords
 import numpy as np
 from numba import jit, prange
@@ -65,10 +76,11 @@ def _components(axes):
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _pair_fields_jit(es,ratio,vs,pairs,ca,cb,tol):
+def _pair_fields_jit(es,ratio,vs,pairs,ca,cb,tol,sector):
     """Transition energies dE[k,p] = E_m - E_n and weights
-    W[k,p,c] = ratio_nm v^a_nm v^b_mn for the stored pairs p = (n,m), n <= m,
-    each averaged over the degenerate multiplets of n and of m at that k"""
+    W[k,p,c] = ratio_nm v^a_nm v^b_mn for the stored pairs p = (n,m),
+    each averaged over the degenerate multiplets of n and of m at that k. A
+    multiplet belongs to one sector of bands, sector[n]"""
     nk = es.shape[0]
     nb = es.shape[1]
     npair = pairs.shape[0]
@@ -79,7 +91,8 @@ def _pair_fields_jit(es,ratio,vs,pairs,ca,cb,tol):
         # first band of the multiplet that each band belongs to
         start = np.zeros(nb,dtype=np.int64)
         for i in range(1,nb):
-            if es[ik,i]-es[ik,i-1]<tol: start[i] = start[i-1]
+            if sector[i]==sector[i-1] and es[ik,i]-es[ik,i-1]<tol:
+                start[i] = start[i-1]
             else: start[i] = i
         stop = np.zeros(nb,dtype=np.int64) # one past the last band
         stop[nb-1] = nb
@@ -100,26 +113,29 @@ def _pair_fields_jit(es,ratio,vs,pairs,ca,cb,tol):
     return dE,W
 
 
-def _multiplet_products(es,ratio,vs,pairs,comps,tol):
+def _multiplet_products(es,ratio,vs,pairs,comps,tol,sector):
     """dE and W of _pair_fields_jit for the Cartesian pairs comps"""
     ca = np.array([c[0] for c in comps],dtype=np.int64)
     cb = np.array([c[1] for c in comps],dtype=np.int64)
     parallel.set_num_threads() # set the number of threads for numba
-    return _pair_fields_jit(es,np.ascontiguousarray(ratio),vs,pairs,ca,cb,tol)
+    return _pair_fields_jit(es,np.ascontiguousarray(ratio),vs,pairs,ca,cb,tol,
+            sector)
 
 
-def pair_fields(es,vs,T,tol,intraband,interband):
+def pair_fields(es,vs,T,tol,intraband,interband,sector=None):
     """Smooth fields on a set of k-points: the stored band pairs, their
     transition energies dE[k,p] and multiplet-averaged weights W[k,p,c],
     and the Cartesian components. The pair (m,n) is not stored: its energy
-    is -dE_nm and its weight for (a,b) is W_nm for (b,a)."""
+    is -dE_nm and its weight for (a,b) is W_nm for (b,a). sector is the
+    number of the sector of every band, one for all when None."""
+    if sector is None: sector = np.zeros(es.shape[1],dtype=np.int64)
     ratio,dEfull = kubo._response_weights(es,T,tol,
             intraband=intraband,interband=interband)
     nb = es.shape[1]
     comps,trans = _components(_active_axes(vs))
     pairs = np.array([(n,m) for n in range(nb) for m in range(n,nb)],
             dtype=np.int64)
-    dE,W = _multiplet_products(es,ratio,vs,pairs,comps,tol)
+    dE,W = _multiplet_products(es,ratio,vs,pairs,comps,tol,sector)
     return pairs,dE,W,comps,trans
 
 
@@ -145,10 +161,15 @@ def _prune(pairs,dE,W,rtol=1e-12):
 def band_labels(es,scale):
     """For every band, the first band of the set it is degenerate with at
     every k-point of es[k,n], up to the rounding of the diagonalization;
-    scale is the energy scale of the Hamiltonian"""
+    scale is the energy scale of the Hamiltonian. The bands are ordered
+    sector by sector, so the bands of a set need not be neighbors"""
     label = np.arange(es.shape[1])
+    tol = 1e-12*scale
     for i in range(1,len(label)):
-        if np.max(es[:,i]-es[:,i-1])<1e-12*scale: label[i] = label[i-1]
+        for j in np.flatnonzero(np.abs(es[0,:i]-es[0,i])<tol):
+            if np.max(np.abs(es[:,i]-es[:,j]))<tol:
+                label[i] = label[j]
+                break
     return label
 
 
@@ -1212,8 +1233,10 @@ _kernels = {
 
 
 def _sigma_from_fields(dim,nk,pairs,dE,W,comps,trans,energies,delta,cellvol,
-        kernel=None):
+        kernel=None,simplex_mesh=None):
     """Assemble the 3x3 tensor from the stored pair fields on the mesh.
+    simplex_mesh is (simplices, frac) of a mesh of other points than the
+    uniform nk^dim one, as BandSectors.mesh gives.
     kernel="simplices" is the direct sum over simplices, kept as the
     reference that the tests compare the default against; the default
     (kernel=None) is the source kernel, for segments, triangles and
@@ -1227,7 +1250,7 @@ def _sigma_from_fields(dim,nk,pairs,dE,W,comps,trans,energies,delta,cellvol,
     # no pair carries weight, or no Cartesian axis carries a current (a
     # crystal without hopping): the conductivity is zero
     if len(pairs)==0 or len(comps)==0: return sigma
-    sim,frac = simplices(dim,nk)
+    sim,frac = simplices(dim,nk) if simplex_mesh is None else simplex_mesh
     diag = np.array([p[0]==p[1] for p in pairs],dtype=np.bool_)
     parallel.set_num_threads() # set the number of threads for numba
     s = _kernels[kernel](sim,np.ascontiguousarray(dE),
@@ -1239,15 +1262,72 @@ def _sigma_from_fields(dim,nk,pairs,dE,W,comps,trans,energies,delta,cellvol,
 
 # ------------------------------------------------------------ public paths
 
-def sigma_triangle(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
-        window=None):
-    """Optical conductivity tensor with the simplex integration on the
-    uniform nk mesh, see conductivity.optical_conductivity"""
+class _MeshBands():
+    """The bands and the velocities of h that the simplices interpolate,
+    called on a set of k-points, (es[k,n], vs[k,alpha,n,m]): all the bands,
+    or those of the band window, which the first call fixes. The bands are
+    ordered by energy inside each sector of h (dostk/bandsectors.py), and
+    label is the sector of each one, known after the first call"""
+    def __init__(self,h,window,degeneracy_tol):
+        from ..dostk.bandsectors import BandSectors
+        from . import kubowindow
+        self.dim = h.dimensionality
+        if window is None:
+            setup = kubo._setup(h)
+            setup = (setup,kubo._hopping_arrays(setup[0]))
+            self.cellvol,self.scale = setup[0][5],setup[0][6]
+        else:
+            ws = kubowindow.WindowSetup(h)
+            self.cellvol,self.scale = ws.cellvol,ws.scale
+        self.bands,self.label = None,None
+        if window is None or ws.n<=kubowindow._sector_dimension:
+            self.bands = BandSectors(h)
+            self.label = self.bands.label
+        if window is None:
+            self.solve = lambda ks: kubo._bands_and_velocities(h,ks,
+                    setup=setup,bands=self.bands)[:2]
+        elif self.bands is not None and len(self.bands.sectors)>1:
+            solver = kubowindow.SectorWindow(h,self.bands,window,
+                    tol_rel=degeneracy_tol)
+            def solve(ks):
+                out = solver(ks)
+                self.label = solver.label
+                return out
+            self.solve = solve
+        else: # one range of bands ordered by energy
+            self.range = None
+            def solve(ks):
+                es,vs,_,_,rng = kubowindow.bands_and_velocities(h,ks,window,
+                        tol_rel=degeneracy_tol,ws=ws,fixed=self.range)
+                self.range = rng
+                self.label = np.zeros(es.shape[1],dtype=np.int64)
+                return es,vs
+            self.solve = solve
+    def __call__(self,ks): return self.solve(ks)
+    def mesh(self,nk):
+        """k-points and simplices of the uniform mesh, see BandSectors.mesh"""
+        if self.bands is not None: return self.bands.mesh(nk)
+        from ..dostk.simplexdos import uniform_mesh
+        return uniform_mesh(self.dim,nk),simplices(self.dim,nk)
+    def with_both_ends(self,evaluate,R,vals):
+        """(values, simplices) of a field reconstructed on the 2^R mesh in
+        2D, see simplexdos._with_both_ends"""
+        from ..dostk.simplexdos import _with_both_ends
+        if self.bands is None: return vals,simplices(self.dim,2**R)
+        return _with_both_ends(self.mesh,self.bands.periodic,evaluate,
+                self.dim,R,vals)
+
+
+def sigma_triangle(h,energies,nk,T,delta,degeneracy_tol,window=None):
+    """Interband part of the optical conductivity tensor with the simplex
+    integration on the uniform nk mesh, see conductivity.optical_conductivity"""
     check_broadening(delta)
-    ks = kubo._kmesh(h,nk)
-    es,vs,cellvol,scale = kubo.mesh_bands(h,ks,window,degeneracy_tol)
+    bands = _MeshBands(h,window,degeneracy_tol)
+    scale = bands.scale
+    ks,smesh = bands.mesh(nk)
+    es,vs = bands(ks)
     pairs,dE,W,comps,trans = pair_fields(es,vs,T,degeneracy_tol*scale,
-            intraband,interband)
+            False,True,bands.label)
     label = band_labels(es,scale)
     # the velocities are 48 n^2 bytes per k-point, and the source build
     # below, where the memory peaks, needs only the pair fields
@@ -1255,7 +1335,7 @@ def sigma_triangle(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     pairs,dE,W = _prune(pairs,dE,W)
     pairs,dE,W = merge_pairs(pairs,dE,W,trans,label)
     return _sigma_from_fields(h.dimensionality,nk,pairs,dE,W,comps,trans,
-            energies,delta,cellvol)
+            energies,delta,bands.cellvol,simplex_mesh=smesh)
 
 
 def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
@@ -1284,21 +1364,10 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     n = 2**R
     nc0 = 2**min(R,5)
     ks0 = kubo._kmesh(h,nc0)
-    if window is None:
-        setup = kubo._setup(h)
-        setup = (setup,kubo._hopping_arrays(setup[0]))
-        cellvol,scale = setup[0][5],setup[0][6]
-        def bands(ks):
-            return kubo._bands_and_velocities(h,ks,setup=setup)[:2]
-        es0,vs0 = bands(ks0)
-    else: # the band range is fixed on the coarse scan, then only checked
-        from . import kubowindow
-        ws = kubowindow.WindowSetup(h)
-        es0,vs0,cellvol,scale,rng = kubowindow.bands_and_velocities(h,ks0,
-                window,tol_rel=degeneracy_tol,ws=ws)
-        def bands(ks):
-            return kubowindow.bands_and_velocities(h,ks,window,
-                    tol_rel=degeneracy_tol,ws=ws,fixed=rng)[:2]
+    # the bands of a window are fixed on the coarse scan, then only checked
+    bands = _MeshBands(h,window,degeneracy_tol)
+    cellvol,scale = bands.cellvol,bands.scale
+    es0,vs0 = bands(ks0)
     zero = np.zeros((len(energies),3,3),dtype=np.complex128)
     axes = _active_axes(vs0)
     if len(axes)==0: return zero # no axis carries a current
@@ -1307,8 +1376,9 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     label = band_labels(es0,scale)
     first = np.unique(label) # the first band of each set
     kw = dict(maxbonddim=stacked_maxbonddim,ncoarse=nc0)
+    def energies_at(ks): return bands(ks)[0][:,first]
     def energies_on_mesh(tolerance):
-        return qtci_stacked_fields(lambda ks: bands(ks)[0][:,first],R,
+        return qtci_stacked_fields(energies_at,R,
                 len(first),tolerance=tolerance,centred=np.arange(len(first)),
                 families=[np.arange(len(first))],**kw)[0]
     es = energies_on_mesh(tolerance)
@@ -1319,6 +1389,7 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         # to be small against T, or against the spacing of the energies on
         # the mesh when T is below it
         es = energies_on_mesh(tolerance*min(1.,max(T/max(width,T),1./n)))
+    es,smesh = bands.with_both_ends(energies_at,R,es)
     # the pairs of sets with an occupation factor somewhere on the fine
     # mesh: two sets that are filled (or empty) everywhere have none
     f = kubo._fermi(es,T)
@@ -1329,13 +1400,13 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     # the band pairs of those sets, and their velocity products
     members = [np.flatnonzero(label==b) for b in first]
     pairs = np.array([(a,b) for (i,j) in sets for a in members[i]
-            for b in members[j] if a<=b],dtype=np.int64).reshape(-1,2)
+            for b in members[j] if i!=j or a<=b],dtype=np.int64).reshape(-1,2)
     comps,trans = _components(axes)
     if len(pairs)==0: return zero
     def products(es,vs):
         """v^a_nm v^b_mn summed over the bands of each pair of sets"""
         one = np.ones((es.shape[0],es.shape[1],es.shape[1]))
-        dE,P = _multiplet_products(es,one,vs,pairs,comps,tol)
+        dE,P = _multiplet_products(es,one,vs,pairs,comps,tol,bands.label)
         return merge_pairs(pairs,dE,P,trans,label)
     keys,dE0,P0 = products(es0,vs0)
     carries = np.max(np.abs(P0),axis=(0,2)) # largest product of each pair
@@ -1366,8 +1437,9 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
     # result does not depend on the unit of length
     vals = qtci_stacked_fields(evaluate,R,len(fields),tolerance=tolerance,
             families=[np.arange(len(fields))],**kw)[0]
-    dE = np.zeros((n*n,len(sets)),dtype=np.float64)
-    W = np.zeros((n*n,len(sets),len(comps)),dtype=np.complex128)
+    vals = bands.with_both_ends(evaluate,R,vals)[0]
+    dE = np.zeros((len(es),len(sets)),dtype=np.float64)
+    W = np.zeros((len(es),len(sets),len(comps)),dtype=np.complex128)
     for f,(kind,p,c) in enumerate(fields):
         W[:,p,c] += vals[:,f] if kind=="re" else 1j*vals[:,f]
     del vals
@@ -1381,4 +1453,5 @@ def sigma_qtci(h,energies,nk,T,delta,intraband,interband,degeneracy_tol,
         dE[:,p] = dEp[:,0,1]
         W[:,p] *= ratio[:,0,1][:,None]
     pairs,dE,W = _prune(sets,dE,W)
-    return _sigma_from_fields(2,n,pairs,dE,W,comps,trans,energies,delta,cellvol)
+    return _sigma_from_fields(2,n,pairs,dE,W,comps,trans,energies,delta,
+            cellvol,simplex_mesh=smesh)

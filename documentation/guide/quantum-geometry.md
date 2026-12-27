@@ -366,8 +366,13 @@ $-\Omega/2\pi$, where $+\Omega$ and $-\Omega$ are the Berry curvatures of the
 two spins.
 
 The operator `"szberry"` gives the spin Berry curvature of each state, also
-divided by $2\pi$. Here the
-derivative $\partial_{k_1} H$ is replaced by the spin current
-$(s_z\,\partial_{k_1} H + \partial_{k_1} H\,s_z)/2$. When $s_z$ is conserved, this
-is the value of `"berry"` multiplied by the one of $s_z$, $+1$ or $-1$. With Rashba
-coupling the spin is not conserved, and the spin current is what defines it.
+divided by $2\pi$. It uses the spin current
+$J_a=(s_z\,\partial_{k_a} H + \partial_{k_a} H\,s_z)/2$ along the two lattice
+directions $a=1,2$. The curvature is the mean of two terms: in the first one
+$J_1$ replaces $\partial_{k_1} H$, and in the second one $J_2$ replaces
+$\partial_{k_2} H$. When $s_z$ is conserved, the two terms are equal, and the
+result is the value of `"berry"` multiplied by the one of $s_z$, $+1$ or $-1$.
+With Rashba coupling the spin is not conserved, and the two terms are different.
+Their mean is the antisymmetric part of the spin Hall response. So it is the same
+for every choice of the lattice vectors of the crystal, as long as they have the
+same orientation.

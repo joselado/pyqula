@@ -19,7 +19,7 @@ import os
 from .. import filesystem as fs
 import time
 from ..multicell import energy_unit
-from .convergence import loop_tol
+from .convergence import loop_tol,loop_temperature,largest_coupling
 from copy import copy, deepcopy
 
 from .. import inout
@@ -101,7 +101,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
         tol=None, callback_mf=None, callback_dm=None, load_mf=False,
         compute_cross=True, compute_dd=True, verbose=1,
         compute_anomalous=True, compute_normal=True, maxiter=1000,
-        T=1e-7, callback_h=None,
+        T=None, callback_h=None,
         scale=None, npol=DEFAULT_NPOL, ne=None, cores=None, write=None,
         kpm_prec=None, fermi=None, kpm_radius=None, backend=None,
         project_dm=None, **kwargs):
@@ -126,8 +126,10 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     the mean field is built and only there, as in
     densitydensity.generic_densitydensity; the onsite block of every site
     is then computed too, since the projection reads it."""
-    unit = energy_unit(h0) # makes a charge an energy, for tol
-    tol = loop_tol(tol,h0)
+    coupling = largest_coupling(density=[v]) # the unit without any hopping
+    unit = energy_unit(h0,coupling) # makes a charge an energy, for tol
+    tol = loop_tol(tol,h0,coupling)
+    T = loop_temperature(T,unit)
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .densitydensity import (get_mf, mix_mf, diff_mf, update_hamiltonian,
@@ -149,6 +151,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
     h1.simplex_filling = None # no simplex weights here
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # set by the caller too, which knows mu
     # how the density matrix is summed: the Chebyshev expansion, or the
     # ultracell states of backend
@@ -160,7 +163,7 @@ def generic_densitydensity_kpm(h0, mf=None, mix=0.3, v=None, nk=DEFAULT_NK,
             else: mf = random_hermitian_guess(v,h1.intra.shape,scale=unit)
     elif type(mf) == str:
         from ..meanfield import guess
-        mf = guess(h0, mode=mf)
+        mf = guess(h0, mode=mf, coupling=coupling)
     else: pass
     mf = obj2mf(mf,h0)
     if sparse: mf = sparsemeanfield.as_sparse(mf) # the loop stays sparse
@@ -605,11 +608,16 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     from ..kpmtk.densitymatrix_kpm import LaggedFermi
     from ..kpmtk.truncation import check_radius
     kpm_radius = check_radius(kpm_radius)
+    # one temperature for the Fermi level here and for the loop below
+    T = loop_temperature(kwargs.get("T"),energy_unit(h,
+            largest_coupling(density=[kwargs.get("v")])))
+    kwargs["T"] = T
     h = h.get_multicell()
     if backend is not None: h.turn_sparse() # the loop of the sparse engine
     if not h.is_sparse: h = h.get_dense() # a sparse one stays sparse
     if backend is not None: # the ultracell states, see SparseBackend
         backend.filling = filling
+        backend.set_temperature(T)
         fermi = backend if mu is None else None
         def callback_h(h):
             if mu is not None: h.shift_fermi(-mu)
@@ -622,7 +630,7 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         # makes the converged electron count drift away from `filling` as
         # T grows
         fermi = LaggedFermi(filling, nk=nk, scale=scale, npol=npol, ne=ne,
-                cores=cores, T=kwargs.get("T",1e-7), kpm_prec=kpm_prec,
+                cores=cores, T=T, kpm_prec=kpm_prec,
                 radius=kpm_radius)
         callback_h = None
     else:
@@ -644,7 +652,7 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
         # loop held, read back by the readouts (temperaturetk.occupations)
         h.filling,h.filling_nk = filling,h.nk
     _record_kpm_charge(scf, h, fermi, None if mu is not None else filling,
-            T=kwargs.get("T",1e-7),
+            T=T,
             engine="ultracell" if backend is not None else "kpm")
     if backend is not None: # the occupied ultracell levels, at T=0
         etot = backend.band_energy(h)
@@ -658,7 +666,7 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     elif mu is None and not h.has_eh: # a held filling: h goes to the
         # Fermi level of its charge on its own levels at T, where the
         # exact engine leaves it, and the energy is read there
-        etot = hold_charge_on_levels(h, filling, T=kwargs.get("T",1e-7))
+        etot = hold_charge_on_levels(h, filling, T=T)
     else:
         etot = h.get_total_energy(nk=h.nk)
     # electron_dimension, not h.intra.shape[0] -- see the identical
@@ -675,7 +683,7 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
     if h.is_sparse and backend is None and mu is None and not h.has_eh:
         # after the energy, which is read on the expansion: h goes to the
         # Fermi level of its charge on its own levels, as in the dense loop
-        hold_charge_sparse(h, filling, fermi, T=kwargs.get("T",1e-7),
+        hold_charge_sparse(h, filling, fermi, T=T,
                 nk=nk)
     from .mfconstrains import record_loop_shift
     record_loop_shift(h, mu) # after every shift of h, see obj2mf
@@ -690,7 +698,8 @@ def densitydensity_kpm(h, filling=0.5, fermi=None, verbose=0, nk=DEFAULT_NK,
 def hubbard_kpm(h, U=1.0, constraints=[], **kwargs):
     """KPM analogue of scftk.densitydensity.hubbard"""
     from .densitydensity import (obj2geometryarray, reject_spinless_U,
-            require_one_orbital_per_site)
+            require_one_orbital_per_site, refuse_embedding)
+    refuse_embedding(h, "the KPM mean field (hubbard_kpm)")
     h = h.copy()
     h.turn_multicell()
     U = obj2geometryarray(U, h.geometry)
@@ -806,8 +815,10 @@ def Vinteraction_kpm(h, V1=0.0, V2=0.0, V3=0.0, U=0.0, constraints=[],
     per site from rest over 1000 iterations, on a state between the
     symmetric one and the one that breaks the symmetries, and raises."""
     from .densitydensity import (obj2geometryarray, reject_legacy_kwargs,
-            reject_spinless_U, require_one_orbital_per_site)
+            reject_spinless_U, require_one_orbital_per_site,
+            refuse_embedding)
     kwargs = reject_legacy_kwargs(kwargs) # the same refusals as Vinteraction
+    refuse_embedding(h, "the KPM mean field (Vinteraction_kpm)")
     h = h.get_multicell()
     if h.is_sparse: # the interaction as sparse matrices, from a KD-tree
         from .sparsemeanfield import interaction

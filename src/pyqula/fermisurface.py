@@ -11,6 +11,7 @@ from . import kpm
 from . import timing
 from . import algebra
 from . import filesystem as fs
+from .topologytk.green import scaled_energy
 
 
 
@@ -29,7 +30,7 @@ def fermi_weight(es,freqs,delta=1e-2):
 @keywords.renamed_keywords(info='verbose')
 def fermi_surface_generator(h,
                     energies=[0.0],nk=50,nsuper=1,reciprocal=True,
-                    delta=1e-2,refine_delta=1.0,operator=None,
+                    delta=None,refine_delta=1.0,operator=None,
                     full_bz=False, # periodic mesh of the zone
                     primal_mesh=False,
                     numw=None,verbose=False):
@@ -42,6 +43,8 @@ def fermi_surface_generator(h,
     is the same point as 0, so that a sum over it is one over the Brillouin
     zone. The default mesh is a map for a plot, over [-nsuper,nsuper] with
     both ends.
+
+    delta: the broadening, by default 0.01 times the largest hopping.
 
     numw: None computes every state. With a number and no operator, only the
     numw states nearest to the middle of the energy window are computed at
@@ -74,6 +77,7 @@ def fermi_surface_generator(h,
     # refine_delta is the refinement factor of the broadening, here
     # applied to the delta that is passed (singlefs applies it only to the
     # delta it picks automatically)
+    if delta is None: delta = scaled_energy(h,1e-2)
     delta = delta/refine_delta # refine the broadening
     operator = h.get_operator(operator) # overwrite operator
     if numw is not None and operator is None: mode = "lowest"
@@ -85,12 +89,14 @@ def fermi_surface_generator(h,
     return energies,rs,kdos
 
 
-def multi_fermi_surface(h,nk=None,delta=1e-2,write=None,
+def multi_fermi_surface(h,nk=None,delta=None,write=None,
         output_folder="MULTIFERMISURFACE",**kwargs):
-    """Compute several fermi surfaces"""
+    """Compute several fermi surfaces, with a broadening delta that is by
+    default 0.01 times the largest hopping"""
+    if delta is None: delta = scaled_energy(h,1e-2)
     write = filewrite.resolve(write,True) # the call, else the global switch
-    # the same rule as h.get_fermi_surface(), delta=6/nk
-    if nk is None: nk = max(2,int(round(6./delta)))
+    # the same rule as h.get_fermi_surface(), delta=6/nk times the hopping
+    if nk is None: nk = max(2,int(round(scaled_energy(h,6.)/delta)))
     energies,rs,kdos = fermi_surface_generator(h,nk=nk,delta=delta,**kwargs)
     if write: 
         fs.rmdir(output_folder) # remove folder

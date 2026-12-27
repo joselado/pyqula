@@ -124,3 +124,20 @@ def test_the_fermi_level_scales_with_the_unit_of_energy():
         mu = [simplexdm.get_fermi4filling(u*h,0.3,nk=7,T=T*u)/u
                 for u in (1.,1.6e-19)]
         assert abs(mu[0]-mu[1])<1e-9
+
+
+def test_a_flat_triangle_does_not_stop_the_search():
+    """On the triangular lattice with nk=8 some triangles have their three
+    corners at E=-2 up to rounding, and the search starts there. The filling
+    0.14 is outside the jump they make in the charge, so a level holds it
+    exactly. The old search stopped at E=-2 with 0.063 electrons too many. On the
+    kagome lattice the filling 0.1 is inside the jump of the flat band, and
+    the closest charge is the one with the band empty"""
+    h = geometry.triangular_lattice().get_hamiltonian(has_spin=False)
+    es = _energies(h,8)
+    mu = simplexdm.fermi_from_energies(2,8,es,0.14)
+    assert abs(_charge(2,8,es,mu,0.)-0.14)<1e-10
+    h = geometry.kagome_lattice().get_hamiltonian(has_spin=False)
+    es = _energies(h,8)
+    mu = simplexdm.fermi_from_energies(2,8,es,0.1)
+    assert abs(_charge(2,8,es,mu,0.))<1e-10

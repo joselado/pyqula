@@ -29,9 +29,9 @@ def test_device_kubo_matches_cpu(monkeypatch):
     the interband part and a finite Drude peak in the intraband part.
     16 k-points in chunks of 5 and 5 frequencies in blocks of 2 make the
     device pad both the last k-chunk and the last frequency block. At
-    delta=0 and w=0 every diagonal pair has an infinite resolvent and a
-    zero weight, which the device must drop as the CPU does, not turn into
-    0*inf = NaN"""
+    delta=0 and w=0 every diagonal pair has an infinite resolvent and no
+    interband weight, which the device must drop as the CPU does, not turn
+    into 0*inf = NaN"""
     pytest.importorskip("jax")
     from pyqula.conductivitytk import kubojax
     g = geometry.honeycomb_lattice().get_supercell(4)
@@ -41,7 +41,7 @@ def test_device_kubo_matches_cpu(monkeypatch):
     assert h.intra.shape[0] >= ev.gpu_min_dimension # so it dispatches
     kw = dict(energies=[0.1,0.5,1.0,2.0,3.0],nk=4,delta=0.1)
     _,inter,intra = kubo.optical_conductivity_parts(h,**kw)
-    kw0 = dict(energies=[0.],nk=4,delta=0.) # T=delta=0 as well
+    kw0 = dict(energies=[0.],nk=4,delta=0.,intraband=False) # T=0 as well
     s0 = kubo.optical_conductivity(h,**kw0)[1]
     calls = []
     f = kubojax.kubo_sums

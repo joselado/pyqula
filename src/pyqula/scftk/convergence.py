@@ -126,12 +126,30 @@ def record_charge(scf, charge, charge0, T=None, nkpoints=None,
     return scf
 
 
-def loop_tol(tol, h):
+def largest_coupling(exchange=(), density=()):
+    """The largest coupling of the interaction dictionaries of a loop, dense
+    or sparse. A V of a pair is stored halved, and a J halved and with the
+    1/4 of Sz_i Sz_j too"""
+    def largest(vs):
+        return max([float(abs(m).max()) for v in vs if v is not None
+                for m in v.values()], default=0.)
+    return max(8.*largest(exchange), 2.*largest(density))
+
+
+def loop_tol(tol, h, coupling=0.):
     """The tolerance of a mean-field loop of the bare Hamiltonian h, in the
-    units of h: tol, or 1e-5 times the largest hopping of h when it is
-    None, so that the state of the default does not depend on the unit of
+    units of h: tol, or 1e-5 times its unit of energy (multicell.energy_unit,
+    the largest hopping of h, or the coupling without any hopping) when it
+    is None, so that the state of the default does not depend on the unit of
     energy"""
-    return 1e-5*energy_unit(h) if tol is None else tol
+    return 1e-5*energy_unit(h, coupling) if tol is None else tol
+
+
+def loop_temperature(T, unit):
+    """The temperature of a mean-field loop whose unit of energy is unit: T,
+    or 1e-7 of the unit when it is None, a zero temperature that shares the
+    electrons of a degenerate level"""
+    return 1e-7*unit if T is None else T
 
 
 def charge_tol(scf):
@@ -222,8 +240,8 @@ def _held_message(scf):
                     "occupations are steps, so the count was rounded"
                     % (n, scf.nkpoints))
         return ("the mean field cannot hold the requested charge at T=0: "
-                "%s. %s. Use a temperature T>0 (the default is T=1e-7), at "
-                "which the level at the Fermi energy is partly occupied and "
+                "%s. %s. Use a temperature T>0 (the default is 1e-7 of the "
+                "hopping), at which the level at the Fermi energy is partly occupied and "
                 "holds the requested charge" % (_charge_sentence(scf), why))
     if held=="kpm_single":
         return ("the KPM mean field converged in its field, but %s. The "

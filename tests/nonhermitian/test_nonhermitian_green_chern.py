@@ -78,7 +78,7 @@ def test_contour_encloses_an_eigenvalue_with_a_large_imaginary_part():
     assert np.all(np.abs(occ - emin/2.) < abs(emin)/2.) # inside the circle
     std = e.real.min() - np.ptp(e.real) # the start from the bandwidth alone
     assert np.any(np.abs(occ - std/2.) > abs(std)/2.) # which leaves one out
-    fk = green.berry_green_kfunction(h, delta=1e-4)
+    fk = green.berry_green_kfunction(h)
     b, big, old = fk(k0), fk(k0, emin=-200.), fk(k0, emin=std)
     assert abs(b - big) < 1e-4*abs(big)
     assert abs(old - big) > 0.5*abs(big)

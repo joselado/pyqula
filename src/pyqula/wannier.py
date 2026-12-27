@@ -10,6 +10,7 @@ from . import multicell
 from . import angular
 import scipy.linalg as lg
 import os
+import re
 from .check import require_spin
 
 
@@ -77,11 +78,23 @@ def read_geometry(input_file="wannier.win",dim=2):
   return g
 
 
+def read_spinors(input_file="wannier.win"):
+  """Whether the calculation of wannier.win has spinor Wannier functions, the
+  keyword spinors of Wannier90, false when it is not in the file"""
+  with open(input_file) as f:
+    for l in f:
+      l = re.split("[!#]",l)[0] # without the comment
+      m = re.match(r"\s*spinors\s*[=:\s]\s*\.?([tf])",l,re.IGNORECASE)
+      if m is not None: return m.group(1).lower()=="t"
+  return False
+
+
 def dummy_geometry(H,dim=2):
     """Return a dummy geometry for this Hamiltonian, with one site per
-    orbital: a chain, a square lattice or a cubic lattice for dim 1, 2 and 3"""
+    orbital, of both spins if it is spinful: a chain, a square lattice or a
+    cubic lattice for dim 1, 2 and 3"""
     from . import geometry
-    n = H.intra.shape[0]
+    n = H.intra.shape[0]//(2 if H.has_spin else 1)
     if dim==1: return geometry.chain().get_supercell(n)
     if dim==3: return geometry.cubic_lattice().get_supercell((n,1,1))
     return geometry.square_lattice().get_supercell((n,1))
@@ -183,7 +196,8 @@ def read_between(a,b,input_file):
 
 
 
-def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
+def read_hamiltonian(input_file="hr_truncated.dat",is_real=False,
+        has_spin=None):
     """Reads a 2d Hamiltonian from a file with one hopping per line, n1 n2 n3
     i j Re Im: the cell, the two orbitals and the element of the matrix. This
     is the list of hoppings of seedname_hr.dat of Wannier90, without its
@@ -193,8 +207,13 @@ def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
     longer ones it is a multicell Hamiltonian. The positions and the names of
     the orbitals are read from wannier.win if this file is there, see
     read_geometry, and its number of orbitals has to be the one of the
-    Hamiltonian. Without the file the orbitals are on a dummy geometry"""
-    h = read_multicell_hamiltonian(input_file=input_file,is_real=is_real)
+    Hamiltonian. Without the file the orbitals are on a dummy geometry.
+    has_spin is the one of read_multicell_hamiltonian, read by default from
+    wannier.win"""
+    if has_spin is None and os.path.isfile("wannier.win"):
+        has_spin = read_spinors()
+    h = read_multicell_hamiltonian(input_file=input_file,is_real=is_real,
+            has_spin=has_spin)
     if any(t.dir[2]!=0 and np.any(t.m) for t in h.hopping):
         raise ValueError("read_hamiltonian reads a 2d Hamiltonian, and "
                 +str(input_file)+" has hoppings along the third lattice "
@@ -213,24 +232,35 @@ def read_hamiltonian(input_file="hr_truncated.dat",is_real=False):
 def check_number_of_orbitals(h,g):
     """Raise unless the geometry read from wannier.win has one site per
     orbital of the Hamiltonian"""
-    if len(g.r)!=len(h.intra):
+    norb = len(h.intra)//(2 if h.has_spin else 1) # of one spin
+    if len(g.r)!=norb:
         raise ValueError("the geometry read from wannier.win has "
               +str(len(g.r))+" sites and the Hamiltonian read from "
-              +"the hr file has "+str(len(h.intra))+" orbitals")
+              +"the hr file has "+str(norb)+" orbitals"
+              +(" per spin" if h.has_spin else "; for a calculation with "
+              "spinors give has_spin=True"))
 
 
 
 def read_multicell_hamiltonian(input_file="hr_truncated.dat",
                                 ncells=None,win_file="wannier.win",
                                 dim=2,skip_win=True,path=None,
-                                nmax=None,is_real=False):
+                                nmax=None,is_real=False,has_spin=None):
     """Reads a Hamiltonian from a file of hoppings, in the format of
     read_hamiltonian. The result has all of them, or
     with those up to ncells=[n1,n2,n3] cells away (nmax for the three). With
     is_real the file has no column with the imaginary part. dim is the number
     of lattice vectors along which the system is periodic. The orbitals are on
     a dummy geometry, one site each, and skip_win=False reads their positions
-    from win_file, see read_geometry"""
+    from win_file, see read_geometry.
+
+    has_spin=True is for a calculation with spinors, whose file does not say
+    it. The two spins of an orbital are then next to each other, up and down,
+    as Wannier90 writes them, and a file with all the up orbitals first has to
+    be reordered before. Read as spinless, a system with time reversal has the
+    Chern number as its invariant, which is zero, and not the Z2 one. None (the
+    default) takes the keyword spinors of win_file with skip_win=False, and
+    False with no such file"""
     if path is not None: 
         inipath = os.getcwd() # current path
         os.chdir(path) # go there
@@ -242,6 +272,11 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
         ncells = [nmax,nmax,nmax]
     # read the hamiltonian matrices, a dictionary {cell: matrix}
     norb = int(np.max(np.abs(m[3:5]))) # number of orbitals
+    if has_spin is None: # from wannier.win, if it is read
+        has_spin = not skip_win and read_spinors(win_file)
+    if has_spin and norb%2!=0:
+        raise ValueError("a spinful Hamiltonian has two rows per orbital, and "
+                +str(input_file)+" has "+str(norb)+" rows, an odd number")
     matrices = {(0,0,0):np.zeros((norb,norb),dtype=np.complex128)}
     for l in mt: # look into the file
       d = tuple(int(x) for x in l[0:3]) # cell
@@ -260,7 +295,7 @@ def read_multicell_hamiltonian(input_file="hr_truncated.dat",
     if not skip_win: # do not skip wannier.win
       h.orbitals = get_all_orbitals(input_file=win_file)
     h.hopping = tlist # list of hoppings
-    h.has_spin = False  # if not spin polarized
+    h.has_spin = has_spin
     h.matrix_error = 1e-6 # the file has six decimals
     h.intra = matrices[(0,0,0)]
     if not skip_win: # do not skip readin wannier.win
@@ -567,11 +602,13 @@ def get_atomic_projection(specie,input_file="wannier.win",has_spin=False):
 
 
 
-def read_supercell_hamiltonian(input_file="hr_truncated.dat",is_real=False,nsuper=1):
+def read_supercell_hamiltonian(input_file="hr_truncated.dat",is_real=False,nsuper=1,
+        has_spin=None):
   """Reads the Hamiltonian of read_hamiltonian and returns its supercell
   of nsuper repetitions along each lattice vector (a number, or one per
   direction)"""
-  h = read_hamiltonian(input_file=input_file,is_real=is_real)
+  h = read_hamiltonian(input_file=input_file,is_real=is_real,
+          has_spin=has_spin)
   hs = h.get_supercell(nsuper,sparse=False)
   if hasattr(h,"orbitals"): # the names, for every cell
     hs.orbitals = h.orbitals*(hs.intra.shape[0]//h.intra.shape[0])

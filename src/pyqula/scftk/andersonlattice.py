@@ -84,13 +84,14 @@ is the bare hybridization of the Anderson lattice without interaction."""
 import numpy as np
 
 from .convergence import record_charge, check_charge, dm_charge
-from .kondolattice import field_residual, constraint_levels, \
+from .kondolattice import field_residual, constraint_levels, level_scale, \
         constraint_function, constraint_hessian, exact_chemical_potential, \
         band_grand_potential, onsite_bonds, function_bonds, _minus, \
         free_moments, _f_weight, DAMP_MIN, NEWTON_STEPS
 from ..kondotk.rotor import rotor_states
 from .fieldacceleration import FieldAcceleration
 from .superscf import loop_error
+from ..multicell import energy_unit
 from ..multihopping import MultiHopping
 
 
@@ -190,13 +191,14 @@ def f_hoppings(h0, pairs, tff, rcut=None):
                 else 0.0
         rcut = d1
     else: fun = tff
+    unit = energy_unit(h0)
     def element(rc, rm): # [f(rm), f(rc)]
         if np.linalg.norm(rc - rm) < 1e-6: return 0.0 # the orbital itself
         x = fun(rm, rc)
         if np.ndim(x) != 0 or not np.isfinite(x):
             raise ValueError("the f hopping tff(ra, rb) must be a finite "
                     "number; got %r for ra=%s, rb=%s" % (x, rm, rc))
-        if abs(fun(rc, rm) - np.conjugate(x)) > 1e-12*(1. + abs(x)):
+        if abs(fun(rc, rm) - np.conjugate(x)) > 1e-12*(unit + abs(x)):
             raise ValueError("the f hopping must be Hermitian, "
                     "tff(rb, ra) = conj(tff(ra, rb)); got tff(ra, rb)=%r and "
                     "tff(rb, ra)=%r for ra=%s, rb=%s" % (x, fun(rc, rm), rm,
@@ -299,6 +301,7 @@ def free_placement(f, ks, forb, levels, free, lam, mu, T, ntot, rotors):
         own.append(es[mine])
     lam = np.array(lam, dtype=np.float64)
     nk = len(ks)
+    rounding = 1e-14*(T + level_scale(levels))
     for it in range(20):
         charge = np.sum(1.0 + rotors(free, -lam[free]).L)
         new = exact_chemical_potential(rest, mu, T, (ntot - charge)*nk)
@@ -307,7 +310,7 @@ def free_placement(f, ks, forb, levels, free, lam, mu, T, ntot, rotors):
         lam[free] += shift
         own = [e + shift for e in own] # the levels of the free moments
         mu = new
-        if abs(shift) < 1e-14*(1. + abs(mu)) and it > 0: break
+        if abs(shift) < rounding and it > 0: break
     return lam, mu
 
 
@@ -385,7 +388,8 @@ def hold_constraint(f, ks, forb, active, lam, mu, T, ntot, rotors, tol,
         new = np.append(lam, mu)
         new[idx] += dx
         trial = point(new[:nm], new[nm])
-        if trial[1] >= value - 1e-12*(1. + abs(value)): # not a decrease
+        rounding = 1e-12*(T + level_scale(levels) + abs(value))
+        if trial[1] >= value - rounding: # not a decrease
             error = np.max(np.abs(grad[idx]))
             lam, mu = new[:nm], new[nm]
             levels, value, grad, chi = trial
@@ -399,7 +403,7 @@ def hold_constraint(f, ks, forb, active, lam, mu, T, ntot, rotors, tol,
 
 def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         rcut=None, fermi=None, electrons=None, mf=None, nk=8, mix=0.5, tol=1e-6,
-        maxiter=1000, T=1e-2):
+        maxiter=1000, T=None):
     """Self-consistent slave-rotor mean field of the Anderson lattice of
     the module docstring.
 
@@ -440,13 +444,14 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         the state without interaction. X = 0 and V = 0 are always a
         solution, the atomic limit, so a seed with X = 0 stays there.
     nk, T: k-mesh and temperature of the Fermi and Boltzmann functions of
-        the loop, kept on the result as h.nk and h.temperature.
+        the loop, kept on the result as h.nk and h.temperature. None is 1e-2
+        of the largest hopping of h0, of the largest V without any hopping.
     mix, tol, maxiter: damping of the Anderson acceleration of X and A
         (FieldAcceleration, the linear mixing of the first step), the
         tolerance on their relative change, on the constraints and on the
         number, and the largest number of iterations (None for no
         limit)."""
-    if not T > 0.0:
+    if T is not None and not T > 0.0:
         raise ValueError("the slave-rotor mean field needs a temperature "
                 "T > 0, at which the occupations and the rotor are smooth "
                 "functions of the multipliers; got T=%r" % (T,))
@@ -468,14 +473,19 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
                 "out; got rcut="+str(rcut))
     fbonds = f_hoppings(h0, pairs, tff, rcut=rcut if callable(tff) else None)
     active = U > 0.0 # the moments with a rotor
+    unit = energy_unit(h0, max([abs(b[3]) for b in list(bonds) + list(fbonds)],
+            default=0.0))
+    if T is None: T = 1e-2*unit
     h1 = h0.get_dense()
     h1.nk, h1.temperature = nk, T
     h1.filling = h1.filling_nk = None
     h1.simplex_filling = None # no simplex weights here
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
     h1.condensate = h1.energy_cut = None # the same
-    h1.matrix_error = loop_error(tol) # the noise of the fields
+    h1.matrix_error = loop_error(tol)*unit # the noise of the fields, whose
+    # tol is relative
     norb = h1.intra.shape[0]
     forb = np.array([[2*fi, 2*fi+1] for fi in fsites], dtype=int)
     # the hoppings of the f orbitals, those of the Hamiltonian and the
@@ -485,8 +495,8 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
     # scftk/kondolattice.py
     hop0, rot = split_f_hoppings(h1.get_dict(), forb)
     for d, M in rot.items():
-        if np.any(np.abs(M) > 1e-12):
-            pair = np.nonzero(np.abs(M) > 1e-12)
+        if np.any(np.abs(M) > 1e-12*unit):
+            pair = np.nonzero(np.abs(M) > 1e-12*unit)
             raise ValueError("an f orbital has a hopping in the Hamiltonian "
                     "before the loop (the element %s of the direction %s), "
                     "which the slave-rotor mean field would take with the "
@@ -512,10 +522,10 @@ def anderson_lattice_mean_field(h0, pairs, U=1.0, V=1.0, ef=0.0, tff=0.0,
         for s in (0, 1):
             rot[R][2*fsites[m]+s, 2*fsites[mp]+s] += t
     rot = {d: M for (d, M) in rot.items() if np.any(M != 0.0)}
+    largest = max([np.max(np.abs(M)) for M in rot.values()], default=0.0)
     for d, M in rot.items(): # the hopping of -d is the adjoint of the one of d
         back = rot.get(_minus(d), np.zeros_like(M))
-        if np.max(np.abs(M - np.conjugate(back).T)) > 1e-10*(1. +
-                np.max(np.abs(M))):
+        if np.max(np.abs(M - np.conjugate(back).T)) > 1e-10*largest:
             raise ValueError("the hoppings of V and tff are not Hermitian "
                     "between the directions %s and %s: a function V(rc, rm) "
                     "or tff(ra, rb) of a periodic system must depend only on "

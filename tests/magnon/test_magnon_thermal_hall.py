@@ -146,7 +146,7 @@ def test_the_strong_coupling_limit_is_the_spin_wave_of_the_moments():
         sm = moments(h0, U)
         sw = sm.get_spinwave_hamiltonian()
         rA = sm.get_magnon_thermal_hall(T=T, nq=12, shift=SHIFT,
-                full_output=True)
+                method="plaquette", full_output=True)
         bw = np.max(rA.energies) - np.min(rA.energies)
         e = max(np.max(np.abs(np.sort(magnon_energies(h, q=Q, nk=6).real)
             [0:2] - sw.energies(Q))) for Q in ([0.21, 0.37, 0.],
@@ -203,7 +203,7 @@ def test_an_antiferromagnet_has_a_magnon_in_each_spin_flip_channel():
     sm = moments(h0, U)
     m = np.real(np.diag(_dense(h0.intra)))
     sm.field = np.array([[0., 0., m[2*i+1]-m[2*i]] for i in range(2)])
-    ref = sm.get_magnon_thermal_hall(T=T, nq=8,
+    ref = sm.get_magnon_thermal_hall(T=T, nq=8, method="plaquette",
             directions=[[0., 0., np.sign(s)] for s in h.get_vev("sz")])
     k = h.get_magnon_thermal_hall(T=T, nq=8)
     assert np.max(np.abs(k/ref - 1.)) < 0.05

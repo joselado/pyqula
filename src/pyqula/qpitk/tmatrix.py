@@ -2,6 +2,7 @@ import numpy as np
 from scipy.sparse import issparse
 from ..check import require_hermitian
 from ..kpointstk.kmesh import nk_per_direction
+from ..topologytk.green import scaled_energy
 
 
 def impurity_matrix(h,impurity):
@@ -87,7 +88,7 @@ def _dense(m):
     return np.array(m)
 
 
-def tmatrix_qpi_lattice(h,v,energy,nk=20,delta=0.1,born=False):
+def tmatrix_qpi_lattice(h,v,energy,nk=20,delta=None,born=False):
     """Change of the local density of states of every component a of the
     cell at cell n of the n1 x n2 torus of the mesh nk, drho_a(n), for one
     impurity v in the cell n=0, and its Fourier transform drho_a(q) on the mesh
@@ -102,7 +103,9 @@ def tmatrix_qpi_lattice(h,v,energy,nk=20,delta=0.1,born=False):
         drho_a(n) = -(1/pi) Im [G0(-n) T G0(n)]_aa ,
     whose Fourier transform is Eq. (36)-(37) of arXiv:2607.22487 with
     the k-sum done on the same mesh. The sum is done in real space with
-    two FFTs, which is exact on the torus"""
+    two FFTs, which is exact on the torus. delta is 0.1 times the largest
+    hopping by default"""
+    if delta is None: delta = scaled_energy(h,0.1)
     w = electron_weights(h)
     g = bloch_green_mesh(h,nk,energy,delta)
     akw = -np.imag(np.einsum("xyaa,a->xy",g,w))/np.pi # clean spectral function
@@ -120,7 +123,7 @@ def tmatrix_qpi_lattice(h,v,energy,nk=20,delta=0.1,born=False):
     return drho,drhoq,t,akw
 
 
-def get_qpi_tmatrix(h,qs,energies,nk=20,delta=0.1,impurity=None,
+def get_qpi_tmatrix(h,qs,energies,nk=20,delta=None,impurity=None,
         born=False):
     """QPI of a single impurity from the T-matrix, Eqs. (24), (36) and
     (37) of arXiv:2607.22487.
@@ -131,7 +134,9 @@ def get_qpi_tmatrix(h,qs,energies,nk=20,delta=0.1,impurity=None,
     the Fourier transform of the change of the local density of states
     taken at the true position tau_a of each site, as in
     get_qpi_impurity, and A the clean spectral function at the same
-    momentum folded into the first zone"""
+    momentum folded into the first zone. delta is 0.1 times the largest
+    hopping by default"""
+    if delta is None: delta = scaled_energy(h,0.1)
     if h.dimensionality!=2:
         raise ValueError("get_qpi(mode='tmatrix') is only implemented for "
                 "2d Hamiltonians")

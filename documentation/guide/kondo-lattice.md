@@ -214,7 +214,8 @@ The keywords are:
   the mean-field calculation, the Coqblin-Schrieffer coupling above.
 - `site`: the Kondo site under the tip, or a list. By default every site.
 - `energies`: the energies. By default `ne` points between `-emax` and `emax`.
-- `delta`: the broadening of the levels.
+- `delta`: the broadening of the levels, by default $0.01\,t$ with $t$ the
+  largest hopping of the conduction electrons.
 - `T`: the temperature of the tip. By default it is the temperature of the
   mean-field calculation.
 - `nk`: the k-mesh. By default it is the mesh of the mean-field calculation.
@@ -340,7 +341,8 @@ The keywords are:
 
 - `kpath`, `nk`: the k-points, as in `h.get_bands()`.
 - `energies`: the energies. By default `ne` points between `-emax` and `emax`.
-- `delta`: the broadening of the levels.
+- `delta`: the broadening of the levels, by default $0.02\,t$ with $t$ the
+  largest hopping of the conduction electrons.
 - `hybridization_scale`: a factor that multiplies $V$. 1 is the mean field
   itself and 1.5 is the comparison above. The f-level is not changed, so the
   f occupation stays at one only at half filling.
@@ -470,7 +472,8 @@ The keywords are:
   of the unit cell, or a function of `q` that returns one of them. It is
   evaluated at the `q` of the call. By default there is none.
 - `nk`: the k-mesh.
-- `delta`: the broadening of the frequency. For the static response of a
+- `delta`: the broadening of the frequency, by default $0.05\,t$ with $t$ the
+  largest hopping of the conduction electrons. For the static response of a
   metal, take `delta` well below `T`. A larger one hides most of the
   response at small $q$.
 - `T`: the temperature of the occupations, by default the one of the

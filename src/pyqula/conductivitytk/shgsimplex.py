@@ -105,6 +105,8 @@ from .kubosimplex import _add_node_moments, _orders, _bins_of, _sort_nodes
 from .kubosimplex import _point_moments_jit, _vertex_value_log
 from .kubosimplex import _rho, _nbins, _kmax
 from ..dostk.simplexdos import _fact, _harm
+from ..dostk.simplexdos import _with_both_ends
+from ..dostk.bandsectors import BandSectors
 from .. import parallel
 from ..kpointstk.kmesh import nk_per_direction,number_of_kpoints
 
@@ -154,10 +156,12 @@ def _term_catalogue(nb):
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def _weights_jit(es,f,h1,h2,h3,trip,Ti,Tii,Tiii,Tiv,Tv,nterm,tol):
+def _weights_jit(es,f,h1,h2,h3,trip,Ti,Tii,Tiii,Tiv,Tv,nterm,tol,sector):
     """Weights W[k,term,t] of the terms of the module comment on a batch of
     k-points, symmetrized in (b,c) and averaged over the degenerate
-    multiplets of every band index"""
+    multiplets of every band index. A multiplet belongs to one sector of
+    bands, sector[n]. The bands of a term can be of several sectors, since a
+    vertex along an axis outside the lattice connects them"""
     nk = es.shape[0]
     nb = es.shape[1]
     nt = trip.shape[0]
@@ -165,7 +169,8 @@ def _weights_jit(es,f,h1,h2,h3,trip,Ti,Tii,Tiii,Tiv,Tv,nterm,tol):
     for ik in prange(nk): # loop over k-points
         start = np.zeros(nb,dtype=np.int64) # first band of each multiplet
         for i in range(1,nb):
-            if es[ik,i]-es[ik,i-1]<tol: start[i] = start[i-1]
+            if sector[i]==sector[i-1] and es[ik,i]-es[ik,i-1]<tol:
+                start[i] = start[i-1]
             else: start[i] = i
         stop = np.zeros(nb,dtype=np.int64) # one past its last band
         stop[nb-1] = nb
@@ -1033,7 +1038,7 @@ def _node_slots(terms):
     return np.array(list(slots),dtype=np.int64).reshape(-1,3),tslot
 
 
-def shg_sources(dim,nk,es,terms,W,delta,tol,window):
+def shg_sources(dim,nk,es,terms,W,delta,tol,window,simplex_mesh=None):
     """All the sources of the simplex sum for the frequencies in
     window = (wmin,wmax), see the comment above, as a dict: nodes
     (energies ev, coefficients cv[i,family,t]), pairs (nodes qa and qa+qh,
@@ -1041,7 +1046,7 @@ def shg_sources(dim,nk,es,terms,W,delta,tol,window):
     coefficients cp[pstart:pstart+plen], weights pw), the nodes of the
     Newton tables evaluated per frequency (nodes dx[i,:dn[i]+1], families
     df, weights dw) and the constant of the terms without resonance"""
-    sims,_ = simplices(dim,nk)
+    sims,_ = simplices(dim,nk) if simplex_mesh is None else simplex_mesh
     rows,phases = _mesh_rows(dim,nk)
     npts = es.shape[0]
     nt = W.shape[2]
@@ -1253,11 +1258,11 @@ def _evaluate_sources_jit(ev,cv,vkind,qa,qh,qf,qw,ep,pf,pstart,plen,cp,pw,
     return out
 
 
-def _sum_sources(dim,nk,es,terms,W,energies,delta,tol):
+def _sum_sources(dim,nk,es,terms,W,energies,delta,tol,simplex_mesh=None):
     """Same output as _sum_simplices, from the sources"""
     import numba
     window = (np.min(energies),np.max(energies)) if len(energies) else (0.,0.)
-    s = shg_sources(dim,nk,es,terms,W,delta,tol,window)
+    s = shg_sources(dim,nk,es,terms,W,delta,tol,window,simplex_mesh)
     vkind = 2 if dim==2 else 1
     nw = len(energies)
     nsrc = len(s["ev"])+len(s["qa"])+len(s["ep"])+len(s["dx"])
@@ -1270,9 +1275,9 @@ def _sum_sources(dim,nk,es,terms,W,energies,delta,tol):
             nchunk)
 
 
-def _sum_simplices(dim,nk,es,terms,W,energies,delta,tol):
+def _sum_simplices(dim,nk,es,terms,W,energies,delta,tol,simplex_mesh=None):
     """The direct sum, every simplex at every frequency"""
-    sims,_ = simplices(dim,nk)
+    sims,_ = simplices(dim,nk) if simplex_mesh is None else simplex_mesh
     Wt = np.zeros((len(sims),)+W.shape[1:],dtype=np.complex128)
     for v in range(sims.shape[1]): Wt += W[sims[:,v]]
     Wt = Wt/sims.shape[1] # vertex average of the weights
@@ -1288,11 +1293,13 @@ _kernels = {
 
 # ------------------------------------------------------------ fields
 
-def _fields(tms,dirs,d,hkgen,ks,T,trip,cat,tol):
+def _fields(tms,dirs,d,hkgen,ks,T,trip,cat,tol,bands=None):
     """Band energies es[k,n] and term weights W[k,term,t] on a set of
-    k-points, in batches"""
+    k-points, in batches. bands, if given, is the BandSectors of the
+    Hamiltonian, and the bands are then ordered sector by sector"""
     terms,Ti,Tii,Tiii,Tiv,Tv = cat
     nb = Ti.shape[0]
+    sector = np.zeros(nb,dtype=np.int64) if bands is None else bands.label
     es = np.zeros((len(ks),nb))
     W = np.zeros((len(ks),len(terms),len(trip)),dtype=np.complex128)
     vertices = shg.triplet_vertices(trip) # the only ones _weights_jit reads
@@ -1300,11 +1307,11 @@ def _fields(tms,dirs,d,hkgen,ks,T,trip,cat,tol):
     for i0 in range(0,len(ks),shg._kbatch): # loop over batches of k-points
         kb = ks[i0:i0+shg._kbatch]
         e,h1,h2,h3 = shg._eigenbasis_derivatives(tms,dirs,d,hkgen,kb,
-                vertices=vertices)
+                vertices=vertices,bands=bands)
         f = kubo._fermi(e,T)
         es[i0:i0+len(kb)] = e
         W[i0:i0+len(kb)] = _weights_jit(e,f,h1,h2,h3,trip,Ti,Tii,Tiii,Tiv,
-                Tv,len(terms),tol)
+                Tv,len(terms),tol,sector)
     return es,W
 
 
@@ -1326,7 +1333,7 @@ def _merge_terms(terms,W,label):
 
 
 def _sigma_from_fields(dim,nk,es,terms,W,energies,delta,cellvol,tol,
-        kernel="sources"):
+        kernel="sources",simplex_mesh=None):
     """Simplex sum and normalization, from the fields on the mesh.
     kernel="simplices" is the direct sum over simplices, kept as the
     reference that the tests compare the default against"""
@@ -1338,7 +1345,7 @@ def _sigma_from_fields(dim,nk,es,terms,W,energies,delta,cellvol,tol,
     frac = 1./({1:1,2:2}[dim]*number_of_kpoints(nk,dim))
     energies = np.asarray(energies,dtype=np.float64)
     parallel.set_num_threads() # set the number of threads for numba
-    s = _kernels[kernel](dim,nk,es,terms,W,energies,delta,tol)
+    s = _kernels[kernel](dim,nk,es,terms,W,energies,delta,tol,simplex_mesh)
     z = energies + 1j*delta
     return s*(-shg._charge**3)/(z*z)[:,None]*frac/cellvol
 
@@ -1362,12 +1369,14 @@ def sigma_triangle(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=None):
     tol = degeneracy_tol*scale
     nb = tms.shape[1]
     cat = _term_catalogue(nb)
-    ks = kubo._kmesh(h,nk)
-    es,W = _fields(tms,dirs,d,hkgen,ks,T,np.array(sym,dtype=np.int64),cat,tol)
+    bands = BandSectors(h)
+    ks,smesh = bands.mesh(nk)
+    es,W = _fields(tms,dirs,d,hkgen,ks,T,np.array(sym,dtype=np.int64),cat,
+            tol,bands)
     terms,W = _prune(cat[0],W)
     terms,W = _prune(*_merge_terms(terms,W,band_labels(es,scale)))
     s = _sigma_from_fields(h.dimensionality,nk,es,terms,W,energies,delta,
-            cellvol,tol)
+            cellvol,tol,simplex_mesh=smesh)
     return _unpack(s,sym,trip)
 
 
@@ -1404,7 +1413,8 @@ def sigma_qtci(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=1e-6,
     nc0 = 2**min(R,5)
     ks0 = kubo._kmesh(h,nc0)
     cat = _term_catalogue(nb)
-    es0,W0 = _fields(tms,dirs,d,hkgen,ks0,T,symarr,cat,tol)
+    bands = BandSectors(h)
+    es0,W0 = _fields(tms,dirs,d,hkgen,ks0,T,symarr,cat,tol,bands)
     label = band_labels(es0,scale)
     allterms,W0 = _merge_terms(cat[0],W0,label)
     keep = np.max(np.abs(W0),axis=(0,2))
@@ -1444,14 +1454,16 @@ def sigma_qtci(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=1e-6,
             coarse.append(f0)
         alias.append((kind,p,c)+found)
     def evaluate(ks): # the kept fields at the k-points ks
-        e,W = _fields(tms,dirs,d,hkgen,ks,T,symarr,cat,tol)
+        e,W = _fields(tms,dirs,d,hkgen,ks,T,symarr,cat,tol,bands)
         W = _merge_terms(cat[0],W,label)[1][:,keep]
         out = np.zeros((len(ks),len(fields)))
         for f,(kind,p,c) in enumerate(fields): out[:,f] = value(kind,p,c,e,W)
         return out
     vals,ncalls,rk = qtci_fields(evaluate,R,len(fields),tolerance=tolerance,
             ncoarse=nc0)
-    npts = n*n
+    vals,smesh = _with_both_ends(bands.mesh,bands.periodic,evaluate,2,R,
+            vals)
+    npts = len(vals)
     es = np.zeros((npts,nb))
     W = np.zeros((npts,len(terms),len(sym)),dtype=np.complex128)
     for (kind,p,c,f,sgn) in alias:
@@ -1462,5 +1474,6 @@ def sigma_qtci(h,energies,nk,T,delta,trip,degeneracy_tol,tolerance=1e-6,
     if isinstance(info,dict):
         info["diagonalizations"] = ncalls
         info["ranks"] = dict(zip(fields,rk))
-    s = _sigma_from_fields(2,n,es,terms,W,energies,delta,cellvol,tol)
+    s = _sigma_from_fields(2,n,es,terms,W,energies,delta,cellvol,tol,
+            simplex_mesh=smesh)
     return _unpack(s,sym,trip)

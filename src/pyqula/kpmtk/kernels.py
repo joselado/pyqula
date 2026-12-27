@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 from .. import keywords
 from numba import jit
@@ -86,6 +88,26 @@ def jackson_npol(scale,delta):
                 "got "+str(delta))
     nmoments = np.pi*scale*_HWHM_PER_SIGMA/d # N moments
     return max(int(np.ceil(nmoments/2.)),3)
+
+
+npol_warning = 10000 # number of polynomials above which an expansion with
+# the default delta gives a warning, reached when scale is about 54 times the
+# largest hopping. A default expansion has 1850, and takes about one
+# minute on 2 threads for one site on 100x100 k-points
+
+
+def warn_long_expansion(npol,scale,delta):
+    """Warn that the default delta gives a long Chebyshev expansion, more
+    than npol_warning polynomials. The default is 0.01 of the largest hopping,
+    and a field or an onsite energy much larger than the hoppings makes the
+    window much larger than that. The caller that gives delta has chosen the
+    length, and gets no warning"""
+    if npol<=npol_warning: return
+    warnings.warn("the KPM expansion takes "+str(npol)+" polynomials: the "
+            "default delta=%.3g is 0.01 of the largest hopping, and the "
+            "spectrum is expanded in a window of half width %.3g. Give a "
+            "larger delta, the energy resolution, for a shorter "
+            "expansion" % (delta,scale),stacklevel=3)
 
 
 def jackson_hwhm(scale,npol):

@@ -57,21 +57,20 @@ so a crystal and its supercell give the same map.
 
 For a sharper map, give a smaller `delta`. In 2D this takes the Green's function
 of the infinite crystal. In 3D it interpolates the bands linearly inside the
-tetrahedra of the k-mesh. This interpolation loses weight at an energy where
-two bands cross. In a supercell the folded bands cross, and the map can be
-almost zero there, for example at $\omega=0$ for the cubic lattice in a
-$2\times 2\times 2$ cell. At the Dirac points of the diamond lattice it is 10 to 20%
-too low. So compare with the default `delta` close to such an energy.
-`integration="triangle"` has the same problem in 2D.
+tetrahedra of the k-mesh. A crystal and its supercell give the same map.
+The interpolation loses weight at an energy where two bands touch at points or
+along lines of the Brillouin zone. For the diamond lattice at $\omega=0$ the map
+is 10 to 30% too low. So compare with the default `delta` close to such an energy.
 
 If you give `nk`, the map is the sum over that k-mesh, and the default broadening
-is `delta=5/nk`.
+is $5t/$`nk`, with $t$ the largest hopping.
 
 The keywords are
 
 - `e`: the energy $\omega$.
-- `delta`: the broadening $\delta$, by default 0.001 in 1D and in a finite
-  system, $0.05\,t$ in 2D and $0.17\,t$ in 3D, and `5/nk` when you give `nk`.
+- `delta`: the broadening $\delta$, by default $0.001\,t$ in 1D and in a
+  finite system, $0.05\,t$ in 2D and $0.17\,t$ in 3D, and $5t/$`nk` when you
+  give `nk`.
 - `nk`: the number of k-points per direction. It asks for the sum over that
   k-mesh. For a 2D cell of hundreds of sites and a small `delta`, this is much
   faster than the Green's function.
@@ -155,11 +154,11 @@ two energies. The interference is still in the shape: the maximum of the map
 is between 2 and 3 times higher at $\omega=-2t$ than at $\omega=2t$.
 
 The broadening of these maps is also `delta`. In 1D the default is
-`delta=0.01`, and in 2D and in 3D it is the one of `h.get_ldos()`. With a smaller
+$0.01\,t$, and in 2D and in 3D it is the one of `h.get_ldos()`. With a smaller
 `delta` the maps are computed as in `h.get_ldos()`, in 2D one energy after the
 other. With `projection="atomic"` the maps are a sum over a
-k-mesh with `nk=20`, and `delta` is `5/nk`. For a finite system the default is
-`delta=0.01`, and `delta=0.05` with `projection="atomic"`.
+k-mesh with `nk=20`, and `delta` is $5t/$`nk`. For a finite system the default is
+$0.01\,t$, and $0.05\,t$ with `projection="atomic"`.
 
 With sites out of the plane $z=0$, as in a bilayer, and in 3D, each state is
 normalized over the volume instead. The map is then a cut of this density at

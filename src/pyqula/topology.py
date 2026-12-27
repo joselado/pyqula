@@ -15,6 +15,7 @@ from . import algebra
 from . import parallel
 from .kpointstk.kmesh import nk_per_direction,mesh_broadening
 from .check import require_hermitian
+from .htk.eigenvectors import peigh_bloch
 from numba import jit
 
 # the formalisms of the Berry curvature, selected by mode=
@@ -61,7 +62,8 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     BERRY_CURVATURE.OUT (and the path to the k-path files) unless
     write=False.
 
-    delta is the broadening of mode="Green", which operator= switches to,
+    delta, for mode="Green", which operator= switches to, smooths the
+    curvature where the direct gap is below 10*delta, see mesh_chern. It is
     1e-3 times the largest hopping of H by default. window and
     max_waves need mode="Wilson" without an operator. With an operator
     the derivatives in k are taken at fixed positions of the sites, and
@@ -79,7 +81,7 @@ def get_berry_curvature_path(h,kpath=None,dk=0.01,
     if mode=="Green": # build the k -> curvature function once
         check_green_states(h,window=window,max_waves=max_waves)
         if delta is None: delta = scaled_energy(h,1e-3)
-        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
+        fgreen = berry_green_function(h,delta=delta,operator=operator)
     def getb(k):
       if reciprocal:  k = h.geometry.get_k2K_generator()(k) # convert
       if mode=="Wilson":
@@ -111,8 +113,17 @@ write_berry = get_berry_curvature_path
 
 
 
-def berry_phase(h,nk=20,kpath=None,write=None):
-    """ Calculates the Berry phase of a Hamiltonian
+def berry_phase(h,nk=60,kpath=None,write=None):
+    """ Calculates the Berry phase of the states below zero energy, along the
+    Brillouin zone in one dimension, or along the closed path kpath
+
+    nk: k-points of the one-dimensional zone. The error falls as 1/nk^2 and
+      it is larger for a smaller gap: with the default it is 1e-3 pi for a
+      dimerized chain with a gap of 0.2 of the hopping, and 2.5e-3 pi with a
+      gap of 0.09. A phase fixed to 0 or pi by a symmetry has no such error
+
+    The occupied and the empty bands must not touch in the one-dimensional
+    zone, and this raises when they do.
 
     SIGN CONVENTION. This returns +gamma in the standard discrete
     convention gamma = -Im log prod_j <u_j|u_{j+1}> (King-Smith &
@@ -139,7 +150,10 @@ def berry_phase(h,nk=20,kpath=None,write=None):
       raise ValueError("the Berry phase needs a Hamiltonian with a "
               "non-negative dimensionality")
     hkgen = h.get_hk_gen() # get Hamiltonian generator
-    wf0 = occupied_states(hkgen,ks[0]) # get occupied states, first k-point
+    (es,vs) = peigh_bloch(hkgen,ks) # all the k-points together
+    # occupied states, one conjugated state per row
+    wfs = [np.conjugate(v.T)[e<0.] for (e,v) in zip(es,vs)]
+    wf0 = wfs[0] # of the first k-point
     if len(wf0)==0:
         raise ValueError("there is no occupied state (no eigenvalue below "
           +"zero) at the first k-point, so the Berry phase of the occupied "
@@ -148,7 +162,7 @@ def berry_phase(h,nk=20,kpath=None,write=None):
     wfold = wf0.copy() # copy
     m = np.array(np.identity(len(wf0))) # initialize as the identity matrix
     for ik in range(1,len(ks)): # loop over k-points, except first one
-      wf = occupied_states(hkgen,ks[ik])  # get waves
+      wf = wfs[ik]
       if len(wf)!=len(wf0):
         # the manifold must be the same size all along the path, otherwise
         # the link variables are not square and this used to die with an
@@ -161,6 +175,8 @@ def berry_phase(h,nk=20,kpath=None,write=None):
       m = m@uij(wfold,wf)   # get the uij   and multiply
       wfold = wf.copy() # this is the new old
     m = m@uij(wfold,wf0)   # last one
+    if h.dimensionality==1: # the whole zone, also between the k-points
+        require_direct_gap(h,"the Berry phase",nk=len(ks),energies=es)
     d = lg.det(m) # calculate determinant
     phi = np.arctan2(d.imag,d.real)
     if write: open("BERRY_PHASE.OUT","w").write(str(phi/np.pi)+"\n")
@@ -233,9 +249,8 @@ def winding_number(h,chiral=None,nk=200):
         part of q, has to move by less than pi, so a smaller gap needs a
         larger nk
 
-    The sign of W follows the sign of S, and a gap closing, a k-point
-    where the smallest singular value of q is below 1e-8 of the largest one
-    of the zone, raises."""
+    The sign of W follows the sign of S. A gap that closes in the zone, also
+    between the k-points, raises."""
     if h.dimensionality!=1:
         raise ValueError("the winding number needs a one-dimensional "
           +"Hamiltonian, and this one has dimensionality "
@@ -262,6 +277,7 @@ def winding_number(h,chiral=None,nk=200):
     if np.min(smin)<=1e-8*np.max(sv): # also when q vanishes everywhere
         raise ValueError("the gap closes at k="+str(ks[np.argmin(smin)])
           +", so the winding number is not defined")
+    require_direct_gap(h,"the winding number",nocc=len(S)//2)
     us = np.array(us)
     # every channel turns by its own phase in each step of the closed loop
     dphi = loop_flux(np.roll(us,-1,axis=0)@dagger(us))
@@ -290,7 +306,8 @@ def z2_invariant_1d(h,nk=200):
     nk: k-points from 0 to 1/2
 
     nu is +-1 up to the discretization of the product, and a value far
-    from both raises, asking for a larger nk."""
+    from both raises, asking for a larger nk, and so does a gap that closes in
+    the zone."""
     from .htk.symmetry import _remove_pairing_phase
     from .topologytk.pfaffian import pfaffian
     if h.dimensionality!=1:
@@ -313,6 +330,7 @@ def z2_invariant_1d(h,nk=200):
     (nk,) = nk_per_direction(nk,1)
     ks = np.linspace(0.,0.5,nk+1) # from k=0 to k=1/2, both included
     vs = [occ(k) for k in ks]
+    require_direct_gap(h1,"the Z2 invariant",nocc=n//2)
     U = np.identity(vs[0].shape[1],dtype=complex)
     for j in range(nk): # ordered from right to left with increasing k
         (a,sv,b) = np.linalg.svd(vs[j+1].conj().T@vs[j])
@@ -407,8 +425,14 @@ from .topologytk.occstates import occupied_states
 from .topologytk.occstates import occ_states2d
 
 
-from .topologytk.overlap import uij,dagger,unitary_part,loop_flux
+from .topologytk.overlap import uij,dagger,loop_flux,loop_phases
+from .topologytk.overlap import unitary_links,unresolved
+from .topologytk.berry import berry_curvature_mesh
+from .topologytk.berry import berry_curvature_shared_corners,half_spacing
+from .topologytk.berry import lowest_states,occupied_states_batch
+from .topologytk.berry import refined_fluxes
 from .topologytk.overlap import plaquette_fluxes
+from .topologytk.directgap import Occupations,require_direct_gap
 
 
 def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
@@ -423,8 +447,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
     of the operator-weighted Berry curvature, well defined but not
     quantized, see chern.
 
-    delta is the broadening of mode="Green", 1e-4 times the largest
-    hopping of H by default"""
+    delta, for mode="Green", is the one of mesh_chern"""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
     from scipy import integrate
@@ -448,7 +471,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
     if mode=="Green": # build the k -> curvature function once
         check_green_states(h)
         if delta is None: delta = scaled_energy(h,1e-4)
-        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
+        fgreen = berry_green_function(h,delta=delta,operator=operator)
     def f(x,y): # function to integrate
       if mode=="Wilson":
         return berry_curvature(h,np.array([x,y]),dk=dk)
@@ -467,6 +490,17 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
     also writes the Berry curvature on the mesh to BERRY_CURVATURE.OUT and
     the Chern number to CHERN.OUT.
 
+    Without an operator and with the occupied bands separated from the ones
+    above the result is an integer on any mesh with the automatic dk. A
+    plaquette whose corners do not resolve its flux, as at a small gap, is
+    divided (overlap.unresolved, berry.refined_fluxes in topologytk). This
+    corrects most of the coarse meshes and it is not a proof, so compare two
+    values of nk for a new model. When the bands touch at a point, as in a
+    semimetal, a nodal superconductor or at a transition, there is no such
+    integer and this raises (topologytk.directgap). In a metal, where the
+    number of states below zero changes over the mesh, the result is the sum
+    of the curvature of the occupied states and it is not quantized.
+
     kmesh=, instead of nk, is an evenly spaced product grid of n1 x n2
     kpoints in reduced coordinates, in any order, such as
     klist.kmesh(2,nk=[n1,n2]) or klist.partial_kmesh; the volume per
@@ -475,8 +509,9 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
 
     mode="Green" takes the curvature of topologytk.green.berry_green_mesh:
     delta, 1e-4 times the largest hopping of H by default, enters only
-    where the gap at a k-point is below 10*delta, for a non-Hermitian H and
-    for an operator that depends on the energy.
+    where the direct gap at a k-point is below 10*delta, and keeps the
+    curvature finite where the gap closes. A non-Hermitian H does not use
+    it, and raises a ValueError at a k-point where the gap closes.
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
@@ -508,20 +543,24 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
     if kmesh is None: # no kmesh provided
         ks = klist.kmesh(h.dimensionality,nk=nks) # get the mesh
     else: ks = kmesh # use the provided kmesh
-    ik = 0
-    from .topologytk.berry import use_berry_curvature_mesh
-    if use_berry_curvature_mesh(h,mode=mode): # batched, numba-parallel path
-        from .topologytk.berry import berry_curvature_mesh
-        from .topologytk.berry import berry_curvature_shared_corners
-        if kmesh is None and automatic_dk: # neighbours share their corners
-            bs = berry_curvature_shared_corners(h,nks)
-        else: bs = berry_curvature_mesh(h,ks,dk=dk)
-    elif mode=="Green": # one diagonalization per kpoint
+    if mode=="Wilson":
+        whole = kmesh is None or abs(den*len(ks)-1.)<1e-6 # the whole zone
+        if automatic_dk: # the plaquettes close on the mesh
+            if kmesh is None:
+                lines = [np.linspace(0.,1.,n,endpoint=False) for n in nks]
+                order = slice(None)
+            else: (lines,order) = klist.kmesh_lines(kmesh)
+            bs = _closed_mesh_curvature(h,*lines,whole)[order]
+        else:
+            # a sector of the states has no energies, and it is checked where
+            # it is built
+            if whole and not h.os_gen:
+                require_direct_gap(h,"the Chern number",metal=True)
+            bs = berry_curvature_mesh(h,ks,dk=dk)
+    else: # mode="Green", one diagonalization per kpoint
         check_green_states(h)
         if delta is None: delta = scaled_energy(h,1e-4)
         bs = berry_green_mesh(h,ks,delta=delta,operator=operator)
-    else: # per-kpoint dispatch
-        bs = parallel.pcall(lambda k: berry_curvature(h,k,dk=dk),ks)
     if write: # write in file
       fo = open("BERRY_CURVATURE.OUT","w") # open file
       for (k,b) in zip(ks,bs):
@@ -539,6 +578,26 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
     return c
 
 
+def _closed_mesh_curvature(h,k1s,k2s,whole):
+    """The Berry curvature on the mesh of the momenta (k1,k2), k1 slowest,
+    from plaquettes that close on the mesh, the ones with a flux that is
+    not resolved divided. With whole=True the mesh is the whole zone, and
+    occupied bands that touch the ones above them raise"""
+    occupations = Occupations(h)
+    (bs,es,divide) = berry_curvature_shared_corners(h,k1s,k2s,occupations)
+    dk = [half_spacing(k) for k in (k1s,k2s)]
+    if whole and es is not None: # a sector is checked where it is built
+        require_direct_gap(h,"the Chern number",metal=True,
+                occupations=occupations,energies=es,nk=[len(k1s),len(k2s)],
+                shift=[k1s[0]-dk[0],k2s[0]-dk[1]])
+    if occupations.constant and np.any(divide):
+        if es is None: states = lambda ks: occupied_states_batch(h)(ks)[0]
+        else: states = lowest_states(h,occupations.low)
+        ks = np.array([[k1,k2,0.] for k1 in k1s for k2 in k2s])
+        bs[divide] = refined_fluxes(states,ks[divide],dk)/(4.*dk[0]*dk[1])
+    return bs
+
+
 def chern_qtci(h,mode="Wilson",delta=None,dk=-1,operator=None,
         nk=20,tolerance=1e-3,write=None,**kwargs):
     """Chern number of a 2D system from the sum of the Berry curvature over
@@ -553,11 +612,13 @@ def chern_qtci(h,mode="Wilson",delta=None,dk=-1,operator=None,
     given the Wilson plaquettes have half side 1/(2*2^R), so they tile the
     zone and the sum over the whole mesh is an integer.
 
+    As in mesh_chern, bands that touch at a point raise without an operator.
+
     tolerance bounds the error of the interpolation in the Chern number,
     against the sum over the whole mesh. It says nothing about the mesh
     itself, whose spacing has to resolve the peak of the curvature.
 
-    delta is the broadening of mode="Green", as in mesh_chern.
+    delta, for mode="Green", is the one of mesh_chern.
 
     operator= switches to mode="Green". It is not checked to commute with
     H: one that commutes gives the Chern number of each of its sectors,
@@ -582,24 +643,25 @@ def chern_qtci(h,mode="Wilson",delta=None,dk=-1,operator=None,
     write = filewrite.resolve(write,True) # the call, else the global switch
     from .qtcitk.meshfields import mesh_exponent
     from .qtcitk.trainsum import qtci_mesh_sum
-    from .topologytk.berry import use_berry_curvature_mesh
-    from .topologytk.berry import berry_curvature_mesh
     if h.dimensionality!=2: # only for 2d
         raise ValueError("the Chern number is only defined for 2d "
                 "Hamiltonians, got dimensionality "+str(h.dimensionality))
     operator = get_operator(h,operator) # accept a name, matrix or callable
     R = mesh_exponent(max(nk_per_direction(nk,2)),2) # 2^R per direction
-    if np.ndim(dk)==0 and dk<0: dk = 1./(2*2**R) # half the mesh spacing
+    automatic_dk = np.ndim(dk)==0 and dk<0
+    if automatic_dk: dk = 1./(2*2**R) # half the mesh spacing
     if operator is not None and mode=="Wilson":
         mode = "Green" # operator-resolved curvature needs Green's function mode
     if mode=="Green":
         check_green_states(h)
         if delta is None: delta = scaled_energy(h,1e-4)
         f = berry_green_batch(h,delta=delta,operator=operator)
-    elif use_berry_curvature_mesh(h,mode=mode):
-        f = lambda ks: berry_curvature_mesh(h,ks,dk=dk)
-    else: # a Hamiltonian with its own occupied states
-        f = lambda ks: parallel.pcall(lambda k: berry_curvature(h,k,dk=dk),ks)
+    else:
+        nocc = None # occupied bands of an insulator, to divide the plaquettes
+        if not h.os_gen: # a sector is checked where it is built
+            nocc = require_direct_gap(h,"the Chern number",metal=True)
+        f = lambda ks: berry_curvature_mesh(h,ks,dk=dk,
+                nocc=nocc if automatic_dk else None)
     total,_,_ = qtci_mesh_sum(f,R,2.*np.pi*tolerance,**kwargs)
     c = total/(2.*np.pi*4**R) # normalize so that the integral gives an integer
     if write: open("CHERN.OUT","w").write(str(c)+"\n") # unless write=False
@@ -649,7 +711,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
 
     operator= switches to mode="Green" and gives the operator-weighted
     Berry curvature, the trace of the operator against the Green-function
-    Berry curvature (topologytk.green.berry_green_kfunction). The operator
+    Berry curvature (topologytk.green.berry_green_function). The operator
     is not checked to commute with H: one that commutes gives the
     curvature of each of its sectors, weighted by its eigenvalue. One that
     does not, or whose eigenvalue changes with k (the valley operator of
@@ -664,8 +726,9 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     an insulator. The operator "berry" of h.get_bands() is the curvature at
     fixed positions of the sites.
 
-    delta is the broadening of mode="Green", 1e-3 times the largest
-    hopping of H by default. window and max_waves need mode="Wilson" without
+    delta, for mode="Green", smooths the curvature where the direct gap is
+    below 10*delta, see mesh_chern. It is 1e-3 times the largest hopping of
+    H by default. window and max_waves need mode="Wilson" without
     an operator."""
     mode = berry_mode(mode)
     write = filewrite.resolve(write,True) # the call, else the global switch
@@ -697,7 +760,7 @@ def get_berry_curvature_master(h,dk=None,nk=100,
     if mode=="Green": # build the k -> curvature function once
         check_green_states(h,window=window,max_waves=max_waves)
         if delta is None: delta = scaled_energy(h,1e-3)
-        fgreen = berry_green_kfunction(h,delta=delta,operator=operator)
+        fgreen = berry_green_function(h,delta=delta,operator=operator)
     def fp(ki): # function to compute the Berry curvature
         if parallel.cores == 1:
             if verbose>0: tr.iterate()
@@ -842,21 +905,34 @@ def _center_flow(ts,wfs,wrap=None,write=None):
     return np.array(out).transpose() # transpose the map
 
 
-def _center_steps(wfs):
+def _center_steps(h,ts,ks,wfs,loop=0,pump=1):
     """Change of the sum of the Wannier centers from each loop of states to
     the next one, minus the Berry flux through the strip between them. The
     strip is divided in plaquettes, one per link of the loop, so that a step
-    can be larger than pi"""
-    def links(a,b): # unitary overlaps of the states a with the states b
-        return unitary_part(np.array([uij(x,y) for (x,y) in zip(a,b)]))
+    can be larger than pi, and a plaquette that does not resolve its flux is
+    divided again (topologytk.berry.refined_fluxes)"""
+    def links(a,b): # overlaps of the states a with b, see unitary_links
+        return unitary_links(np.array([uij(x,y) for (x,y) in zip(a,b)]))
+    states = lowest_states(h,len(wfs[0][0]))
+    # half the sides of a plaquette
+    half = np.array([ks[0][1][loop]-ks[0][0][loop],ts[1]-ts[0]])/2.
     out = []
-    lower = links(wfs[0][:-1],wfs[0][1:]) # along the loop
-    for (a,b) in zip(wfs[:-1],wfs[1:]):
-        upper = links(b[:-1],b[1:])
-        side = links(a,b) # from one loop to the next
+    (lower,slower) = links(wfs[0][:-1],wfs[0][1:]) # along the loop
+    for (it,(a,b)) in enumerate(zip(wfs[:-1],wfs[1:])):
+        (upper,supper) = links(b[:-1],b[1:])
+        (side,sside) = links(a,b) # from one loop to the next
         m = lower@side[1:]@dagger(upper)@dagger(side[:-1])
-        out.append(-np.sum(loop_flux(m)))
-        lower = upper
+        phases = loop_phases(m) # one row per plaquette
+        fluxes = np.sum(phases,axis=1)
+        divide = unresolved(np.max(np.abs(phases),axis=1),
+                np.min([slower,supper,sside[1:],sside[:-1]],axis=0))
+        if np.any(divide):
+            corners = np.array(ks[it])[:-1][divide] # the lowest ones
+            centers = corners + half@np.identity(3)[[loop,pump]]
+            fluxes[divide] = refined_fluxes(states,centers,half,
+                    axes=(loop,pump))
+        out.append(-np.sum(fluxes))
+        (lower,slower) = (upper,supper)
     return np.array(out)
 
 
@@ -888,7 +964,7 @@ def chern(h,integration="grid",**kwargs):
     counts the winding of the hybrid Wannier centers, see wannier_winding.
 
     An operator= weights the Berry curvature by an operator, through the
-    Green's function (topologytk.green.berry_green_kfunction). The operator
+    Green's function (topologytk.green.berry_green_function). The operator
     is not checked to commute with H. One that commutes gives the Chern
     number of each of its sectors, weighted by its eigenvalue. One that
     does not gives the integral of the operator-weighted Berry curvature,
@@ -947,24 +1023,42 @@ def wannier_winding(h,nk=30,nt=100,full=True,loop=0,pump=1,kfix=0.,
     The count needs no tracking of the individual centers. Between two
     consecutive t the sum of the centers moves by dphi, minus the Berry flux
     through the strip between the two loops, taken as the sum over its nk-1
-    plaquettes (_center_steps). The sum F of the centers measured from
+    plaquettes, where the ones that do not resolve their flux are divided
+    again (_center_steps). The sum F of the centers measured from
     theta0 in [0,2pi) moves by the same amount, except that it drops by 2pi
     each time a center crosses theta0 upwards and gains 2pi each time one
     crosses it downwards. The count is therefore (F(end) - F(start) - sum of
     dphi)/2pi, and on the closed cycle of full=True the F terms cancel, which
     leaves the total Berry flux over 2pi. theta0 goes in the middle of the
     largest gap between the centers at the two ends, where they are furthest
-    from it. The result is an integer at any nk and nt, and the right one as
-    long as the flux of each state through each plaquette is below pi. The
-    flux concentrates where the gap is small, so a small gap needs a larger
-    nk and nt."""
-    (ts,_,wfs) = _loop_states(h,nk=nk,nt=nt,nocc=nocc,full=full,loop=loop,
+    from it. The result is an integer at any nk and nt, and the right one when
+    the flux of each state through each plaquette is below pi. The flux
+    concentrates where the gap is small, and this is why the plaquettes are
+    divided there. When the occupied bands touch the ones above in the plane,
+    no count is meaningful and this raises."""
+    (ts,ks,wfs) = _loop_states(h,nk=nk,nt=nt,nocc=nocc,full=full,loop=loop,
             pump=pump,kfix=kfix)
+    _require_gap_in_plane(h,"the winding of the Wannier centers",nocc,
+            loop=loop,pump=pump,kfix=kfix)
+    return _count_crossings(h,ts,ks,wfs,full,write=write,loop=loop,pump=pump)
+
+
+def _require_gap_in_plane(h,what,nocc,loop=0,pump=1,kfix=0.):
+    """Raise if the occupied bands, the lowest nocc or the ones below zero
+    energy, touch the bands above them in the plane of the zone spanned by
+    loop and pump"""
+    k0 = np.zeros(3)
+    if h.dimensionality==3: k0[3-loop-pump] = kfix
+    require_direct_gap(h,what,nocc=nocc,axes=[loop,pump],k0=k0)
+
+
+def _count_crossings(h,ts,ks,wfs,full,write=None,loop=0,pump=1):
+    """The count of wannier_winding, from the states of _loop_states"""
     x = _center_flow(ts,wfs,write=write)[1:] # one row per occupied band
     if full: # close the cycle in t
         x = np.concatenate([x,x[:,:1]],axis=1)
         wfs = wfs + wfs[:1]
-    dphi = _center_steps(wfs)
+    dphi = _center_steps(h,ts,ks,wfs,loop=loop,pump=pump)
     theta0 = _largest_gap_center(np.concatenate([x[:,0],x[:,-1]]))
     def F(xt): return np.sum((xt-theta0)%(2.*np.pi)) # measured from theta0
     c = (F(x[:,-1]) - F(x[:,0]) - np.sum(dphi))/(2.*np.pi) # down minus up
@@ -979,28 +1073,29 @@ def _largest_gap_center(thetas):
     return t[i] + gaps[i]/2.
 
 
-def z2_wannier_winding(h,nk=100,nt=100,nocc=None,**kwargs):
+def z2_wannier_winding(h,nk=100,nt=100,nocc=None,loop=0,pump=1,kfix=0.,
+        write=None):
     """Z2 invariant from the Wannier-center flow over half of the Brillouin
     zone: +1 trivial, -1 topological, the parity of wannier_winding with
     full=False (loop, pump and kfix select the plane, as there)
 
     The invariant is defined only when the occupied bands are separated
-    from the ones above by a gap everywhere in the plane. A gap that closes
-    at a point, as at a topological transition, leaves the number of
-    occupied states the same, so the flow still returns +1 or -1; a warning
-    says so (_warn_if_gap_closes). The bands have to be Kramers pairs, so a
-    spinless Hamiltonian and one that breaks time reversal raise.
-    A small gap needs a larger nk and nt, see wannier_winding."""
+    from the ones above by a gap everywhere in the plane. When they touch at
+    a point, as at a topological transition, this raises. The bands have to
+    be Kramers pairs, so a spinless Hamiltonian and one that breaks time
+    reversal raise too.
+    Close to a transition compare two values of nk and nt, see
+    wannier_winding."""
     _require_kramers(h)
-    kfix = kwargs.get("kfix",0.)
     if abs(2.*kfix-round(2.*kfix))>1e-8:
         raise ValueError("time reversal maps the plane at kfix to the one at "
           +"-kfix, so only the planes kfix=0 and kfix=1/2 have a Z2 "
           +"invariant; got kfix="+str(kfix))
-    _warn_if_gap_closes(h,nocc=nocc,loop=kwargs.get("loop",0),
-            pump=kwargs.get("pump",1),kfix=kfix)
-    return 1 - 2*(wannier_winding(h,nk=nk,nt=nt,full=False,nocc=nocc,
-                **kwargs)%2)
+    plane = dict(loop=loop,pump=pump,kfix=kfix)
+    (ts,ks,wfs) = _loop_states(h,nk=nk,nt=nt,nocc=nocc,**plane)
+    _require_gap_in_plane(h,"the Z2 invariant",nocc,**plane)
+    return 1 - 2*(_count_crossings(h,ts,ks,wfs,False,write=write,
+            loop=loop,pump=pump)%2)
 
 
 def _require_kramers(h):
@@ -1033,52 +1128,6 @@ def _require_kramers(h):
           +"number, "+chern)
 
 
-def _min_direct_gap(h,nocc=None,loop=0,pump=1,kfix=0.,n=25):
-    """Smallest direct gap between the occupied bands (the lowest nocc, or
-    the ones below zero energy) and the band above them, over the plane of
-    the Brillouin zone spanned by loop and pump, and the largest energy
-    on the mesh as the scale. A local minimization starts in every valley of
-    an n x n mesh, so a closing between the points of the mesh, as at the K
-    point of a mesh of 25, is found, also when the gap is small in a wider
-    valley. A valley that no point of the mesh sees is missed"""
-    from scipy.optimize import minimize
-    from .kpointstk.kmesh import mesh_valleys
-    dim = h.dimensionality
-    hkgen = h.get_hk_gen()
-    scale = [0.]
-    def gap(q): # q: the two momenta in the plane
-        kv = np.zeros(3)
-        if dim==3: kv[3-loop-pump] = kfix
-        kv[loop] = q[0] ; kv[pump] = q[1]
-        e = np.linalg.eigvalsh(np.array(algebra.todense(hkgen(kv))))
-        scale[0] = max(scale[0],np.max(np.abs(e)))
-        no = nocc if nocc is not None else int(np.sum(e<0.))
-        if no<=0 or no>=len(e): return np.inf # nothing to separate
-        return e[no] - e[no-1]
-    qs = [(a/n,b/n) for a in range(n) for b in range(n)]
-    gaps = np.array([gap(q) for q in qs])
-    out = np.min(gaps)
-    for i in mesh_valleys(gaps,n,2):
-        r = minimize(gap,qs[i],method="Nelder-Mead",
-                options={"xatol":1e-10,"fatol":1e-14,"maxiter":400})
-        out = min(out,r.fun)
-    return out,scale[0]
-
-
-def _warn_if_gap_closes(h,tol=1e-6,**kwargs):
-    """Warn when the direct gap above the occupied bands closes somewhere
-    in the plane, to tol times the energy scale"""
-    if h.dimensionality not in (2,3): return # wannier_centers refuses it
-    g,scale = _min_direct_gap(h,**kwargs)
-    if g<tol*max(scale,1.):
-        import warnings
-        warnings.warn("the gap above the occupied bands closes in the "
-          +"Brillouin zone (the smallest direct gap is "+str(float(g))
-          +"), so the system is at a transition and its Z2 invariant is "
-          +"not defined; the value returned is not meaningful",
-          stacklevel=3)
-
-
 def z2_invariant_3d(h,nk=60,nt=60):
     """Strong and weak Z2 indices nu0;(nu1 nu2 nu3) of a three-dimensional
     time-reversal-symmetric insulator, each 0 or 1
@@ -1096,19 +1145,21 @@ def z2_invariant_3d(h,nk=60,nt=60):
 
     nk, nt: k-points of each Wilson loop and momenta of each half-zone flow
 
-    If the three strong indices disagree the flow was not resolved, or the
-    system has no gap, and this raises rather than picking one."""
+    A direct gap that closes anywhere in the zone raises, and so do three
+    strong indices that disagree, since the flow was then not resolved."""
     if h.dimensionality!=3:
         raise ValueError("the strong and weak Z2 indices need a "
           +"three-dimensional Hamiltonian, and this one has dimensionality "
           +str(h.dimensionality)+"; use z2_invariant in two dimensions")
     _require_kramers(h)
+    require_direct_gap(h,"the Z2 invariant",nk=12) # over the whole zone
     z = np.zeros((3,2),dtype=int) # 1 where the plane k_i=0, 1/2 is odd
     for i in range(3):
         (loop,pump) = [a for a in range(3) if a!=i] # the plane of k_i fixed
         for (j,kfix) in enumerate([0.,0.5]):
-            z[i,j] = wannier_winding(h,nk=nk,nt=nt,full=False,loop=loop,
-                    pump=pump,kfix=kfix)%2
+            (ts,ks,wfs) = _loop_states(h,nk=nk,nt=nt,loop=loop,pump=pump,
+                    kfix=kfix)
+            z[i,j] = _count_crossings(h,ts,ks,wfs,False,loop=loop,pump=pump)%2
     nu0s = (z[:,0]+z[:,1])%2 # the strong index from each direction
     if len(set(nu0s))!=1:
         raise ValueError("the strong Z2 index comes out different from the "
@@ -1128,13 +1179,21 @@ def chern_vector(h,nk=30,nt=100,kfix=0.):
     pumping along b_{i+2}, so that C3 is the Chern number of a layer in the
     (b1,b2) plane with the orientation of the two-dimensional h.get_chern().
     In an insulator it does not depend on kfix; the Hall conductivity of a
-    layered system is set by these three integers."""
+    layered system is set by these three integers. When the occupied bands
+    touch the ones above them anywhere in the zone, as in a Weyl semimetal, the
+    planes have different Chern numbers and this raises; wannier_winding gives
+    the one of a single plane."""
     if h.dimensionality!=3:
         raise ValueError("the Chern vector needs a three-dimensional "
           +"Hamiltonian, and this one has dimensionality "
           +str(h.dimensionality)+"; use h.get_chern() in two dimensions")
-    return tuple(wannier_winding(h,nk=nk,nt=nt,full=True,loop=(i+1)%3,
-                    pump=(i+2)%3,kfix=kfix) for i in range(3))
+    require_direct_gap(h,"the Chern vector",nk=12) # over the whole zone
+    out = []
+    for i in range(3):
+        plane = dict(loop=(i+1)%3,pump=(i+2)%3)
+        (ts,ks,wfs) = _loop_states(h,nk=nk,nt=nt,full=True,kfix=kfix,**plane)
+        out.append(_count_crossings(h,ts,ks,wfs,True,**plane))
+    return tuple(out)
 
 
 
@@ -1155,10 +1214,11 @@ from .topologytk.symmetryeigenvalues import z4_indicator
 def _operator_berry_eigenbasis(hin,k,operator):
     """The two k-derivatives of H(k), in the convention of
     multicell.derivative, short by 2*pi, the eigenvalues, the conjugated
-    eigenvectors as rows, and the operator, for operator_berry and
-    operator_berry_bands. With an operator the derivatives are taken at
-    fixed positions of the sites (topologytk.green.position_derivative), so
-    that the result does not depend on the cell each site is folded into.
+    eigenvectors as rows, the operator and the energy difference below which
+    two states are one level, for operator_berry and operator_berry_bands.
+    With an operator the derivatives are taken at fixed positions of the
+    sites (topologytk.green.position_derivative), so that the result does
+    not depend on the cell each site is folded into.
     Without one every orbital is at the origin of its cell, as in
     berry_curvature"""
     k = np.array(list(k) + [0.]*(3-len(k))) # multicell.derivative needs 3 components
@@ -1175,11 +1235,20 @@ def _operator_berry_eigenbasis(hin,k,operator):
         dhdy = dhdy + position_derivative(hk,x[:,1])/(2.*np.pi)
     (es,ws) = algebra.eigh(hk) # initial waves
     ws = np.conjugate(np.transpose(ws)) # transpose the waves
-    return dhdx,dhdy,es,ws,operator
+    tol = level_tolerance(es,scaled_energy(hin,1.))
+    return dhdx,dhdy,es,ws,operator,tol
 
 
 def operator_berry(hin,k=[0.,0.],operator=None,delta=None,ewindow=None):
     """Calculates the Berry curvature using an arbitrary operator
+
+    The operator O enters through its current J = (O v + v O)/2, as the mean
+    of the curvature with J1 in the place of the velocity v1 and of the one
+    with J2 in the place of v2. This is the antisymmetric part of the
+    response of the current J to the field. It is the same
+    for all the pairs of lattice vectors that describe the crystal, as long
+    as they have the same orientation, and for an O that commutes with H it
+    is O times the Berry curvature.
 
     delta: the regularization of the energy differences, 1e-5 times the
       largest hopping of H by default
@@ -1192,17 +1261,17 @@ def operator_berry(hin,k=[0.,0.],operator=None,delta=None,ewindow=None):
     """
     require_hermitian(hin,"the operator-resolved Berry curvature")
     if delta is None: delta = scaled_energy(hin,1e-5)
-    (dhdx,dhdy,es,ws,operator) = _operator_berry_eigenbasis(hin,k,operator)
+    (dhdx,dhdy,es,ws,operator,tol) = _operator_berry_eigenbasis(hin,k,operator)
     if ewindow is None: # every occupied band contributes
         from .topologytk.operatorberry import berry_curvature as bc90
-        b = bc90(dhdx,dhdy,ws,es,operator,delta) # berry curvature
+        b = bc90(dhdx,dhdy,ws,es,operator,delta,tol) # berry curvature
     else: # restrict the sum to the occupied bands inside the window
         if not callable(ewindow):
             raise TypeError("ewindow must be a callable taking a band energy "
                     "and returning whether to keep that band, and not a "
                     +str(type(ewindow)))
         from .topologytk.operatorberry import berry_curvature_bands as bcb90
-        bs = bcb90(dhdx,dhdy,ws,es,operator,delta) # one value per band
+        bs = bcb90(dhdx,dhdy,ws,es,operator,delta,tol) # one value per band
         keep = np.array([e<=0. and bool(ewindow(e)) for e in es])
         b = np.sum(bs[keep]) # only the selected bands
     return b*np.pi*np.pi*8 # normalize so the sum is 2pi Chern
@@ -1211,12 +1280,14 @@ def operator_berry(hin,k=[0.,0.],operator=None,delta=None,ewindow=None):
 
 def operator_berry_bands(hin,k=[0.,0.],operator=None,delta=None):
     """Calculates the Berry curvature of every band using an arbitrary
-    operator, with delta as in operator_berry"""
+    operator, with delta as in operator_berry. The curvature of a degenerate
+    level is a matrix, without the states of the level in the sum over the
+    other bands, and its bands take the eigenvalues of that matrix"""
     require_hermitian(hin,"the operator-resolved Berry curvature")
     if delta is None: delta = scaled_energy(hin,1e-5)
-    (dhdx,dhdy,es,ws,operator) = _operator_berry_eigenbasis(hin,k,operator)
+    (dhdx,dhdy,es,ws,operator,tol) = _operator_berry_eigenbasis(hin,k,operator)
     from .topologytk.operatorberry import berry_curvature_bands as bcb90
-    bs = bcb90(dhdx,dhdy,ws,es,operator,delta) # berry curvatures
+    bs = bcb90(dhdx,dhdy,ws,es,operator,delta,tol) # berry curvatures
     return (es,bs*np.pi*np.pi*8) # normalize so the sum is 2pi Chern
 
 
@@ -1309,10 +1380,11 @@ def precise_spin_chern(h,delta=None,tol=0.1,nk=None):
 
 from .topologytk.green import berry_green_generator
 from .topologytk.green import berry_green
-from .topologytk.green import berry_green_kfunction
+from .topologytk.green import berry_green_function
 from .topologytk.green import berry_green_mesh,berry_green_batch
 from .topologytk.green import berry_operator
 from .topologytk.green import scaled_energy
+from .operatortk.degenerate import level_tolerance
 
 
 from .topologytk.green import berry_green_rmap_kpoint
@@ -1361,7 +1433,8 @@ from .topologytk.green import dOmega_dE_generator
 def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
                delta=None,operator=None,dk=None,write=None):
   """Map of the energy-resolved Berry curvature dOmega/dE (k,e) at the
-  energy e, with a Green's function broadening delta (5/nk by default),
+  energy e, with a Green's function broadening delta (5/nk times the largest
+  hopping of H by default),
   returned as (kx,ky,b), nk*nk points.
 
   The window is the one of get_berry_curvature_master: with
@@ -1372,10 +1445,10 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
   the Brillouin-zone integral that chern_density returns at the energy e,
   whose integral in energy up to the Fermi level gives the Chern number
   in the limit of a small delta. dk is the finite-difference step in k,
-  min(delta/250, 1e-4) by default"""
+  see topologytk.green.default_dk"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
-  if delta is None: delta = mesh_broadening(nk,2)
+  if delta is None: delta = scaled_energy(h,mesh_broadening(nk,2))
   if reciprocal: R = h.geometry.get_k2K()
   else: R = np.array(np.identity(3))
   if reciprocal and h.dimensionality==2: # whole zones, Cartesian
@@ -1407,12 +1480,13 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
 
 def chern_density(h,nk=10,operator=None,delta=None,dk=None,
         write=None,
-        es=np.linspace(-1.0,1.0,40),exact_at=None,nodes=8):
+        es=None,exact_at=None,nodes=8):
   """Compute the Chern density as a function of the energy, the Brillouin
   zone integral of dOmega/dE at each energy of es, and its cumulative
-  integral. delta is the broadening, 0.02 times the largest hopping of H by
-  default, and dk the finite-difference step in k, min(delta/250, 1e-4) by
-  default.
+  integral from the first one. es is 40 energies between -1 and 1 times the
+  largest hopping of H by default. delta is the broadening, 0.02 times that
+  hopping by default, and dk the finite-difference step in k, see
+  topologytk.green.default_dk.
 
   The broadening delta moves part of the curvature of the states above an
   energy below it, so the cumulative integral inside a gap is below the
@@ -1431,6 +1505,7 @@ def chern_density(h,nk=10,operator=None,delta=None,dk=None,
   write = filewrite.resolve(write,False) # the call, else the global switch
   operator = get_operator(h,operator) # accept a name, matrix or callable
   ks = klist.kmesh(h.dimensionality,nk=nk)
+  if es is None: es = scaled_energy(h,np.linspace(-1.,1.,40))
   cs = np.zeros(es.shape[0]) # initialize
   # dOmega_dE_generator wraps the same berry_green_generator call this used
   # to duplicate inline (with the correct sign convention -- see its
@@ -1455,7 +1530,7 @@ def chern_density(h,nk=10,operator=None,delta=None,dk=None,
   if exact_at is None: return (es,cs,csi)
   from .topologytk.green import dOmega_dE_vertical
   exact_at = np.array(exact_at,dtype=float).reshape(-1)
-  tol = 1e-9*(1.+np.max(np.abs(es))) # rounding of the ends of es
+  tol = 1e-9*np.max(np.abs(es)) # rounding of the ends of es
   if np.min(exact_at)<es[0]-tol or np.max(exact_at)>es[-1]+tol:
       raise ValueError("the energies of exact_at must lie within es, from "
               +str(es[0])+" to "+str(es[-1])+", got "+str(exact_at))

@@ -173,8 +173,9 @@ def loop_occupations(h,T=None):
     LoopOccupations, or None.
 
     None when h carries no filling (h.filling, set by the normal-state
-    mean-field loops at a filling and by set_filling), for a Nambu or a
-    non-Hermitian h, when h changed after its loop so that zero energy no
+    mean-field loops at a filling and by set_filling), for a Nambu h (whose
+    readouts take them from its electrons, see normal_state) or a
+    non-Hermitian one, when h changed after its loop so that zero energy no
     longer holds the charge, and when no level is partly filled, so that
     the reader computes the same occupations alone. It diagonalizes the
     mesh of the loop once, eigenvalues only"""
@@ -188,6 +189,47 @@ def loop_occupations(h,T=None):
     if T_loop is None: T_loop = 0.
     es = eigenvalues(h,nk=nk)
     return build_occupations(es,filling,T_loop=T_loop,T=T)
+
+
+def normal_state(h):
+    """The normal state that a Nambu h without pairing doubles, its electron
+    block, with what h carries of the loop, or None for any other h.
+
+    Without a pairing the electrons and the holes do not mix, so h is the
+    same state as its electron block, the holes being the electrons that
+    are missing. But a level at the Fermi energy meets its own hole there,
+    both at zero energy, and the eigenvectors of h are then any mixture of
+    the two. So the fraction of a partly filled level cannot be given to
+    the states of h, and the readouts take it from the electrons alone"""
+    if not h.has_eh or h.non_hermitian: return None
+    from ..spectrum import _is_paired
+    if _is_paired(h): return None
+    h0 = h.copy()
+    h0.remove_nambu()
+    return h0
+
+
+def partly_filled_normal_state(h,T=None):
+    """The normal_state of h and its loop_occupations at T when a level of it
+    is partly filled, and (None,None) otherwise"""
+    if getattr(h,"filling",None) is None: return None,None
+    h0 = normal_state(h)
+    ref = None if h0 is None else loop_occupations(h0,T)
+    return (None,None) if ref is None else (h0,ref)
+
+
+def nambu_density_matrix(dm):
+    """The density matrices {d: matrix} of the Nambu doubling of a normal
+    state without pairing, from the ones of the normal state. The matrix
+    minus one half is odd in H, so it doubles as H does"""
+    from ..superconductivity import build_eh
+    out = dict()
+    for (d,m) in dm.items():
+        half = 0. if np.any(d) else 0.5 # the anticommutator, in the cell
+        m = np.asarray(m) - half*np.identity(len(m))
+        m = np.asarray(build_eh(m,is_sparse=False))
+        out[d] = m + half*np.identity(len(m))
+    return out
 
 
 def _same_mesh(h,nk1,nk2):
@@ -260,11 +302,12 @@ def simplex_energy(h,nk=None,fermi=0.):
     The energy is the one below fermi whatever charge this is, so a
     Hamiltonian of the same cell whose terms changed after the loop keeps
     the integration. The Nambu state made from a normal state does not
-    (superconductivity.turn_nambu ends the record of the loop), and a
-    supercell has other simplices, or none (a "qtci" loop whose mesh is no
-    longer the same in every direction, see _has_simplices). Their energies
-    differ from the one of h by the error of the quadrature, unless all of
-    them are summed over the same points"""
+    (superconductivity.turn_nambu ends the record of the loop). A supercell
+    along the lattice vectors has the same energy, as long as it keeps the
+    mesh of the loop. A tilted one has another mesh, and a "qtci" loop has no
+    simplices in a supercell whose mesh is not the same in every direction,
+    see _has_simplices. Their energies differ from the one of h by the error
+    of the quadrature, unless all of them are summed over the same points"""
     if getattr(h,"integration",None) not in _SIMPLEX: return None
     if h.non_hermitian or h.dimensionality==0: return None
     loop_nk = _loop_mesh(h) if nk is None else h.nk
@@ -322,15 +365,19 @@ def loop_simplex(h,T=None,nk=None):
         tol = max(tol,_qtci_tolerance(h))
         from ..qtcitk.densitymatrix_qtci import loop_exponent, _energies
         R = loop_exponent(h,nk)
-        n,es = 2**R,_energies(h,R,_qtci_tolerance(h))[0]
-    else: n,es = nk,simplexdm._Mesh(h,nk).energies()
+        n,out = 2**R,_energies(h,R,_qtci_tolerance(h))
+        es,corners = out[0],out[4]
+    else:
+        mesh = simplexdm._Mesh(h,nk)
+        n,es,corners = nk,mesh.energies(),mesh.corners
+    es = corners.to_corners(es)
     def count(mu,T): # electrons per state
         return simplexdm.simplex_charge(h.dimensionality,n,es,mu=mu,
-                T=T)/es.shape[1]
+                T=T,simplex_mesh=corners.simplices)/es.shape[1]
     if abs(count(0.,T_loop)-filling)>tol: return None
     if T==T_loop or not held: mu = 0.
     else: mu = simplexdm.fermi_from_energies(h.dimensionality,n,es,filling,
-            T=T,scale=scaled_energy(h,1.))
+            T=T,scale=scaled_energy(h,1.),simplex_mesh=corners.simplices)
     return nk,mu,count(mu,T)
 
 

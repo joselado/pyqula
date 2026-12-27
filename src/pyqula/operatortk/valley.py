@@ -2,6 +2,7 @@ import numpy as np
 from .. import algebra
 from .. import check
 from .sharpen import get_sharpen
+from ..peierls import add_phase_of
 
 
 def valley_coupling(g):
@@ -46,6 +47,7 @@ def get_valley(h,delta=None,**kwargs):
   ho.turn_multicell()
   ho.clean() # set to zero
   ho.add_modified_haldane(valley_coupling(h.geometry)) # tau_z
+  add_phase_of(ho,h) # with an orbital field
   hkgen = ho.get_hk_gen() # get generator for the hk Hamiltonian
   sharpen = get_sharpen(delta=delta) # renormalize eigenvalues to +-1
   if h.dimensionality==0: return sharpen(hkgen(None)) # return a matrix

@@ -14,6 +14,8 @@ def sum_geometries(g1,g2):
         g.r = np.concatenate([g1.r,g2.r])
         drop_fractional(g) # the ones of g1 only
         g.r2xyz()
+        # an atom without a label leaves the sum without sublattice
+        g.has_sublattice = g1.has_sublattice and g2.has_sublattice
         if g.has_sublattice:
             g.sublattice = np.concatenate([g1.sublattice,g2.sublattice])
             # the labels of three sublattices are still 0,1,2 in the sum

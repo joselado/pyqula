@@ -77,7 +77,7 @@ def _residual_at_q(U, q, nf):
 
 
 def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
-        nk=60, delta=0.05, T=None, hybridization_scale=1.0):
+        nk=60, delta=None, T=None, hybridization_scale=1.0):
     """Transverse spin susceptibility of the local moments of a Kondo
     lattice mean field, the response in which S^+ creates the excitation
     (arXiv:2302.09701, see the module docstring). Between the moments i
@@ -110,7 +110,8 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
         function of q (the three reduced coordinates) that returns one of
         them. None, the default, is the bare mean-field response.
     nk: k-mesh of the bubble for each periodic direction.
-    delta: broadening of the frequency. Pairs of states closer than about
+    delta: broadening of the frequency, by default 0.05 times the largest
+        hopping of the conduction electrons. Pairs of states closer than about
         delta lose their part of the static response, so for a metal the
         response at zero frequency needs delta well below T: for a chain
         with T=0.02 and q=0.1, delta=0.05 gives a quarter of it. An
@@ -132,6 +133,7 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
     pairs = pairstk.get_pairs(h, what)
     T = mean_field_temperature(h, T, None) # None: T=delta downstream
     energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
+    if delta is None: delta = pairstk.scaled_energy(h, pairs, 0.05)
     if delta <= 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "frequency; got "+str(delta))

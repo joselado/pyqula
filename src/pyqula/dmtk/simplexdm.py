@@ -121,13 +121,22 @@
 # factor 100 to 4000, and left the magnetization of a ferromagnet
 # unchanged, as it has to. So it is on by default (bloechl_default).
 #
+# The bands are ordered by energy inside each sector of H that never mixes with
+# the others (dostk/bandsectors.py), in the Fermi level, the weights and the
+# band energy, as in the response functions. The two spins of a collinear magnet
+# with the splitting D cross, and only when both follow the crossing the moment
+# is D times the transverse response at q=0, which is the Goldstone mode of the
+# mean field. A supercell has then the density matrix of its crystal.
+#
 # The weights are averaged over degenerate multiplets at each k before the
 # contraction, which is the same as averaging the projector over the
 # multiplet, as in dostk/simplexdos.py, so the result does not depend on
-# the basis that eigh picks inside a multiplet. As in the simplex DOS, the
-# bands are ordered by energy at each k, so two bands that cross are
+# the basis that eigh picks inside a multiplet. The weights of two levels that
+# nearly touch at a mesh point, as at a Dirac point opened by a small field,
+# go continuously to this average (dostk/bandtouching.py), so the density
+# matrix is linear in the field. Two bands of one sector that touch are
 # interpolated with a kink, which costs an error of order one in a window
-# of width of order v/nk around the crossing.
+# of width of order v/nk around the touching.
 #
 # For a Bogoliubov-de Gennes (Nambu) Hamiltonian the triangle reduces to
 # the step density matrix of exact diagonalization on the same mesh. The
@@ -147,6 +156,8 @@
 # (scftk.superscf.BdGFermiLevel). The band energy is the electronic one,
 # (sum_{E<0} E_BdG + Tr h_e)/2, as in spectrum.total_energy.
 # qtcitk/densitymatrix_qtci.py does the same on its reconstructed mesh.
+from functools import cached_property
+
 import numpy as np
 from numba import jit, prange
 
@@ -399,22 +410,6 @@ def _simplex_weights_jit(sim,es,mu,T,bcoef,gx,gw,tbreaks,out):
                 for j in range(p): out[it,n,perm[j]] = w[j]
 
 
-@jit(nopython=True,parallel=True,cache=True)
-def _multiplet_average_real(es,w,tol):
-    """replace w[k,n] by its mean over the degenerate multiplet of n"""
-    for ik in prange(es.shape[0]):
-        nb = es.shape[1]
-        i = 0
-        while i<nb:
-            j = i+1
-            while j<nb and es[ik,j]-es[ik,j-1]<tol: j += 1
-            if j-i>1:
-                acc = 0.
-                for m in range(i,j): acc += w[ik,m]
-                for m in range(i,j): w[ik,m] = acc/(j-i)
-            i = j
-
-
 # ------------------------------------------------------------ charge and DOS
 #
 # The Fermi search needs the charge N(mu) and its derivative, the density
@@ -563,6 +558,32 @@ def simplex_weights(dim,nk,es,mu=0.,T=0.,bloechl=False,simplex_mesh=None):
     return w.reshape(es.shape)*frac
 
 
+def state_weights(dim,nk,es,mu=0.,T=0.,bloechl=False,corners=None,
+        tol=0.,groups=None,at_corners=False):
+    """The weights of simplex_weights as they multiply the states of each
+    k-point: averaged over the levels closer than tol, and with the
+    difference between two levels that nearly touch reduced to the part of
+    the star that their states represent (dostk/bandtouching.py). The sum at
+    each k-point, and so the charge, is the one of simplex_weights.
+
+    corners is the bandsectors.MeshCorners of the mesh when its bands es are
+    ordered by sectors, None for bands ordered by energy. at_corners=True keeps
+    the weights of the corners of a closed mesh apart, w[c,n] with the bands of
+    each corner, for an operator that is not periodic. groups as in
+    bandtouching.average_weights"""
+    from ..dostk.bandsectors import MeshCorners
+    from ..dostk.bandtouching import average_weights
+    if corners is None: corners = MeshCorners(dim,nk)
+    es = np.ascontiguousarray(es,dtype=np.float64)
+    w = simplex_weights(dim,nk,corners.to_corners(es),mu=mu,T=T,
+            bloechl=bloechl,simplex_mesh=corners.simplices)
+    if at_corners: w = corners.split_points(w)
+    else: w = corners.to_points(w)[:,:,None]
+    average_weights(corners,es,w,tol,mu,0. if T is None else abs(T),
+            groups=groups)
+    return corners.join_corners(w) if at_corners else w[:,:,0]
+
+
 def simplex_charge(dim,nk,es,mu=0.,T=0.,simplex_mesh=None):
     """Electrons per unit cell at chemical potential mu and temperature T,
     the sum of simplex_weights without forming them"""
@@ -614,7 +635,10 @@ def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None,scale=1.):
     within the cutoff of the Fermi function (tcut T, zero at T=0), and the
     DOS is exactly zero there. A level on such an interval that holds the
     charge returns its middle, which is the middle of the gap between the
-    vertex energies on each side, at every T. simplex_mesh as in
+    vertex energies on each side, at every T. At T=0 a flat simplex (a flat
+    band, or a triangle with its corners at one energy by symmetry) is a jump
+    of N. No level holds a charge inside the jump, and the side with the
+    closest charge is returned. simplex_mesh as in
     simplex_weights. scale is the energy scale of the Hamiltonian,
     topologytk.green.scaled_energy(h,1.), for the tolerances of the search"""
     from ..filling import check_filling
@@ -629,6 +653,7 @@ def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None,scale=1.):
     if target>=nb: return emax+pad
     sim,frac = _simplices(dim,nk,simplex_mesh)
     tol = 1e-12*nb
+    rtol = 1e-9*nb # charge of a step that has converged
     L = _tbreaks[-1]*T # beyond L the Fermi function is a step
     lo,hi = emin-pad,emax+pad # N(lo) = 0 and N(hi) = nb, exactly
     xtol = 1e-14*max(scale,abs(emax)+abs(emin)) # bracket width that stops
@@ -651,13 +676,24 @@ def fermi_from_energies(dim,nk,es,filling,T=0.,simplex_mesh=None,scale=1.):
         elif r==0.: return mu
         step = r/d if d>0. else 0.
         new = mu-step
-        if d>0. and lo<new<hi and abs(step)<=0.5*abs(dxold): # Newton
-            dxold = step
-            if abs(step)<=xstop: return new
+        newton = d>0. and lo<new<hi and abs(step)<=0.5*abs(dxold)
+        # a simplex that is flat to rounding has a DOS of about 1e16, which
+        # makes the step small with the charge still wrong
+        if newton and abs(step)<=xstop:
+            if abs(r)<=rtol: return new
+            newton = False
+        if newton: dxold = step
         else: # bisection
             dxold = 0.5*(hi-lo)
             new = lo+dxold
-            if hi-lo<=xtol: return new
+            if hi-lo<=xtol:
+                if abs(r)<=rtol: return new
+                # N jumps over the charge here, on a flat simplex: the side
+                # with the closest charge, clear of the flat level
+                sides = (lo-xtol,hi+xtol)
+                miss = [abs(_charge_and_dos(sim,frac,es,x,T)[0]-target)
+                        for x in sides]
+                return sides[int(np.argmin(miss))]
         mu = new
     raise RuntimeError("the simplex Fermi search did not converge in 200 "
             "steps, target charge "+str(target)+", last level "+str(mu))
@@ -682,13 +718,22 @@ max_memory_gb = 2. # eigenvectors of the whole mesh kept above this are
 
 class _Mesh():
     """Band energies (and eigenvectors) of h on the uniform mesh, computed
-    in batches; ndiag counts the diagonalizations"""
+    in batches; ndiag counts the diagonalizations.
+
+    The bands are ordered by energy inside each sector of h that never mixes
+    with the others (dostk/bandsectors.py), as in the response of
+    chitk/simplexchi.py: the two spins of a collinear magnet cross, and its
+    moment and its transverse response only agree when both follow the
+    crossing. corners are the corners of the cells, whose bands can be in
+    another order. For a Bogoliubov-de Gennes h all the bands are ordered by
+    energy, since its triangle is the step of exact diagonalization"""
     def __init__(self,h,nk,batch=2**14):
+        from ..dostk.simplexdos import uniform_mesh
         h = h.get_dense()
+        self.h = h
         self.hkgen = h.get_hk_gen()
         self.dim = h.dimensionality
         self.nk = nk_per_direction(nk,self.dim)
-        from ..dostk.simplexdos import uniform_mesh
         self.ks = uniform_mesh(self.dim,nk)
         self.n = h.intra.shape[0]
         # a batch holds a few arrays of n^2 numbers per k-point (the Bloch
@@ -697,25 +742,27 @@ class _Mesh():
         # k-points held about 4 GB at n = 64
         self.batch = max(1,min(batch,2**22//(self.n*self.n)))
         self.ndiag = 0
-    def _hk(self,ks):
-        from ..dostk.simplexdos import _hk_batch
-        return _hk_batch(self.hkgen,ks)
-    def energies(self):
-        from ..htk.eigenvectors import peigvalsh
+    @cached_property # the density matrix takes the ones of the Fermi search
+    def bands(self):
+        from ..dostk.bandsectors import BandSectors
+        return BandSectors(self.h,split=not self.h.has_eh)
+    @cached_property
+    def corners(self): return self.bands.corners(self.nk)
+    def _pairs(self,ks,vectors=True):
         parallel.set_num_threads()
-        out = []
-        for i0 in range(0,len(self.ks),self.batch):
-            out.append(peigvalsh(self._hk(self.ks[i0:i0+self.batch])))
-        self.ndiag += len(self.ks)
-        return np.concatenate(out)
-    def eigenpairs(self):
-        """yields (i0, es, U) per batch"""
-        from ..htk.eigenvectors import parallel_diagonalization
-        parallel.set_num_threads()
-        for i0 in range(0,len(self.ks),self.batch):
-            es,U = parallel_diagonalization(self._hk(self.ks[i0:i0+self.batch]))
+        for i0 in range(0,len(ks),self.batch):
+            es,U = self.bands.diagonalize(ks[i0:i0+self.batch],vectors,
+                    coupled=True)
             self.ndiag += len(es)
             yield i0,es,U
+    def energies(self):
+        return np.concatenate([es for (_,es,_) in self._pairs(self.ks,False)])
+    def eigenpairs(self):
+        """yields (i0, es, U) per batch"""
+        return self._pairs(self.ks)
+    def states(self,ks):
+        """the eigenvectors U[k,i,n] at the k-points ks"""
+        return np.concatenate([U for (_,_,U) in self._pairs(ks)])
     def fits(self):
         """whether the eigenvectors of the whole mesh fit in max_memory_gb"""
         return len(self.ks)*self.n*self.n*16 <= max_memory_gb*1e9
@@ -780,7 +827,6 @@ def get_fermi4filling(h,filling,nk=20,T=0.,keep_mesh=False):
     # the mesh is kept only when the next get_dm can recognize h, which it
     # does on the Bloch matrices; without them nothing is stored
     data = mesh.bloch_data() if keep_mesh else None
-    smesh = _simplices(mesh.dim,nk) if data is not None else None
     stored = None
     if data is not None and mesh.fits(): # the eigenpairs, for get_dm
         stored = []; es_all = []
@@ -789,20 +835,22 @@ def get_fermi4filling(h,filling,nk=20,T=0.,keep_mesh=False):
         es = np.concatenate(es_all)
     else: es = mesh.energies()
     from ..topologytk.green import scaled_energy
-    mu = fermi_from_energies(mesh.dim,nk,es,filling,T=T,simplex_mesh=smesh,
-            scale=scaled_energy(h,1.))
+    corners = mesh.corners
+    mu = fermi_from_energies(mesh.dim,nk,corners.to_corners(es),filling,T=T,
+            simplex_mesh=corners.simplices,scale=scaled_energy(h,1.))
     if data is not None:
         _last_search = dict(nk=mesh.nk,dim=mesh.dim,batch=mesh.batch,
                 bloch=(data[0].copy(),data[1].copy()),es=es,U=stored,
-                simplex_mesh=smesh)
+                bands=mesh.bands,corners=corners)
     return mu
 
 
 def _take_search(mesh):
-    """(band energies, eigenvectors per batch or None, simplices) of the
+    """(band energies, eigenvectors per batch or None) of the
     last Fermi search that kept its mesh, when the Hamiltonian of mesh is
     the searched one plus a constant times the identity on the same mesh;
-    None otherwise. The record is forgotten either way"""
+    None otherwise. mesh then takes the sectors and the simplices of the
+    search. The record is forgotten either way"""
     global _last_search
     last, _last_search = _last_search, None
     if last is None: return None
@@ -810,7 +858,8 @@ def _take_search(mesh):
         return None
     c = identity_shift(mesh.bloch_data(),last["bloch"])
     if c is None: return None
-    return last["es"]+c,last["U"],last["simplex_mesh"]
+    mesh.bands,mesh.corners = last["bands"],last["corners"]
+    return last["es"]+c,last["U"]
 
 
 def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
@@ -838,10 +887,9 @@ def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
     n = mesh.n
     searched = _take_search(mesh) # the mesh of the Fermi search of h
     if searched is not None: # h is the searched one, shifted
-        es,stored,smesh = searched
+        es,stored = searched
         del searched
     else:
-        smesh = None # built by simplex_weights
         stored = [] if mesh.fits() else None
         es_all = []
         for i0,es,U in mesh.eigenpairs():
@@ -851,12 +899,12 @@ def get_dm(h,ds,nk=20,T=0.,bloechl=None,counted=False,shell=None):
     keep = stored is not None # else a second pass for the eigenvectors
     nkp = len(mesh.ks)
     if shell is not None and not shell.start(h,T,nkp): shell = None
-    w = simplex_weights(mesh.dim,nk,es,mu=0.,T=T,bloechl=bloechl,
-            simplex_mesh=smesh)
-    smesh = None # not held during the contraction
     from ..dostk.simplexdos import _degeneracy_tol
     from ..topologytk.green import scaled_energy
-    _multiplet_average_real(es,w,_degeneracy_tol(es,scaled_energy(h,1.)))
+    w = state_weights(mesh.dim,nk,es,T=T,bloechl=bloechl,
+            corners=mesh.corners,groups=mesh.bands.groups,
+            tol=_degeneracy_tol(es,scaled_energy(h,1.)))
+    mesh.corners = None # the simplices are not held during the contraction
     dvecs = np.array(ds,dtype=np.float64).reshape(len(ds),3)
     def build(w):
         """the density matrix of the weights w, which also hands the
@@ -926,20 +974,22 @@ def occupied_states(h,nk=20,T=0.,mu=0.,bloechl=None):
     chemical potential mu, for an expectation value whose operator depends
     on k, sum_kn w[k,n] <U_kn|A(k)|U_kn>. A(k) can differ between the two
     ends of the Brillouin zone, as the unfolding projector of a supercell
-    does, so each simplex takes its own corners (dostk.simplexdos.closed_mesh).
+    does, so each simplex takes its own corners (dostk.bandsectors.MeshCorners).
     With a periodic A(k) the two ends add up to the weight of get_dm"""
     check_hamiltonian(h,"the sum over the occupied states")
     if bloechl is None: bloechl = bloechl_default
-    from ..dostk.simplexdos import closed_mesh, _degeneracy_tol
+    from ..dostk.simplexdos import _degeneracy_tol
     from ..topologytk.green import scaled_energy
     mesh = _Mesh(h,nk)
-    mesh.ks,smesh = closed_mesh(mesh.dim,nk)
     es = mesh.energies()
-    w = simplex_weights(mesh.dim,nk,es,mu=mu,T=T,bloechl=bloechl,
-            simplex_mesh=smesh)
-    _multiplet_average_real(es,w,_degeneracy_tol(es,scaled_energy(h,1.)))
-    for i0,_,U in mesh.eigenpairs():
-        yield mesh.ks[i0:i0+len(U)],U,w[i0:i0+len(U)]
+    corners = mesh.bands.corners(nk,closed=True)
+    w = state_weights(mesh.dim,nk,es,mu=mu,T=T,bloechl=bloechl,
+            corners=corners,groups=mesh.bands.groups,
+            tol=_degeneracy_tol(es,scaled_energy(h,1.)),at_corners=True)
+    ks = corners.ks
+    for i0 in range(0,len(ks),mesh.batch):
+        k = ks[i0:i0+mesh.batch]
+        yield k,mesh.states(k),w[i0:i0+len(k)]
 
 
 def band_energy(h,nk=20,bloechl=None,mu=0.):
@@ -955,7 +1005,8 @@ def band_energy(h,nk=20,bloechl=None,mu=0.):
     if bloechl is None: bloechl = bloechl_default
     mesh = _Mesh(h,nk)
     e = band_energy_from_energies(mesh.dim,nk,mesh.energies(),
-            bloechl=bloechl,mu=mu)
+            bloechl=bloechl,mu=mu,corners=mesh.corners,
+            groups=mesh.bands.groups)
     if h.has_eh:
         from .. import operators, algebra
         pe = np.array(algebra.todense(operators.get_electron(h)))
@@ -964,10 +1015,9 @@ def band_energy(h,nk=20,bloechl=None,mu=0.):
     return e
 
 
-def band_energy_from_energies(dim,nk,es,bloechl=True,simplex_mesh=None,
-        mu=0.):
+def band_energy_from_energies(dim,nk,es,bloechl=True,mu=0.,**kwargs):
     """band_energy from the band energies es[k,n] of the uniform nk^dim
-    mesh (row-major, as klist.kmesh). simplex_mesh as in simplex_weights"""
-    w = simplex_weights(dim,nk,es,mu=mu,T=0.,bloechl=bloechl,
-            simplex_mesh=simplex_mesh)
+    mesh (row-major, as klist.kmesh). The weights are the ones of the density
+    matrix, and kwargs the arguments of state_weights"""
+    w = state_weights(dim,nk,es,mu=mu,T=0.,bloechl=bloechl,**kwargs)
     return float(np.sum(w*es))

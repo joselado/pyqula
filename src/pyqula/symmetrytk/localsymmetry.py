@@ -5,15 +5,22 @@ import jax
 import jax.numpy as jnp
 from jax import jit
 from jax import grad
+from jax.scipy.special import xlogy
 gpu.apply() # follow the package-wide CPU/GPU switch, see pyqula/gpu.py
 
 
 def generate_permutation(H,nk=20,error=1e-5,only_permutation=True):
-    """Return all the symmetries of a Hamiltonian that arise from permuting
-    sites"""
+    """Return a symmetry of the Hamiltonian H, a real matrix U that commutes
+    with H(k) at nk random momenta, found from a random start, or the
+    identity when the search finds none. With only_permutation=True it is a
+    permutation of the sites. The error of the commutator is measured in
+    units of the largest hopping of H"""
     ks = np.random.random((nk,3)) # generate random kpoints
     hk = H.get_hk_gen() # get the function generator
-    ms = [hk(k) for k in ks] # generate all the matrices
+    from ..multicell import energy_unit
+    from ..algebra import todense
+    unit = energy_unit(H) # so that error does not depend on the unit
+    ms = [np.array(todense(hk(k)))/unit for k in ks] # generate all the matrices
     n = ms[0].shape[0] # size of the matrix
     U = np.random.random((n,n)) - 0.5 # random matrix
     Ua = U.reshape(n*n) # make square
@@ -34,10 +41,13 @@ def generate_permutation(H,nk=20,error=1e-5,only_permutation=True):
     result = minimize(fun,Ua,tol=tol,jac=jac_fun,method="CG")
     Ua = result.x
     U = Ua.reshape((n,n))
-    if only_permutation:  U = np.round(U,2) # round
-    if fun(Ua)>error:
-        U = np.identity(U.shape[0]) # overwrite
-        print("Error",fun(Ua),", returning identity")
+    # the error is even in each row of U, so the search can return a matrix
+    # with entries -1. The permutation is its modulus, checked below
+    if only_permutation: U = np.round(np.abs(U),2)
+    err = max(fun(Ua),fun(U.reshape(n*n)))
+    if not err<=error:
+        U = np.identity(n) # overwrite
+        print("Error",err,", returning identity")
 #    print(np.round(U,2),fun(Ua))
     return U # return the matrix
 
@@ -73,7 +83,7 @@ def error_commute_and_permutation(Ua,ms):
     # now error from not being a permutation
     for iu in U:
         iu2 = iu*iu
-        erri = jnp.sum(iu2*jnp.log(iu2))
+        erri = jnp.sum(xlogy(iu2,iu2)) # zero for an entry 0 or 1
         err = err + erri*erri
     return err.real
 

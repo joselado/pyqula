@@ -330,13 +330,13 @@ def TMDC_MX2(soc=0.0,cdw=0.0,g=None,tij=[1.0],
 def triangular_pi_flux(g=None,**kwargs):
     """Return the pi-flux Hamiltonian of the triangular lattice: zero flux
     through the up triangles and pi through the down ones, so pi through
-    each primitive cell, on a cell of two sites. Both fluxes are invariant
-    under time reversal, and the two bands touch at two Dirac points at
-    zero energy.
+    each primitive cell, on a cell of twice the sites of g, the one-site
+    lattice by default. Both fluxes are invariant under time reversal, and
+    the bands touch at Dirac points at zero energy.
 
     The hoppings of phase_C3 carry phases of +-pi/2 that put -pi/2 and
     +pi/2 through the two kinds of triangle; a uniform field of one flux
-    quantum through the two-site cell, pi/2 per triangle, brings them to 0
+    quantum through every two sites, pi/2 per triangle, brings them to 0
     and pi. The hoppings are complex in this gauge, the fluxes are not."""
     if g is None: # no geometry given
         g = geometry.triangular_lattice() # geometry of a triangular lattice
@@ -345,7 +345,8 @@ def triangular_pi_flux(g=None,**kwargs):
     h = g.get_hamiltonian(mgenerator=ft,is_multicell=True,**kwargs) # return the Hamiltonian
     # it used to call add_peierls(2*pi/sqrt(3)), a field 2 pi times too
     # large whose gauge is not periodic on the cell
-    h.add_periodic_peierls(1) # pi/2 per triangle
+    # one flux quantum per two sites, pi/2 per triangle
+    h.add_periodic_peierls(len(g.r)//2)
     return h
 
 

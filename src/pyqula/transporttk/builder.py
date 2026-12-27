@@ -1,5 +1,5 @@
 from ..heterostructures import create_leads_and_central_list
-from ..heterostructures import Heterostructure
+from ..heterostructures import Heterostructure,default_broadening
 from ..algebra import dagger
 import numpy as np
 
@@ -41,6 +41,7 @@ def build(left=None,right=None,central=None,**kwargs):
           hout.build_kwargs = kwargs # passed on to the 1D junction at each k
           hout.dimensionality = 2 # two dimensional
           hout.has_eh = h1.has_eh # as the slices at each k
+          hout.delta = default_broadening(hout)
           # hout.generate(k) builds the 1D junction at each k from these,
           # see junction_at_k
           return hout
@@ -70,6 +71,7 @@ def build(left=None,right=None,central=None,**kwargs):
             HT.central_geometries = [h1.geometry]
             HT.right_intra = h1.intra
             HT.right_coupling = dagger(HT.left_coupling)
+            HT.delta = default_broadening(HT)
             return HT
         raise NotImplementedError("this combination of lead dimensionalities "
                 "is not implemented; the leads must both be 1d, both be 2d, "
@@ -131,8 +133,7 @@ class SiteJunction(Heterostructure):
 # selfenergies and the Green's functions of a 1D junction read
 slice_settings = ("delta","scale_lc","scale_rc",
                   "extra_delta_left","extra_delta_right","extra_delta_central",
-                  "use_minimal_selfenergy","minimal_selfenergy_gamma",
-                  "interpolated_selfenergy","selfgen")
+                  "use_minimal_selfenergy","minimal_selfenergy_gamma")
 
 
 class PreparedSlices():

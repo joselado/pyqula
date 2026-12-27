@@ -90,7 +90,7 @@ def _tf_per_site(tf, J, h, sites):
 
 
 def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
-        delta=1e-2, T=None, site=None, ne=400, emax=None, return_parts=False):
+        delta=None, T=None, site=None, ne=400, emax=None, return_parts=False):
     """Cotunneling differential conductance dI/dV of a Kondo lattice mean
     field, resolved by Kondo pair.
 
@@ -122,7 +122,8 @@ def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
         (h.nk), and 20 for a Hamiltonian that does not come from a loop.
         Another nk is read as given, a finer mesh for a smoother spectrum,
         since dI/dV is a density of states of the converged H(k).
-    delta: Lorentzian broadening of the levels, in the units of h.
+    delta: Lorentzian broadening of the levels, in the units of h. Default:
+        0.01 times the largest hopping of the conduction electrons.
     T: temperature of the thermal broadening, with kB=1. Each level is the
         Lorentzian averaged with -df/dw in closed form
         (thermal.thermal_lorentzian), so dI/dV at one energy does not depend
@@ -147,6 +148,7 @@ def cotunneling_didv(h, energies=None, tc=1.0, tf=1.0, J=None, nk=None,
     if nk is None: # the mesh of the loop, a finer one only if asked for
         nk = getattr(h, "nk", None)
         if nk is None: nk = 20
+    if delta is None: delta = pairstk.scaled_energy(h, pairs, 1e-2)
     if delta <= 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "levels; got "+str(delta))

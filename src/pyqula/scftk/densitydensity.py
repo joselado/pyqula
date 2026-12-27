@@ -11,7 +11,7 @@ import time
 import os
 import warnings
 from ..multicell import energy_unit
-from .convergence import loop_tol
+from .convergence import loop_tol,loop_temperature,largest_coupling
 from .. import filesystem as fs
 from .. import densitymatrix
 from copy import copy, deepcopy
@@ -389,15 +389,16 @@ def require_hermitian(h,what):
 
 
 def refuse_embedding(h,what):
-    """Refuse an Embedding in a mean-field backend that diagonalizes the
+    """Refuse an Embedding in a mean-field backend what that works on the
     Bloch Hamiltonian, which an embedded cell does not have: its density
     matrix is the contour integral of its Green's function"""
     from ..embedding import Embedding
     if isinstance(h,Embedding):
-        raise NotImplementedError(what+" diagonalizes the Bloch "
+        raise NotImplementedError(what+" works on the Bloch "
                 "Hamiltonian, and an embedded cell has none; use the "
-                "default integration=\"ed\" without use_jax, which takes the "
-                "density matrix of the embedding")
+                "default integration=\"ed\", without use_jax "
+                "or collinear, which takes the density matrix of the "
+                "embedding")
 
 
 def loop_band_energy(h):
@@ -425,8 +426,9 @@ def _get_dm_ed(h,v,nk=None,tolerance=None,shell=None,**kwargs):
     # an Embedding has no Bloch matrices to accumulate: it gives its own
     # density matrix, the contour integral of its Green's function
     if not h.has_eh and isinstance(v,dict) and not isinstance(h,Embedding):
-        from ..densitymatrix import full_dm_accumulate_sparse, delta_dm
-        T = kwargs.pop("T",delta_dm) # the energy smearing
+        from ..densitymatrix import full_dm_accumulate_sparse, default_smearing
+        T = kwargs.pop("T",None) # the energy smearing
+        if T is None: T = default_smearing(h)
         if T==0.: T = 1e-15 # as densitymatrix.full_dm does
         pairs = dm_sparse_pairs(v,ds,h.intra.shape[0],
                 has_spin=h.has_spin)
@@ -757,7 +759,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         load_mf=False,compute_cross=True,compute_dd=True,verbose=1,
         compute_anomalous=True,compute_normal=True,info=False,
         maxiter=1000,
-        T=1e-7, # temperature
+        T=None, # temperature, see convergence.loop_temperature
         integration="ed", # one of get_integration_names()
         tolerance=1e-6, # qtci-only: crossinterpolate2 convergence tolerance
         callback_h=None,fermi_level=None,dm_and_fermi=None,write=None,
@@ -800,8 +802,11 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     applied to the density matrix before the mean field is built from it,
     and only there: scf.dm stays the density matrix of the Hamiltonian."""
     integration = keywords.canonical(integration,dm_integrations) # any case
-    unit = energy_unit(h0) # makes a charge an energy, for tol
-    tol = loop_tol(tol,h0)
+    coupling = largest_coupling(density=[v]) # the unit without any hopping
+    unit = energy_unit(h0,coupling) # makes a charge an energy, for tol
+    tol = loop_tol(tol,h0,coupling)
+    T = loop_temperature(T,unit)
+    if fermi_level is not None: fermi_level.unit = unit # the same one
     maxerror = tol # the convergence threshold of the loop
     write = filewrite.resolve(write,True) # the call, else the global switch
     reject_leftover_kwargs(kwargs)
@@ -813,6 +818,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
     h1.temperature = T # and the smearing, which observables read it at
     h1.filling = h1.filling_nk = None # set by the caller at a held filling
     h1.simplex_filling = None # and after a loop with simplex weights
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # set by the caller too, which knows mu
     h1.integration = integration # how the density matrix is summed
     if mf is None: # no mean field given
@@ -820,7 +826,7 @@ def generic_densitydensity(h0,mf=None,mix=None,v=None,nk=8,solver="plain",
         if mf is None: mf = random_hermitian_guess(v,h1.intra.shape,scale=unit)
     elif type(mf)==str:
         from ..meanfield import guess
-        mf = guess(h0,mode=mf) # overwrite
+        mf = guess(h0,mode=mf,coupling=coupling) # overwrite
     else: pass # assume that it is a valid mf
     mf = obj2mf(mf,h0) # convert to MF
     ii = 0
@@ -1124,11 +1130,14 @@ def densitydensity(h,filling=0.5,fermi=None,verbose=0,use_jax=False,**kwargs):
         from .densitydensity_jax import densitydensity_jax
         return densitydensity_jax(h,filling=filling,fermi=mu,verbose=verbose,
                 **kwargs)
-    # read, not consumed: generic_densitydensity below still gets its own T
-    T = kwargs.get("T",1e-7) # temperature, same default as that function
+    # one temperature for the Fermi level here and for the loop below
+    T = loop_temperature(kwargs.get("T"),energy_unit(h,
+            largest_coupling(density=[kwargs.get("v")])))
+    kwargs["T"] = T
     integration = kwargs.get("integration","ed") # density-matrix backend
     integration = check_integration(integration)
     kwargs["integration"] = integration # canonical, for the loop below
+    if integration!="ed": refuse_embedding(h,"integration=\""+integration+"\"")
     if integration=="qtci": require_hermitian(h,"integration=\"qtci\"")
     if integration=="triangle":
         from ..dmtk import simplexdm
@@ -1537,8 +1546,8 @@ def _ultracell_sparse_loop(h,integration=None,**kwargs):
     h = h.get_multicell()
     h.turn_sparse()
     kwargs.setdefault("nk",8) # the defaults of generic_densitydensity
-    kwargs.setdefault("T",1e-7)
-    backend = SparseBackend(nk=kwargs["nk"],T=kwargs["T"])
+    # densitydensity_kpm gives the backend the temperature of the loop
+    backend = SparseBackend(nk=kwargs["nk"],T=kwargs.get("T"))
     return Vinteraction_kpm(h,backend=backend,**kwargs)
 
 

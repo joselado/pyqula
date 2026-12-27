@@ -8,13 +8,17 @@ from .. import parallel
 # wavefunctions!
 
 
-def epsilonk(h,energies=np.linspace(-4.0,4.0,100),nk=40,delta=2e-3,
+def epsilonk(h,energies=np.linspace(-4.0,4.0,100),nk=40,delta=None,
         verbose=True):
     """Compute the dielectric response function and the k-resolved DOS at
     each energy. Returns two arrays (nenergies,n1,n2), both on the mesh
-    (i/n1,j/n2) of nk points per direction"""
+    (i/n1,j/n2) of nk points per direction. delta is 0.002 times the largest
+    hopping by default"""
     from ..check import require_hermitian
     require_hermitian(h,"the dielectric response function")
+    if delta is None:
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(h,2e-3)
     es = eigenvalues_kmesh(h,nk=nk) # get eigenvalues in a mesh
     fp = lambda omega: epsilonk_fs_2d(es,omega,delta,verbose=verbose)
     out = np.array(parallel.pcall(fp,energies)) # call in parallel

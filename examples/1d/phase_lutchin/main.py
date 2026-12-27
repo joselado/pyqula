@@ -19,7 +19,8 @@ def getz2(x1,x2):
   h.add_zeeman(x1) # add Zeeman field
   h.shift_fermi(2.0) # chemical potential at the bottom of the band
   h.add_swave(x2) # add swave pairing
-  phi = topology.berry_phase(h) # get the berry phase
+  try: phi = topology.berry_phase(h) # get the berry phase
+  except ValueError: return 0.5 # the gap closes here, no Berry phase
   return np.abs(phi/np.pi)
 # now write the Phase diagram in a file
 phasediagram.diagram2d(getz2,x=np.linspace(-0.5,1.5,20,endpoint=True),y=np.linspace(-1,2.,20,endpoint=True),nite=4)

@@ -3,6 +3,8 @@
 # Fortran routine, ported here to numpy).
 import numpy as np
 from .. import algebra
+from ..operatortk.degenerate import split
+from .green import operator_currents
 
 
 def _todense(m):
@@ -36,8 +38,19 @@ def _todense(m):
     return algebra.todense(m)
 
 
-def _berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta):
+def _berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta, tol):
     """Return the Berry curvature contribution of every band.
+
+    Two energies closer than tol are one degenerate level. Its curvature is a
+    matrix, with the states outside of the level in the sum over m, and the
+    values of its bands are the eigenvalues of that matrix, in ascending
+    order. They do not depend on the basis that the diagonalization picks in
+    the level, and their sum is the trace.
+
+    The operator enters through its current, in the antisymmetric combination
+    of green.operator_currents, so that the value is the same for all the
+    pairs of lattice vectors that describe the crystal, as long as they have
+    the same orientation.
 
     waves[k,:] must be conj(psi_k), the same convention topology.py already
     builds via ws = np.conjugate(np.transpose(ws)) before calling this."""
@@ -48,17 +61,19 @@ def _berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta):
     waves = np.asarray(waves)
     es = np.asarray(es)
     operator = _todense(operator)
-    opdhdx = (operator@dhdx + dhdx@operator)/2.
-    h1 = waves@dhdy@np.conjugate(waves).T   # h1[jj,ii] = <jj|dhdy|ii>
-    h2 = waves@opdhdx@np.conjugate(waves).T  # h2[ii,jj] = <ii|opdhdx|jj>
-    prod = h1.T*h2 # prod[ii,jj] = <jj|dhdy|ii><ii|opdhdx|jj>
-    denom = (es[:,None] - es[None,:])**2 + delta*delta
-    np.fill_diagonal(denom,1.0) # avoid division by zero, masked out below
-    contribution = np.imag(prod/denom)
-    np.fill_diagonal(contribution,0.0) # ii==jj excluded
+    waves_h = np.conjugate(waves).T
+    # in the basis of the states, the element [a,m] is <a|x|m>
+    pairs = [(waves@x@waves_h,waves@y@waves_h)
+             for (x,y) in operator_currents(operator,dhdx,dhdy)]
+    out = np.zeros(len(es))
+    for level in split(es,tol):
+        w = 1./((np.mean(es[level])-es)**2 + delta*delta)
+        w[level] = 0. # only the other states
+        m = sum((hx[level]*w)@hy[:,level] for (hx,hy) in pairs)/len(pairs)
+        out[level] = np.linalg.eigvalsh((np.conjugate(m).T-m)/2j) # -Im m
     # Overall MINUS sign -- it is the textbook Kubo sign, not a pyqula
-    # convention. `contribution` above is
-    # +Im[<n|dhdx|m><m|dhdy|n>]/(En-Em)^2, while the Berry curvature of
+    # convention. Im m above is
+    # Im sum_m <n|dhdx|m><m|dhdy|n>/(En-Em)^2, while the Berry curvature of
     # Xiao/Chang/Niu (RMP 82, 1959 (2010), A = i<u|grad_k u>) is
     # Omega_n = -2 Im sum_m <n|dH/dkx|m><m|dH/dky|n>/(En-Em)^2. The factor 2
     # of that formula, and the 2*pi per derivative that multicell.derivative
@@ -74,15 +89,15 @@ def _berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta):
     # h.get_chern(). tests/topology/test_operator_berry_oracle.py pins the
     # sign AND the absolute normalization against the analytic Chern number
     # and the quantized spin Chern number of a Kane-Mele Hamiltonian.
-    return -np.sum(contribution,axis=1) # sum over jj, one value per band
+    return out
 
 
-def berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta):
+def berry_curvature_bands(dhdx, dhdy, waves, es, operator, delta, tol):
     """Berry curvature of every band (occupied and empty)."""
-    return _berry_curvature_bands(dhdx,dhdy,waves,es,operator,delta)
+    return _berry_curvature_bands(dhdx,dhdy,waves,es,operator,delta,tol)
 
 
-def berry_curvature(dhdx, dhdy, waves, es, operator, delta):
+def berry_curvature(dhdx, dhdy, waves, es, operator, delta, tol):
     """Total Berry curvature, summed over the occupied bands (es<=0)."""
-    bouts = _berry_curvature_bands(dhdx,dhdy,waves,es,operator,delta)
+    bouts = _berry_curvature_bands(dhdx,dhdy,waves,es,operator,delta,tol)
     return np.sum(bouts[es<=0.])

@@ -136,7 +136,7 @@ def _central_heterostructure_0d(h,i=0,j=None,left=None,right=None):
         raise ValueError("get_central_heterostructure supports at most "
                 "one superconducting source among the central Hamiltonian "
                 "and the two leads")
-    from ..heterostructures import Heterostructure
+    from ..heterostructures import Heterostructure,default_broadening
     ht = Heterostructure() # bare object, populate by hand
     ht.right_intra,ht.right_inter = right2.intra.copy(),right2.inter.copy()
     ht.left_intra,ht.left_inter = left2.intra.copy(),dagger(left2.inter).copy()
@@ -149,4 +149,5 @@ def _central_heterostructure_0d(h,i=0,j=None,left=None,right=None):
     ht.right_coupling = _embed_coupling(h2,j,right2.inter)
     ht.Hl = left2.copy() # lead Hamiltonians -- surface_dos/get_dos/get_kappa/
     ht.Hr = right2.copy() # didv's SC-detection all read these directly
+    ht.delta = default_broadening(ht)
     return ht

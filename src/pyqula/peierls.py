@@ -1,4 +1,5 @@
 import numpy as np
+from functools import partial
 from scipy.sparse import coo_matrix,csc_matrix,issparse
 
 
@@ -69,17 +70,19 @@ def _add_bond_phase(h,bond_phase):
     bond_phase(ri,rj,d) returns the phase, in radians, of the bonds from
     the sites at rj, in the cell d, to the sites at ri, in the cell 0 (one
     row per bond). It is the phase of the matrix element (i,j) of the
-    hopping to the cell d. The storage of every matrix is kept."""
+    hopping to the cell d. The storage of every matrix is kept. The
+    phase is kept in h, for the operators that are hoppings themselves
+    (add_phase_of)."""
     nper,ehsign = _orbitals_per_site(h)
     if not h.is_multicell:
         h.turn_multicell() # turn to multicell form
     g = h.geometry # get geometry
+    largest = [0.] # the largest phase of a bond
     def add_phase(m,r1,r2,d): # add the phase
         mo = coo_matrix(m) # convert to coo matrix
         si,sj = mo.row//nper,mo.col//nper # the site of each orbital
         p = bond_phase(r1[si],r2[sj],d)
-        # the hopping terms added after this would have no phase
-        if np.any(np.abs(p)>1e-10): h.has_orbital_field = True
+        largest[0] = max(largest[0],np.max(np.abs(p),initial=0.))
         # the hole block carries the opposite charge, hence the
         # conjugate phase; ehsign is 1 everywhere without Nambu
         data = (mo.data+0.0j)*np.exp(1j*ehsign(mo.row)*p)
@@ -94,6 +97,57 @@ def _add_bond_phase(h,bond_phase):
     for i in range(len(h.hopping)):
         t = h.hopping[i]
         h.hopping[i].m = add_phase(t.m,g.r,g.replicas(d=t.dir),t.dir)
+    if largest[0]>1e-10: # there is a field
+        # the hopping terms added after this would have no phase
+        h.has_orbital_field = True
+        h.orbital_phases = h.orbital_phases + [(bond_phase,_cell_of(g))]
+
+
+def _cell_of(g):
+    """The positions of the sites and the lattice vectors, on which a bond
+    phase was built"""
+    return np.array(list(g.r)+[g.a1,g.a2,g.a3][:g.dimensionality])
+
+
+def phases_of_a_sum(h1,h2):
+    """The bond phases of the sum of two Hamiltonians: those of the one with
+    an orbital field, since a term without it (a pairing, a mean field) is
+    added to it. Two different fields have no common phase of a bond, and
+    the list is empty, which add_phase_of refuses"""
+    if not h1.has_orbital_field: return h2.orbital_phases
+    if not h2.has_orbital_field: return h1.orbital_phases
+    if _same_phases(h1.orbital_phases,h2.orbital_phases):
+        return h1.orbital_phases
+    return []
+
+
+def _same_phases(a,b):
+    """Whether two bond phases, or two nested sets of them, are the same
+    function with the same numbers"""
+    if isinstance(a,partial) and isinstance(b,partial):
+        return a.func is b.func and _same_phases(a.keywords,b.keywords)
+    if isinstance(a,dict) and isinstance(b,dict):
+        return a.keys()==b.keys() and all(_same_phases(a[k],b[k]) for k in a)
+    if isinstance(a,(list,tuple)) and isinstance(b,(list,tuple)):
+        return len(a)==len(b) and all(map(_same_phases,a,b))
+    return np.array_equal(a,b)
+
+
+def add_phase_of(ho,h):
+    """Give the hoppings of ho, an operator on the sites of h, the Peierls
+    phases of the orbital fields that h has. An operator that joins two sites
+    needs the phase of that bond, otherwise its expectation value changes
+    with the gauge of the field"""
+    if not h.has_orbital_field: return
+    cell = _cell_of(h.geometry)
+    if len(h.orbital_phases)==0 or any(c.shape!=cell.shape or
+             not np.allclose(c,cell) for (p,c) in h.orbital_phases):
+        raise NotImplementedError("an operator that joins two sites needs "
+            "the Peierls phase of the orbital field, and it is only known on "
+            "the cell on which the field was added, and not for the sum of "
+            "two Hamiltonians with different fields. Build the supercell, "
+            "the island or the sum first, and add the field after it")
+    for (bond_phase,c) in h.orbital_phases: _add_bond_phase(ho,bond_phase)
 
 
 
@@ -118,23 +172,28 @@ def add_bfield(h,b=0.0,phi=0.0,mode="inplane",gauge="Landau"):
               "implemented for Hamiltonians up to 2d")
     cphi = np.cos(phi*np.pi)
     sphi = np.sin(phi*np.pi)
-    def get_phase(r,dr): # r and dr have one row per bond
-        if mode=="inplane": return r[:,2]*(dr[:,0]*sphi - dr[:,1]*cphi)
-        elif mode=="offplane":
-            if gauge=="Landau": return r[:,1]*dr[:,0]
-            elif gauge=="symmetric":
-                return r[:,1]*dr[:,0]/2.- r[:,0]*dr[:,1]/2.
-            else: raise ValueError("unknown gauge '"+str(gauge)
-                    +"', expected 'Landau' or 'symmetric'")
-        else: raise ValueError("unknown mode '"+str(mode)
-                +"', expected 'inplane' or 'offplane'")
-    def bond_phase(ri,rj,d): # same phase in every cell
-        r = (ri + rj)/2. # center of each bond
-        dr = ri - rj # vector of each bond
-        return b*get_phase(r,dr)*2.*np.pi
+    if mode=="inplane": A = [[0.,0.,sphi],[0.,0.,-cphi],[0.,0.,0.]]
+    elif mode=="offplane":
+        if gauge=="Landau": A = [[0.,1.,0.],[0.,0.,0.],[0.,0.,0.]]
+        elif gauge=="symmetric": A = [[0.,0.5,0.],[-0.5,0.,0.],[0.,0.,0.]]
+        else: raise ValueError("unknown gauge '"+str(gauge)
+                +"', expected 'Landau' or 'symmetric'")
+    else: raise ValueError("unknown mode '"+str(mode)
+            +"', expected 'inplane' or 'offplane'")
+    bond_phase = partial(_linear_phase,A=b*np.array(A))
     _check_periodic_gauge(h,bond_phase)
     _add_bond_phase(h,bond_phase)
     return h
+
+
+def _linear_phase(ri,rj,d,A=None):
+    """The bond phase of the vector potential A_a(r) = sum_b A[a,b] r_b, the
+    same in every cell. Its line integral is the one at the center of the
+    bond. The bond phases are functions of this module with their numbers
+    bound by partial, so that a Hamiltonian with a field can be saved"""
+    r = (ri + rj)/2. # center of each bond
+    dr = ri - rj # vector of each bond
+    return 2.*np.pi*np.sum((r@A.T)*dr,axis=1)
 
 
 def _check_periodic_gauge(h,bond_phase,tol=1e-6):
@@ -234,14 +293,16 @@ def _uniform_periodic_phase(g,nphi):
     a = np.array([[g.a1[0],g.a2[0]],[g.a1[1],g.a2[1]]]) # columns a1, a2
     omega = np.linalg.det(a) # signed area of the cell, a1 x a2
     nflux = int(round(nphi))*np.sign(omega) # same field as add_peierls
-    ainv = np.linalg.inv(a)
-    frac = lambda r: r[:,0:2]@ainv.T # fractional coordinates s1, s2
-    def bond_phase(ri,rj,d):
-        si,sj = frac(ri),frac(rj) # both ends, j in the cell d
-        s2c = (si[:,1] + sj[:,1])/2. # center of the bond
-        p = s2c*(si[:,0] - sj[:,0]) + d[1]*sj[:,0] # bulk + boundary
-        return 2.*np.pi*nflux*p
-    return bond_phase
+    return partial(_periodic_phase,ainv=np.linalg.inv(a),nflux=nflux)
+
+
+def _periodic_phase(ri,rj,d,ainv=None,nflux=0):
+    """The bond phase of add_periodic_peierls, with ainv the matrix that gives
+    the fractional coordinates s1, s2"""
+    si,sj = ri[:,0:2]@ainv.T,rj[:,0:2]@ainv.T # both ends, j in the cell d
+    s2c = (si[:,1] + sj[:,1])/2. # center of the bond
+    p = s2c*(si[:,0] - sj[:,0]) + d[1]*sj[:,0] # bulk + boundary
+    return 2.*np.pi*nflux*p
 
 
 
@@ -404,6 +465,32 @@ def add_nonuniform_peierls(h,bfield,dr=None):
     else: # a constant A is a shift of k, so remove the mean of A
         F = F - np.mean(F)
         G = G - np.mean(G)
+    # composite rule, four panels per grid cell the longest bond crosses;
+    # the same for every block, so that a bond and its Hermitian partner
+    # in the opposite cell take the same points
+    npan = max(1,int(np.ceil(4*(dsmax[0]/h1 + dsmax[1]/h2))))
+    bond_phase = partial(_grid_phase,einv=einv,axes=axes,periodic=periodic,
+                         F=F,G=G,npan=npan)
+    # the part built here is periodic; the uniform one is periodic up to
+    # the magnetic translation, which this check does not know about
+    _check_periodic_gauge(h,bond_phase)
+    if nphi!=0:
+        bond_phase = partial(_sum_of_phases,phases=[bond_phase,
+                                          _uniform_periodic_phase(g,nphi)])
+    _add_bond_phase(h,bond_phase)
+
+
+def _sum_of_phases(ri,rj,d,phases=()):
+    """The sum of several bond phases"""
+    return sum(p(ri,rj,d) for p in phases)
+
+
+def _grid_phase(ri,rj,d,einv=None,axes=None,periodic=None,F=None,G=None,
+                npan=1):
+    """The bond phase of add_nonuniform_peierls, the line integral of the
+    vector potential whose components are F on the nodes of the grid axes and
+    G on those of its first axis (None is zero), in the frame of the lattice,
+    of inverse einv, by Gauss quadrature on npan panels per bond"""
     def interp(s,ax): # linear interpolation along one axis
         (s0,hs,n) = axes[ax]
         u = (s - s0)/hs
@@ -418,28 +505,16 @@ def add_nonuniform_peierls(h,bfield,dr=None):
               + (1-t)*w*F[i0,j1] + t*w*F[i1,j1])
         if G is None: return a1,0.*a1
         return a1,(1-t)*G[i0] + t*G[i1]
-    uniform = _uniform_periodic_phase(g,nphi) if nphi!=0 else None
     gx,gw = np.polynomial.legendre.leggauss(3) # nodes on [-1,1]
-    # composite rule, four panels per grid cell the longest bond crosses;
-    # the same for every block, so that a bond and its Hermitian partner
-    # in the opposite cell take the same points
-    npan = max(1,int(np.ceil(4*(dsmax[0]/h1 + dsmax[1]/h2))))
-    def bond_phase(ri,rj,d):
-        si,sj = frac(ri),frac(rj)
-        ds = si - sj
-        p = np.zeros(len(ds))
-        for k in range(npan):
-            for (x,wq) in zip(gx,gw):
-                tq = (k + (x+1.)/2.)/npan # point along the bond, j to i
-                a1,a2 = potential(sj + tq*ds)
-                p += wq/(2.*npan)*(a1*ds[:,0] + a2*ds[:,1])
-        return 2.*np.pi*p
-    # the part built here is periodic; the uniform one is periodic up to
-    # the magnetic translation, which this check does not know about
-    _check_periodic_gauge(h,bond_phase)
-    if uniform is None: _add_bond_phase(h,bond_phase)
-    else: _add_bond_phase(h,lambda ri,rj,d: bond_phase(ri,rj,d)
-                                            + uniform(ri,rj,d))
+    si,sj = ri[:,0:2]@einv.T,rj[:,0:2]@einv.T # coordinates s1, s2
+    ds = si - sj
+    p = np.zeros(len(ds))
+    for k in range(npan):
+        for (x,wq) in zip(gx,gw):
+            tq = (k + (x+1.)/2.)/npan # point along the bond, j to i
+            a1,a2 = potential(sj + tq*ds)
+            p += wq/(2.*npan)*(a1*ds[:,0] + a2*ds[:,1])
+    return 2.*np.pi*p
 
 
 def _evaluate_field(bfield,pts):

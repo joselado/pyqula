@@ -383,8 +383,9 @@ model, is
 The keywords are:
 - fermi=0.: the Fermi level, or an array of them at almost no extra cost.
 - T=0.: the temperature of the Fermi function.
-- delta=0.01: the resolution of the Chebyshev expansion. The Fermi step is
-  smoothed over about `delta`, so it has to be well below the gap and $T$.
+- delta=None: the resolution of the Chebyshev expansion, by default 0.01 times
+  the largest hopping. The Fermi step is smoothed over about `delta`, so it has
+  to be well below the gap and $T$.
 - ntries=10, trace="stochastic": the random vectors of the trace, or
   `trace="exact"`, every basis vector, for a flake of a few thousand sites.
 - mode="kpm": or `"ED"`, the eigenstates, for a small flake.

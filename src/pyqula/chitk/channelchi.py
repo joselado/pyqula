@@ -1003,7 +1003,7 @@ def kernel_poles(h,V,pAs,block,q=None,**kwargs):
     chemical potential keeps the term in 1/T that the dressed response no
     longer has."""
     from .rpa import (_chi_ops_matrix_vectorized,_scan_from_zero,
-            interaction_at_q,_poles_from_chi_matrix)
+            interaction_at_q)
     from .. import keywords
     block = keywords.canonical(block,_BLOCKS)
     if block not in _BLOCKS:
@@ -1011,18 +1011,30 @@ def kernel_poles(h,V,pAs,block,q=None,**kwargs):
                 "the kernel of the channels of the onsite interaction; it "
                 "must be one of "+str(get_block_names()))
     (es,chis) = _chi_ops_matrix_vectorized(h,pAs=pAs,pBs=pAs,q=q,
-            **_scan_from_zero(kwargs))
-    chis = np.asarray(chis)
-    Vq = np.asarray(interaction_at_q(V,h,q))
+            **_scan_from_zero(h,kwargs))
     n = len(h.geometry.r)
     kind = ["charge"] + 3*["spin"] + 2*["pairing"] # of every channel
+    kinds = [kind[i//n] for i in range(chis[0].shape[0])]
+    return block_zeros(es,chis,interaction_at_q(V,h,q),kinds,block)
+
+
+def block_zeros(es,chis,Vq,kinds,block):
+    """The zeros of 1 - Vq chi whose mode is mostly on the indices of the
+    block, as the (npoles,2) array of chitk.rpa._poles_from_chi_matrix.
+    chis is the bare response on the grid es, and kinds the block of every
+    index, "charge", "spin" or "pairing", with the spin written in the
+    operators sigma/2 (_mode_block). kernel_poles has it for the channels
+    of the sites, and chitk.pairchi.pair_charge_poles for the pairs of
+    sites"""
+    from .rpa import _poles_from_chi_matrix
+    chis,Vq = np.asarray(chis),np.asarray(Vq)
     out = []
     for idx in _decoupled_groups(chis,Vq): # each group on its own
-        kinds = [kind[i//n] for i in idx]
-        if block not in kinds: continue
+        kd = [kinds[i] for i in idx]
+        if block not in kd: continue
         (cg,Vg) = (chis[:,idx][:,:,idx],Vq[idx][:,idx])
         out += [(w,g) for (w,g) in _poles_from_chi_matrix(es,cg,Vg)
-                if _mode_block(es,cg,Vg,w,g,kinds)==block]
+                if _mode_block(es,cg,Vg,w,g,kd)==block]
     if len(out)==0: return np.zeros((0,2))
     out.sort(key=lambda p: p[0]) # by frequency
     return np.array(out)

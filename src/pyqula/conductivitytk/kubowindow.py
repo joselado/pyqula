@@ -24,6 +24,11 @@
 # multiplet where the window asks for the edge band, the range grows. The
 # probe bands are kept when the growth fits inside them, and the mesh is
 # done again only when it does not.
+#
+# The triangle and qtci paths of a Hamiltonian with several sectors that never
+# mix (dostk/bandsectors.py), such as a supercell with its folded bands, take
+# the position of a band inside its own sector instead, and the window is one
+# range of positions per sector (SectorWindow).
 import warnings
 import numpy as np
 import scipy.linalg as dlg
@@ -39,6 +44,9 @@ _full_eigh_dimension = 200 # up to this the k-points are diagonalized in
 _kbatch = 64 # k-points diagonalized together on the batched path
 _nprescan = 16 # k-points of the first estimate of the range
 _nprobe = 4 # bands computed beyond each edge of the range, to check it
+_sector_dimension = 1000 # the sectors are found from dense matrices, one per
+                         # hopping, so above this the bands of a window keep
+                         # the order of their energies
 
 
 class BandWindow():
@@ -350,3 +358,83 @@ def bands_and_velocities(h,ks,window,tol_rel=1e-6,ws=None,fixed=None):
             break
         # else grow beyond the probes and do the mesh again
     return es,vs,ws.cellvol,ws.scale,tuple(int(x) for x in rng)
+
+
+# ------------------------------------------------------------ sectors
+
+def _asked(window,es,tol):
+    """Which of the bands es[k,n], in any order, the window asks for at each
+    k-point: inside (emin,emax), or among the nv below and the nc above the
+    Fermi level, with the bands degenerate with one of them"""
+    if window.energy: return (es>window.emin)&(es<window.emax)
+    return _count_asked(es,window.nv,window.nc,tol)
+
+
+def _count_asked(es,nv,nc,tol):
+    """The nv bands below and the nc above the Fermi level at each k-point,
+    with the bands degenerate with one of them"""
+    nb = es.shape[1]
+    rows = np.arange(len(es))
+    srt = np.sort(es,axis=1)
+    nocc = np.sum(es<0.,axis=1) # bands below the Fermi level
+    lo,hi = np.maximum(nocc-nv,0),np.minimum(nocc+nc,nb) # positions in srt
+    emin = srt[rows,np.minimum(lo,nb-1)]-tol
+    emax = srt[rows,np.maximum(hi-1,0)]+tol
+    return (es>emin[:,None])&(es<emax[:,None])&(lo<hi)[:,None]
+
+
+class SectorWindow():
+    """Bands and velocities of a window for a Hamiltonian with several
+    sectors, called on a set of k-points: es[k,n] and vs[k,alpha,n,m], with
+    the bands of a sector ordered by energy, one sector after the other.
+
+    The bands are one range of positions in each sector, the smallest one
+    that holds every band that the window asks for on the k-points of the
+    first call. The later calls keep it, with a warning if they find a band
+    of the window outside it. label is the sector of each band kept"""
+    def __init__(self,h,bands,window,tol_rel=1e-6):
+        self.ws = WindowSetup(h)
+        self.bands,self.window = bands,window
+        self.tol = tol_rel*self.ws.scale
+        self.keep = None # the bands kept, set by the first call
+        self.batch = max(1,min(_kbatch,2**22//self.ws.n**2)) # 64 MB
+    def _batches(self,ks,vectors):
+        for i0 in range(0,len(ks),self.batch):
+            yield i0,self.bands.diagonalize(ks[i0:i0+self.batch],vectors)
+    def _choose(self,ks):
+        """fix the bands of the window from the energies at ks"""
+        es = np.concatenate([out[0] for (i0,out) in self._batches(ks,False)])
+        asked = _asked(self.window,es,self.tol)
+        if not np.any(asked): # the bands next to the Fermi level
+            asked = _count_asked(es,1,1,self.tol)
+        self.keep = np.zeros(es.shape[1],dtype=bool)
+        for b in self.bands.blocks: # one sector
+            cols = np.flatnonzero(np.any(asked[:,b],axis=0))
+            if len(cols)==0: continue
+            lo,hi = cols[0],cols[-1]+1
+            # an edge does not cut a degenerate multiplet at a k-point where
+            # the window asks for it, as in _growth
+            gap,ab = np.diff(es[:,b],axis=1),asked[:,b]
+            while lo>0 and np.any((gap[:,lo-1]<self.tol)&ab[:,lo]): lo -= 1
+            while hi<ab.shape[1] and np.any((gap[:,hi-1]<self.tol)
+                    &ab[:,hi-1]): hi += 1
+            self.keep[b.start+lo:b.start+hi] = True
+        self.label = self.bands.label[self.keep]
+    def __call__(self,ks):
+        ks = np.array(ks,dtype=np.float64)
+        if self.keep is None: self._choose(ks)
+        nw = np.sum(self.keep)
+        es = np.zeros((len(ks),nw))
+        vs = np.zeros((len(ks),3,nw,nw),dtype=np.complex128)
+        missed = False
+        for i0,(eb,U) in self._batches(ks,True):
+            asked = _asked(self.window,eb,self.tol)
+            missed = missed or np.any(asked[:,~self.keep])
+            for j in range(len(eb)):
+                es[i0+j] = eb[j,self.keep]
+                vs[i0+j] = self.ws.velocities(ks[i0+j],es[i0+j],
+                        U[j][:,self.keep])
+        if missed: warnings.warn("the band window fixed on the coarse scan "
+            "misses bands that enter the window on later k-points; give a "
+            "wider window")
+        return es,vs

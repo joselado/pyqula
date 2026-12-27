@@ -35,12 +35,12 @@ def average_spin_splitting(h,nk=20,tol=algebra.error):
 
 
 
-def spin_splitting_density(h,nk=20,energies=None,delta=1e-2,tol=algebra.error):
+def spin_splitting_density(h,nk=20,energies=None,delta=None,tol=algebra.error):
     """Energy-resolved spin splitting as a smooth density: every band pair
     contributes its squared splitting (e_up - e_dn)^2, broadened by a
-    unit-area Lorentzian of width delta at its mean energy, averaged over
-    the Brillouin zone. Its integral over energy is therefore the squared
-    splitting summed over bands and averaged over k. calculate_dos returns
+    unit-area Lorentzian of width delta, by default 0.01 times the largest
+    hopping, at its mean energy, averaged over the Brillouin zone. Its
+    integral over energy is therefore the squared splitting summed over bands and averaged over k. calculate_dos returns
     pi times a sum of unit-area Lorentzians, so it is divided by pi here, as
     every density of states in the package is.
 
@@ -50,6 +50,8 @@ def spin_splitting_density(h,nk=20,energies=None,delta=1e-2,tol=algebra.error):
     is a lower bound of the one of the primitive cell."""
     if energies is None: energies = np.linspace(-3.0,3.0,400)
     check_collinear(h,tol=tol) # refuse rather than return a wrong number
+    from ..topologytk.green import scaled_energy
+    if delta is None: delta = scaled_energy(h,1e-2)
     hup = h.copy() ; hup.remove_spin(channel="up")
     hdn = h.copy() ; hdn.remove_spin(channel="dn")
     hkup = hup.get_hk_gen() # get generator

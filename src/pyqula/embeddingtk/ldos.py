@@ -28,7 +28,8 @@ def multildos(self,es=np.linspace(-2.,2.,20),energies=None,write=None,
     return x,y,np.array(es),ldos
 
 
-def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None):
+def ldos_sweep(self,es,delta=None,nsuper=1,nk=None,operator=None,
+        error=1e-3):
     """The maps of get_ldos at every energy of es, as the positions
     x and y and a (len(es),number of sites) array, the maps get_ldos
     returns energy by energy.
@@ -39,7 +40,12 @@ def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None):
     Dyson step is done energy by energy. Every other mode goes energy by
     energy and keeps only the map of each energy, since the Green's
     functions of a large supercell at every energy of a sweep would not
-    fit in memory."""
+    fit in memory. error is the one of the Green's function of a
+    crystal, see greentk.selfenergy.bloch_selfenergy."""
+    from ..embedding import resolve_delta
+    delta = resolve_delta(self,delta) # as get_ldos
+    kwargs = dict() # the one of a boundary selfenergy is an inverse
+    if self.selfenergy is None: kwargs["error"] = error
     op = None
     if operator is not None: op = operator_matrix(self,operator,nsuper=nsuper)
     if self.selfenergy is None and self.gf_mode=="triangle":
@@ -49,7 +55,8 @@ def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None):
         ldos = [gf2profile(self,gv,op=op) for gv in gvs]
     else: # energy by energy
         def f(e):
-            gv = self.get_gf(energy=e,delta=delta,nsuper=nsuper,nk=nk)
+            gv = self.get_gf(energy=e,delta=delta,nsuper=nsuper,nk=nk,
+                    **kwargs)
             return gf2profile(self,gv,op=op)
         ldos = parallel.pcall(f,es)
     gs = embedded_geometry(self,nsuper=nsuper)
@@ -59,10 +66,13 @@ def ldos_sweep(self,es,delta=1e-2,nsuper=1,nk=None,operator=None):
 
 @keywords.renamed_keywords(e="energy",energies=keywords.Renamed("energy",
     note="one energy; the maps at many energies are eb.multildos(energies=)"))
-def get_ldos(self,energy=0.0,delta=1e-2,nsuper=1,nk=None,
+def get_ldos(self,energy=0.0,delta=None,nsuper=1,nk=None,
                     write=None,return_rd = False,
                     operator=None):
     """Compute the local density of states
+
+    delta: the broadening, by default 0.01 times the largest hopping of the
+        crystal.
 
     nk: the k-mesh of a gf_mode that sums over one, by default tied to
         delta (embedding.resolve_nk). The default mode of a 2d crystal,
@@ -80,6 +90,8 @@ def get_ldos(self,energy=0.0,delta=1e-2,nsuper=1,nk=None,
         embedded cell, the supercell when nsuper>1; a matrix has to have
         the dimension of that cell."""
     write = filewrite.resolve(write,True) # the call, else the global switch
+    from ..embedding import resolve_delta
+    delta = resolve_delta(self,delta)
     # the Green's function, unweighted: the operator enters below
     gv = self.get_gf(energy=energy,delta=delta,nsuper=nsuper,nk=nk)
     op = None

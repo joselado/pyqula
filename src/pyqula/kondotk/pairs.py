@@ -64,6 +64,25 @@ def select_sites(site, npairs):
     return [s % npairs for s in sites]
 
 
+def scaled_energy(h, pairs, x):
+    """x in units of the largest hopping between two conduction sites, the
+    unit of energy of the default broadenings, so that a Hamiltonian in
+    another unit of energy gives the same response. The hybridization is not
+    a hopping here, since it can be larger than the hopping t and the
+    defaults are x for t=1. Without conduction hopping, as for one moment on
+    one site, it is the largest hopping of h"""
+    from ..topologytk.green import scaled_energy as scaled
+    c = np.setdiff1d(np.arange(h.intra.shape[0]//2), [f for (c, f) in pairs])
+    c = np.sort(np.concatenate([2*c, 2*c+1])) # the conduction orbitals
+    t = 0.
+    for (d, m) in h.get_multihopping().get_dict().items():
+        m = np.abs(np.asarray(algebra.todense(m)))[np.ix_(c, c)]
+        if tuple(d) == (0, 0, 0): # not the terms of one site
+            m = m*(c[:, None]//2 != c[None, :]//2)
+        t = max(t, np.max(m, initial=0.))
+    return x*t if t > 0. else scaled(h, x)
+
+
 def _intra(h):
     """Dense intracell matrix of h"""
     return np.array(algebra.todense(h.get_multihopping().get_dict()[(0, 0, 0)]),

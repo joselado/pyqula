@@ -780,7 +780,7 @@ def spin_rpa_kernel(h, nk=None, T=0., channel="raising"):
     return K
 
 
-def moment_rpa_kernel(h, U=None, nk=10, T=0., channel="raising",
+def moment_rpa_kernel(h, U=None, nk=10, T=None, channel="raising",
                       hybridization_scale=1.0):
     """Return the kernel of the spin susceptibility of the local moments of
     a Kondo lattice mean field with the residual interaction U'(q) of
@@ -805,12 +805,17 @@ def moment_rpa_kernel(h, U=None, nk=10, T=0., channel="raising",
     nk: k-mesh of the bubble along each periodic direction. U'(q) is a
         parameter of the model and not the interaction of the loop, so no
         zero mode ties the kernel to the mesh of the loop.
-    T, channel: those of spin_rpa_kernel.
+    T: temperature of the occupations of the bubble. None is the one the
+        mean field was converged at, h.temperature, whose hybridization goes
+        with those occupations, and 0 for a Hamiltonian without a loop.
+    channel: the one of spin_rpa_kernel.
     hybridization_scale: factor of the hybridization, as in moment_spinchi."""
     from ..kondotk import pairs as pairstk
     from ..kondotk.momentchi import _residual_at_q
+    from ..temperaturetk.defaults import mean_field_temperature
     what = "the kernel of the spin susceptibility of the local moments"
     pairs = pairstk.get_pairs(h, what)
+    T = mean_field_temperature(h, T, 0.)
     h = pairstk.scale_hybridization(h, hybridization_scale, pairs)
     fsites = [fi for (ci, fi) in pairs]
     nf = len(fsites)
@@ -822,7 +827,7 @@ def moment_rpa_kernel(h, U=None, nk=10, T=0., channel="raising",
     return LocalSpinKernel(h, channel, fsites, vertex, nk, T)
 
 
-def moment_rpa_chern(h, window, U=None, nk=10, T=0., channel="raising",
+def moment_rpa_chern(h, window, U=None, nk=10, T=None, channel="raising",
                      hybridization_scale=1.0, **kwargs):
     """Chern number of a band of the spin exciton of the local moments of a
     two-dimensional Kondo lattice mean field, the magnon of the moments:

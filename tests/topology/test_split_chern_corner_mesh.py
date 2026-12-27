@@ -1,9 +1,8 @@
 """The split Chern numbers from the corner mesh equal the plaquette route.
 
 get_chern_operator_sign_sector diagonalizes H(k) and P O P once per corner
-of the plaquettes on the default mesh of mesh_chern; any other keyword (an
-explicit dk among them) takes the general route of mesh_chern with a
-filtered os_gen, which diagonalizes every corner four times. With the same
+of the plaquettes on the default mesh of mesh_chern, and an explicit dk
+takes the general route, which diagonalizes every corner four times. With the same
 dk the two must give the same Chern number and the same Berry curvature in
 BERRY_CURVATURE.OUT, here for the k-dependent mirror operator of a
 Kane-Mele layer."""
@@ -12,8 +11,7 @@ import pytest
 
 from pyqula import geometry
 from pyqula.topologytk.topologicalsector import (
-    get_chern_operator_sign_sector, mirror_operator, _sector_chern,
-    _hermitian_operator)
+    get_chern_operator_sign_sector, mirror_operator)
 
 
 def _read():
@@ -28,9 +26,6 @@ def test_corner_mesh_equals_the_plaquette_route(sign):
     h.add_sublattice_imbalance(0.05)
     op = mirror_operator(h)
     nk = 7
-    # the corner mesh is what is tested, not the fallback to the old route
-    assert _sector_chern(h, _hermitian_operator(h, op), sign, nk,
-                         write=False) is not None
     c0 = get_chern_operator_sign_sector(h, op, sign=sign, nk=nk,
                                         dk=0.5/nk, write=True)
     b0, cf0 = _read()

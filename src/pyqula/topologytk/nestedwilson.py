@@ -21,6 +21,7 @@ from scipy.linalg import schur
 from .. import algebra
 from ..check import require_hermitian
 from ..kpointstk.kmesh import nk_per_direction
+from .directgap import require_direct_gap
 
 
 def _unitary_part(m):
@@ -64,6 +65,7 @@ def _occupied_grid(h,nk,nocc,gauge):
           +"), so the occupied manifold is not separated by a gap and its "
           +"Wannier bands are not defined. Shift the Fermi energy into a "
           +"gap with h.shift_fermi / h.set_filling first")
+    require_direct_gap(h,"the nested Wilson loop",nocc=nocc)
     s = np.array(s,dtype=np.complex128) # (n0,n1,orbitals,occupied)
     norb = s.shape[2]
     if gauge=="atomic":

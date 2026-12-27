@@ -234,8 +234,8 @@ def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=0.1,T=None,
     energies : array
       frequencies w (default np.linspace(-3,3,100))
     A, B : operators
-      a name of h.get_operator ("sz", "density"...), an Operator or a
-      matrix of the unit cell; None is the identity. They act on the unit
+      a name of h.get_operator ("sz", "sublattice"...), an Operator or a
+      matrix of the unit cell; None is the density. They act on the unit
       cell as in chiAB, so a finite q is the Bloch momentum transfer of a
       cell-periodic operator
     q : array

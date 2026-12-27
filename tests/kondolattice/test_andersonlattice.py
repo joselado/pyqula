@@ -202,6 +202,25 @@ def test_width_of_the_hubbard_poles_is_the_golden_rule():
     assert abs(np.sum(G)*(Es[1] - Es[0])/(2*np.pi*(t0**2 + t1**2)) - 1) < 1e-3
 
 
+def test_width_of_the_hubbard_poles_with_a_small_mass():
+    """A staggered onsite energy m of the chain opens a gap at the crossing of
+    its two folded bands, which is a point of the mesh. The states of this
+    point are polarized by any m, but the widths of the two orbitals of the
+    cell differ by 4 V^2 m/(E sqrt(4 - E^2)), linear in m."""
+    from pyqula.kondotk.rotorspectrum import hubbard_widths
+    V, E = 0.3, np.array([0.2, 1.0])
+    def slope(m):
+        hc = geometry.chain().get_supercell(2).get_hamiltonian(has_spin=True)
+        hc.add_onsite(lambda r: m if r[0] < 0 else -m)
+        h2 = AndersonLatticeHamiltonian(hc).get_mean_field_hamiltonian(U=0.0,
+                V=V, nk=8, T=0.1, fermi=0.3)
+        G = hubbard_widths(h2, h2._kondo_pairs, [0, 1], 0.05, np.zeros(2))
+        return (G[0](E - h2.fermi) - G[1](E - h2.fermi))/m
+    small, large = slope(1e-6), slope(1e-2)
+    assert np.allclose(small, large, rtol=1e-2), (small, large)
+    assert abs(small[1]*np.sqrt(3.)/(4*V**2) - 1) < 1e-2
+
+
 def test_width_of_the_hubbard_poles_of_a_finite_system():
     """A finite system has no continuum, so a width gamma_c of its
     conduction orbitals, a substrate, is what gives the Hubbard poles a

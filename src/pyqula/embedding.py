@@ -13,6 +13,25 @@ import os
 from .increase_hilbert import full2profile
 from . import filesystem as fs
 from .hamiltonians import Hamiltonian
+from .multihopping import MultiHopping
+
+
+def _require_same_bonds(hd,h):
+    """Raise when the Hamiltonian hd with a defect has other hoppings between
+    its cells than the crystal h. The Green's functions take only the matrix
+    of its cell, the rest is the crystal, so a bond changed there would be
+    left out. A finite hd is the cell alone"""
+    if hd.dimensionality==0: return
+    a,b = [{d:m for (d,m) in x.get_multihopping().get_dict().items()
+            if tuple(d)!=(0,0,0)} for x in (hd,h)]
+    a,b = MultiHopping(a),MultiHopping(b)
+    if (a-b).norm()>1e-8*max(a.norm(),b.norm()):
+        raise ValueError("the Hamiltonian m with the defect has other "
+                "hoppings between its cells than the crystal h, and "
+                "Embedding changes only one cell, so they would be left out. "
+                "Take a larger cell that has the changed bonds inside, with "
+                "Embedding(h,m=...,nsuper=...), or pass m.intra to embed the "
+                "matrix of the cell alone")
 
 
 class Embedding():
@@ -41,7 +60,11 @@ class Embedding():
         z + i delta, and any other callable is called as
         selfenergy(z + i delta)."""
         self.H = h.copy() # Pristine Hamiltonian
-        self.geometry = self.H.geometry
+        self.geometry = self.H.geometry # of the embedded cell
+        if selfenergy is not None and self.H.dimensionality>0:
+            # the system is one cell alone, with no pair to another cell
+            self.geometry = self.geometry.copy()
+            self.geometry.set_finite()
         self.dimensionality = self.H.dimensionality
         from .embeddingtk.boundaryembedding import boundary_selfenergy
         self.selfenergy = boundary_selfenergy(selfenergy) # read once
@@ -74,9 +97,10 @@ class Embedding():
                     "defect would be ignored. Put the defect into h itself "
                     "and pass only selfenergy=")
         if m is not None:
-            if isinstance(m, Hamiltonian):
-#                print("Picking intracell in embedding")
-                m = m.intra # get the intracell
+            hd = m if isinstance(m, Hamiltonian) else None
+            if hd is not None: m = m.intra # get the intracell
+            hs = self.H # the crystal, in the cell of m
+            m = algebra.todense(m) # the Green's functions are dense
             self.m = m # provided matrix
             if m.shape[0]!=h.intra.shape[0]:
                 if nsuper is None:
@@ -90,8 +114,9 @@ class Embedding():
                     if m.shape[0]!=hs.intra.shape[0]:
                         raise ValueError("Dimensions do not match after supercell: "
                                 +str(m.shape[0])+" vs "+str(hs.intra.shape[0]))
-            else: pass
-        else: self.m = h.intra.copy() # pristine one
+                    self.geometry = hs.geometry # the sites of the cell of m
+            if hd is not None: _require_same_bonds(hd,hs)
+        else: self.m = algebra.todense(h.intra) # pristine one
     def get_gf(self,**kwargs):
         return get_gf(self,**kwargs)
     def get_density_matrix(self,ds=None,T=None,**kwargs):
@@ -104,20 +129,23 @@ class Embedding():
         Hamiltonian.get_density_matrix(ds=...) does. The embedded cell
         is a single cell, so only d=(0,0,0) exists. The density matrix is a
         contour integral at zero temperature, so T is accepted for the
-        loops only when it is negligible."""
-        if T is not None and T>1e-4:
+        loops only when it is negligible against the hopping."""
+        from .multicell import energy_unit
+        if T is not None and T>1e-4*energy_unit(self):
             raise NotImplementedError("the density matrix of an embedded "
                     "cell is a contour integral at zero temperature, so it "
-                    "takes no T=%g; use a temperature below 1e-4, as the "
-                    "default T=1e-7 of the mean-field loops is"%T)
+                    "takes no T=%g; use a temperature below 1e-4 of the "
+                    "hopping, as the default of the mean-field loops is"%T)
         source = contour_source(self) # the mesh of the contour in 2d
         if ds is None: return get_dm(source,**kwargs)
         ds = [tuple(d) for d in ds]
         if any(d!=(0,0,0) for d in ds):
             raise NotImplementedError("an embedded cell has only the "
                     "density matrix of the cell itself, d=(0,0,0), so an "
-                    "interaction between cells is not available; got "
-                    "ds=%s"%(ds,))
+                    "interaction between cells is not available. Give a "
+                    "larger cell and an interaction inside it, as a "
+                    "function Vr(r1,r2) or Jr(r1,r2) that is zero for the "
+                    "sites of another cell; got ds=%s"%(ds,))
         return {(0,0,0): get_dm(source,**kwargs)}
     def get_ldos(self,**kwargs):
         return get_ldos(self,**kwargs)
@@ -162,6 +190,28 @@ class Embedding():
     def get_multicell(self): return self
 #    def turn_dense(self): pass
     def get_dense(self): return self
+    is_sparse = False # the matrix m is dense, also for a sparse crystal
+    def global_spin_rotation(self,**kwargs):
+        """Rotate the spin of the crystal and of the embedded cell, as
+        Hamiltonian.global_spin_rotation does. The selfenergy of a boundary
+        is the same for both spins, so it stays. The crystal is replaced and
+        not changed in place, as in shift_fermi"""
+        from .rotate_spin import global_spin_rotation
+        self.H = self.H.copy()
+        self.H.global_spin_rotation(**kwargs)
+        self.m = global_spin_rotation(self.m,**kwargs)
+    def get_cell_hamiltonian(self):
+        """The embedded cell alone, the matrix m with the defect in it, as
+        the Hamiltonian of a finite system, without the crystal around it"""
+        h = _embedded_cell(self).get_multicell().copy()
+        h.geometry = self.geometry.copy()
+        h.geometry.set_finite()
+        h.dimensionality = 0
+        h.hopping = [] # the bonds to the crystal
+        h.V = h.Vchannels = None
+        h.is_sparse = False
+        h.intra = self.m.copy()
+        return h
     def get_dict(self):
         """The hoppings of the embedded cell, {(0,0,0): m}, with the defect
         m in it. The mean-field loops start from this dictionary and give
@@ -227,15 +277,17 @@ class Embedding():
 
 @keywords.renamed_keywords(silent=keywords.silent_alias)
 def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
-                   mode="adaptive",delta=0.01,nk=None,verbose=False,
+                   mode="adaptive",delta=None,nk=None,verbose=False,
                    use_generator=False,write=None):
   """The density of states -Im Tr G/pi of the pristine cell and of the
   defective cell vc, by the embedding technique, with the normalization of
   h.get_dos and of Embedding.get_dos. It returned -Im Tr G, pi times the
   DOS (bug_audit_12.md #15).
 
+  delta: the broadening, by default 0.01 times the largest hopping.
   nk: the k-mesh of a mode that sums over one ("renormalization" in 2d,
-      "full", the generator, the tetrahedra). By default k_mesh(delta)
+      "full", the generator, the tetrahedra). By default k_mesh of delta in
+      units of the largest hopping
       per direction for "renormalization" and "full", and 50 for the
       tetrahedra of a 3d crystal and for the generator, whose nk^2
       eigenvectors are all kept; the default mode, "adaptive", does not
@@ -245,9 +297,12 @@ def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
   from .greentk.selfenergy import _selfenergy_modes
   if mode=="adaptative": mode = "adaptive" # as bloch_selfenergy reads it
   mode = keywords.canonical(mode,_selfenergy_modes) # any case
+  from .topologytk.green import scaled_energy
+  if delta is None: delta = scaled_energy(h,0.01)
   if nk is None: # tied to the broadening, see k_mesh
       if mode=="triangle" or use_generator: nk = 50 # as they were
-      elif mode in ("renormalization","full"): nk = k_mesh(delta)
+      elif mode in ("renormalization","full"):
+          nk = k_mesh(delta/scaled_energy(h,1.))
       else: nk = nk_floor # not read by the adaptive integral
   if vc is None: vc = h.intra  # assume perfect
   iden = np.identity(h.intra.shape[0],dtype=np.complex128)
@@ -285,25 +340,33 @@ def dos_impurity(h,vc=None,energies=np.linspace(-.5,.5,20),
 
 
 
-def bulk_and_surface(h1,nk=100,energies=np.linspace(-1.,1.,100),write=None,**kwargs):
-  """Get the surface DOS of an interface"""
+def bulk_and_surface(h1,nk=None,energies=np.linspace(-1.,1.,100),write=None,
+                         delta=None,**kwargs):
+  """DOS of the bulk and of the surface of a semi-infinite 2D crystal, as
+  (energies, bulk DOS, surface DOS), each -Im Tr G without the 1/pi.
+
+  It is the average over a uniform mesh of nk momenta along the edge, and
+  delta is the broadening. By default delta is 0.05 times the largest hopping
+  and the mesh resolves it. A smaller delta takes more momenta, in proportion
+  to 1/delta, and a given nk without delta takes 5/nk times the
+  largest hopping."""
   write = filewrite.resolve(write,True) # the call, else the global switch
   from scipy.sparse import csc_matrix,bmat
-  if h1.dimensionality==2:
-      # periodic mesh, k=0 and k=1 are the same point
-      kpath = [[k,0.,0.] for k in np.linspace(0.,1.,nk,endpoint=False)]
-  else:
+  if h1.dimensionality!=2:
       raise NotImplementedError("bulk_and_surface is only implemented for 2d "
               "Hamiltonians")
   ik = 0
   h1 = h1.get_multicell() # multicell Hamiltonian
+  from .dos import _surface_momenta
+  kpath,delta = _surface_momenta(h1,nk=nk,delta=delta)
   tr = timing.Testimator("DOS") # generate object
   dos_bulk = energies*0.0
   dos_sur = energies*0.0
   for k in kpath:
     tr.remaining(ik,len(kpath)) # generate object
     ik += 1
-    outs = green.surface_multienergy(h1,k=k,energies=energies,**kwargs)
+    outs = green.surface_multienergy(h1,k=k,energies=energies,delta=delta,
+            **kwargs)
     dos_bulk += np.array([-algebra.trace(g[1]).imag for g in outs])
     dos_sur += np.array([-algebra.trace(g[0]).imag for g in outs])
   dos_bulk /= len(kpath)
@@ -452,6 +515,8 @@ def get_gf(self,operator=None,**kwargs):
         boundary-selfenergy Green's functions honour it. A name or a
         potential is built on the embedded cell, the supercell when
         nsuper>1 (embeddingtk.ldos.operator_matrix).
+    delta: the broadening, by default 0.01 times the largest hopping of the
+        crystal, and 1e-4 times it with a boundary selfenergy.
     """
     if self.selfenergy is None: # no selfenergy given, compute it
         gv = get_gf_exact(self,**kwargs)
@@ -496,10 +561,8 @@ def _dyson(ms,selfe,e,delta):
 # Green's function at nk*eta=8, relative to its largest entry, was 9e-4 at
 # eta=1e-1, 3e-4 at 1e-2 and 9e-5 at 1e-3 (square metal at E=1, honeycomb
 # metal at E=0.1 and E=1, a gapped s-wave honeycomb); nk*eta=4 gave 1e-2,
-# 4e-3 and 2e-3. It assumes hoppings of order one; a larger bandwidth
-# needs proportionally more points, so pass nk= there. The contour of the
-# density matrix (contour_mesh) reads no nk, and measures eta in units of
-# the largest hopping instead.
+# 4e-3 and 2e-3. eta is in units of the largest hopping (resolve_nk). The
+# contour of the density matrix (contour_mesh) reads no nk.
 nk_per_delta = 8.
 nk_floor = 100 # the old fixed default, so that delta>=0.08 does not move
 nk_triangle = 100 # the tetrahedra of 3d, whose error does not grow as delta drops
@@ -509,8 +572,8 @@ nk_triangle = 100 # the tetrahedra of 3d, whose error does not grow as delta dro
 # by default, in units of the largest hopping. Most of them are far from the
 # real axis, where 8/eta points would be fewer than 20. The ones close to the
 # axis carry a small arc of the contour, so their mesh is capped: without a cap
-# the end point takes 8/delta points (800 at the default delta=1e-2, 8000 at
-# 1e-3) and the cap is what keeps a small delta affordable. Measured on the
+# the end point takes 8/delta points (800 at the default delta, 0.01 of the
+# hopping, and 8000 at 0.001) and the cap is what keeps a small delta affordable. Measured on the
 # spinful honeycomb, pristine and with an antiferromagnetic cell, against
 # adaptive at error=1e-9: floor 20 and cap 50 give the density matrix to
 # 2.5e-5 at delta=1e-2 and 3.6e-5 at 1e-3, below the 1e-4 tolerance of the
@@ -527,9 +590,10 @@ nk_contour_cap = 50
 
 def k_mesh(delta,energy=0.,floor=None):
     """The default number of k-points per direction of a k-sum at the
-    complex energy energy+1j*delta, nk_per_delta/eta with eta its distance
-    to the real axis, at least floor (nk_floor by default). Converged to
-    about 1e-3 relative for hoppings of order one (see nk_per_delta)."""
+    complex energy energy+1j*delta, both in units of the largest hopping,
+    nk_per_delta/eta with eta its distance to the real axis, at least floor
+    (nk_floor by default). Converged to about 1e-3 relative (see
+    nk_per_delta)."""
     if floor is None: floor = nk_floor
     eta = abs(np.imag(energy)+delta) # the distance to the real axis
     if eta==0.:
@@ -596,19 +660,31 @@ def _reads_nk(self):
     return mode=="renormalization" and self.dimensionality==2
 
 
-def resolve_nk(self,nk,energy=0.,delta=1e-2):
+def resolve_delta(self,delta):
+    """The broadening of the Green's function of an embedding in a crystal:
+    the delta of the caller when there is one, and 0.01 times the largest
+    hopping of the crystal"""
+    if delta is not None: return delta # the caller always wins
+    from .topologytk.green import scaled_energy
+    return scaled_energy(self.H,1e-2)
+
+
+def resolve_nk(self,nk,energy=0.,delta=None):
     """The k-mesh of the bulk Green's function of the embedding: the nk
-    of the caller when there is one, nk_triangle in 3d, and k_mesh(delta)
-    for a mode that sums over a mesh (_reads_nk). A mode that does not
+    of the caller when there is one, nk_triangle in 3d, and k_mesh of the
+    energy and of delta in units of the largest hopping for a mode that
+    sums over a mesh (_reads_nk). A mode that does not
     read nk gets nk_floor, which it ignores"""
     if nk is not None: return nk # the caller always wins
     if self.dimensionality==3: return nk_triangle
     if not _reads_nk(self): return nk_floor # not read
-    return k_mesh(delta,energy=energy)
+    from .topologytk.green import scaled_energy
+    t = scaled_energy(self.H,1.)
+    return k_mesh(resolve_delta(self,delta)/t,energy=energy/t)
 
 
-def get_gf_exact(self,energy=0.0,delta=1e-2,
-        nsuper=1,nk=None,chain_error=None):
+def get_gf_exact(self,energy=0.0,delta=None,
+        nsuper=1,nk=None,error=1e-3,chain_error=None):
     """Return the Green's function of the defective cell, or of the
     supercell of nsuper cells around it.
 
@@ -616,23 +692,27 @@ def get_gf_exact(self,energy=0.0,delta=1e-2,
         "full"). By default nk_per_delta/eta points, eta the distance of
         the complex energy to the real axis, and at least nk_floor
         (resolve_nk); the default 2d mode, "adaptive", does not read it.
-    chain_error: the threshold of the decimations, see bloch_selfenergy"""
+    error, chain_error: the relative error of the adaptive integrals over k
+        and of the decimations, and the one of the decimations alone, see
+        bloch_selfenergy"""
+    delta = resolve_delta(self,delta)
     nk = resolve_nk(self,nk,energy=energy,delta=delta)
     h = _embedded_cell(self)
     g,selfe = green.supercell_selfenergy(h,e=energy,delta=delta,nk=nk,
             nsuper=nsuper,gtype=self.mode,gf_mode=self.gf_mode,
-            chain_error=chain_error)
+            error=error,chain_error=chain_error)
     ms = onsite_defective_central(h,self.m,nsuper)
     return _dyson(ms,selfe,energy,delta)
 
 
-def get_gf_exact_batch(self,energies,delta=1e-2,nsuper=1,nk=None):
+def get_gf_exact_batch(self,energies,delta=None,nsuper=1,nk=None):
     """get_gf_exact at every energy of energies, as a list of matrices.
     The bulk selfenergies of the whole sweep come from one call of
     green.supercell_selfenergy_batch, so that with gf_mode="triangle"
     the nk^3 mesh is diagonalized once and not once per energy, and the
     Dyson step is done energy by energy. The default nk is the finest
     resolve_nk asks for over the sweep"""
+    delta = resolve_delta(self,delta)
     if nk is None:
         nk = max(resolve_nk(self,None,energy=e,delta=delta) for e in energies)
     h = _embedded_cell(self)

@@ -627,15 +627,16 @@ kxy = sm.get_magnon_thermal_hall(T=T,nq=24)
 ```
 
 `kxy` has $\kappa_{xy}$ at each temperature, and `kxy/np.array(T)` is
-$0.0235$, $0.0635$ and $0.0272$. It vanishes at low temperature, where no
+$0.0229$, $0.0619$ and $0.0265$. It vanishes at low temperature, where no
 magnon is excited, and $\kappa_{xy}/T$ goes to zero again at high
 temperature, because the Chern numbers of the two bands add up to zero.
-Then $\kappa_{xy}$ itself goes to a constant, $0.082$ here. The plaquettes
-converge as $1/n_q^2$: with `nq=48` the three numbers are $0.0231$,
-$0.0623$ and $0.0267$. With `method="derivative"` the curvature is taken at
-each point from the derivatives of $M(\mathbf k)$, which converges faster in
-`nq`: $0.0229$, $0.0619$ and $0.0265$ already with `nq=24`. A field in the
-opposite direction gives the opposite $\kappa_{xy}$.
+Then $\kappa_{xy}$ itself goes to a constant, $0.082$ here. The
+curvature is taken at each point from the derivatives of $M(\mathbf k)$, and
+`nq=24` is already converged. With `method="plaquette"` it is the Berry flux of
+each plaquette of the mesh, which converges as $1/n_q^2$: the three numbers
+are $0.0235$, $0.0635$ and $0.0272$ with `nq=24`, and $0.0231$, $0.0623$ and
+$0.0267$ with `nq=48`. A field in the opposite direction gives the opposite
+$\kappa_{xy}$.
 
 ![Thermal Hall conductivity of the magnons of the Kitaev model: kappa_xy/T over the plane of temperature and field, and against the temperature at h=3K with the two methods.](img/spin_magnonthermalhall.png#only-light)
 ![Thermal Hall conductivity of the magnons of the Kitaev model: kappa_xy/T over the plane of temperature and field, and against the temperature at h=3K with the two methods.](img/spin_magnonthermalhall-dark.png#only-dark)

@@ -17,6 +17,8 @@ from . import parallel
 from . import algebra
 from . import operators
 from .algebra import dagger
+from .topologytk.green import scaled_energy
+from .kpmtk.bandwidth import default_scale, spectrum_bound
 
 def write_kdos(k=0.,es=[],ds=[],new=True):
   """ Write KDOS in a file"""
@@ -33,10 +35,14 @@ def write_kdos(k=0.,es=[],ds=[],new=True):
 
 
 @keywords.renamed_keywords(info='verbose')
-def kdos1d_sites(h,sites=[0],scale=10.,nk=100,npol=100,kshift=0.,
+def kdos1d_sites(h,sites=[0],scale=None,nk=100,npol=100,kshift=0.,
                   ewindow=None,verbose=False,write=None):
-  """ Calculate kresolved density of states of
-  a 1d system for a certain orbitals"""
+  """Calculate the k-resolved density of states of a 1d system for certain
+  orbitals.
+  scale is the half width of the window of the Chebyshev expansion, by
+  default kpmtk.bandwidth.default_scale, and the peak of a level has the
+  width of kpmtk.kernels.jackson_hwhm(scale,npol)"""
+  if scale is None: scale = default_scale(h)
   info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if h.dimensionality!=1: # only for 1d
@@ -149,8 +155,9 @@ def write_surface_1d(h,energies=None,delta=None,
 
 
 
-def write_surface_2d(h,energies=None,klist=None,delta=0.01,
+def write_surface_2d(h,energies=None,klist=None,delta=None,
                          operator=None,hs=None,nk=50):
+  if delta is None: delta = scaled_energy(h,0.01)
   bout = [] # empty list, bulk
   sout = [] # empty list, surface
   if klist is None: 
@@ -198,7 +205,7 @@ def write_surface_3d(h,energies=None,klist=None,delta=0.01):
 @keywords.renamed_keywords(use_kpm=keywords.use_kpm_alias)
 def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
                  P = None,
-                 ewindow=None,delta=0.01,ntries=None,nk=100,
+                 ewindow=None,delta=None,ntries=None,nk=100,
                  operator=None,energies=np.linspace(-3.0,3.0,200),
                  mode="ED",biorthogonal=False,write=None,**kwargs):
     """Calculate the KDOS bands using the KPM.
@@ -222,9 +229,13 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
     With frand or P the KPM result is an average over the vectors drawn,
     not a trace.
 
+    delta is the broadening, by default 0.01 times the largest hopping.
+
     scale and ntries, only for mode="KPM", are the half width of the
-    window of the Chebyshev expansion, 10 by default, which has to hold the
-    whole spectrum, and the number of random vectors, 10 by default.
+    window of the Chebyshev expansion, which has to hold the whole spectrum,
+    and the number of random vectors, 10 by default. The default scale is 10
+    times the largest hopping, or a bound of the spectrum when that is larger
+    (kpmtk.bandwidth.default_scale).
 
     biorthogonal: which spectral function of a non-Hermitian Hamiltonian,
     where the two definitions in use differ. False (the default, mode="ED"
@@ -276,7 +287,8 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
         raise ValueError("ewindow sets the energy grid of mode='KPM' when "
                 "energies=None; the spectral weight is given at the "
                 "energies, so pass energies instead")
-    if scale is None: scale = 10. # the whole spectrum inside [-scale,scale]
+    given = delta is not None # the resolution of the caller
+    if delta is None: delta = scaled_energy(h,0.01)
     if ewindow is None: ewindow = 4.
     # normalize the kpath up front: the ED branch below needs the actual
     # kpoints (it indexes get_bands's output by k-index), and get_kpath
@@ -365,8 +377,10 @@ def kdos_bands(h,use_kpm=False,kpath=None,scale=None,frand=None,
       h.turn_sparse()
       hkgen = h.get_hk_gen() # get generator
       if ntries is None: ntries = 10 # random vectors
-      from .kpmtk.kernels import jackson_npol
+      from .kpmtk.kernels import jackson_npol, warn_long_expansion
+      if scale is None: scale = default_scale(h) # it holds the spectrum
       npol = jackson_npol(scale,delta) # peaks of half width delta, as in mode="ED"
+      if not given: warn_long_expansion(npol,scale,delta)
       def pfun(k): # do it for this k-point
         hk = hkgen(k) # get Hamiltonian
         if factor is not None: # exact, from the factor
@@ -442,8 +456,13 @@ def kdos_biorthogonal(h,kpath,operator,energies,delta,write=None,**kwargs):
 
 
 
-def write_surface_kpm(h,ne=400,klist=None,scale=4.,npol=200,w=20,ntries=20):
-  """Write the surface DOS using the KPM"""
+def write_surface_kpm(h,ne=400,klist=None,scale=None,npol=200,w=20,ntries=20):
+  """Write the surface DOS using the KPM. The spectrum must lie inside
+  [-scale,scale]. By default scale is 4 times the largest hopping, or the
+  bound of the spectrum when that is larger (kpmtk.bandwidth.spectrum_bound)"""
+  if scale is None: scale = max(scaled_energy(h,4.),spectrum_bound(h))
+  if h.dimensionality==1 and h.is_multicell:
+    h = h.get_no_multicell() # the hopping to the next cell is h.inter
   if klist is None: klist = np.linspace(-.5,.5,50)
   fo  = open("KDOS.OUT","w") # open file
   for k in klist:
@@ -470,11 +489,11 @@ def write_surface_kpm(h,ne=400,klist=None,scale=4.,npol=200,w=20,ntries=20):
       # calculate the bulk
       mus = kpm.random_trace(h0/scale,ntries=ntries,n=npol,fun=gbulk)
       kpm.check_scale(mus,scale)
-      dsb = kpm.generate_profile(mus,xs)/scale # per unit energy
+      dsb = kpm.generate_profile(mus,xs).real/scale # per unit energy
       # calculate the edge
       mus = kpm.random_trace(h0/scale,ntries=ntries,n=npol,fun=gedge)
       kpm.check_scale(mus,scale)
-      ds = kpm.generate_profile(mus,xs)/scale # per unit energy
+      ds = kpm.generate_profile(mus,xs).real/scale # per unit energy
     else:
       raise ValueError("write_surface_kpm needs a 1d or 2d Hamiltonian")
     for (e,d1,d2) in zip(es,ds,dsb):
@@ -555,7 +574,7 @@ def interface(h1,h2,energies=np.linspace(-1.,1.,100),operator=None,
 
 @keywords.renamed_keywords(info='verbose')
 def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
-                    delta=0.01,kpath=None,hs=None,nsuper=None,
+                    delta=None,kpath=None,hs=None,nsuper=None,
                     verbose=False,
                     write=None,nk=None,**kwargs):
     """Spectral function at the surface and in the bulk of a semi-infinite
@@ -563,7 +582,9 @@ def surface_kdos(h1,energies=np.linspace(-1.,1.,100),operator=None,
 
     operator weights the trace of the Green's function: a name, a matrix or
     an Operator that acts as one matrix at every k, or a function f(g,k=k)
-    that returns the number to store. nsuper repeats the cell first"""
+    that returns the number to store. nsuper repeats the cell first. delta is
+    the broadening, by default 0.01 times the largest hopping"""
+    if delta is None: delta = scaled_energy(h1,0.01)
     info = verbose # print the progress
     write = filewrite.resolve(write,True) # the call, else the global switch
     if nk is None: nk = len(energies)

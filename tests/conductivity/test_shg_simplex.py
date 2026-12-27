@@ -127,6 +127,43 @@ def test_qtci_reproduces_the_triangle_result_on_the_same_mesh():
         assert np.max(np.abs(s_q[c]-s_tri[c]))<1e-4*scale
 
 
+def test_supercell_gives_the_response_of_the_primitive_cell():
+    """The folded bands of a 2x2 cell cross, and they are followed through
+    the crossings, so the cell gives the numbers of the primitive one on the
+    same k-points. The response per area does not depend on the cell"""
+    h = _gapped_honeycomb()
+    kw = dict(energies=[0.4,1.0,1.6],T=0.05,delta=0.1,components="xxx",
+            integration="triangle")
+    _,s1 = h.get_shg_conductivity(nk=12,**kw)
+    _,s2 = h.get_supercell(2).get_shg_conductivity(nk=6,**kw)
+    assert np.max(np.abs(s1-s2))<1e-6*np.max(np.abs(s1))
+
+
+def test_response_across_a_ladder_agrees_with_the_grid():
+    """A ladder of two dimerized chains has a mirror that exchanges them and
+    no inversion. A field across the ladder joins the bonding and the
+    antibonding bands, so sigma_xyy and sigma_yxy come from the terms with
+    bands of the two kinds, and the triangles give the mean over the mesh"""
+    g = geometry.chain().get_supercell(2)
+    r = np.array(g.r) ; y = np.array([0.,1.,0.])
+    g.r = np.concatenate([r-y/2,r+y/2]) ; g.r2xyz()
+    g.has_sublattice = False
+    def tij(r1,r2): # along the chains
+        d = np.abs(r1-r2)
+        return 1. if abs(np.sum(d**2)-1.)<1e-3 and d[1]<0.5 else 0.
+    h = g.get_hamiltonian(has_spin=False,tij=tij)
+    m = np.diag([0.4,-0.4,0.4,-0.4]).astype(complex) # onsite energies
+    m[0,1] = m[2,3] = 1.5 # the strong bond, inside the cell
+    m[0,2] = 0.9 ; m[1,3] = 0.4 # the rungs
+    h.intra = m + np.triu(m,1).T
+    kw = dict(energies=[0.6,1.4],T=0.05,delta=0.1,
+            components=["xxx","xyy","yxy"])
+    _,sg = h.get_shg_conductivity(nk=1000,integration="grid",**kw)
+    _,st = h.get_shg_conductivity(nk=300,integration="triangle",**kw)
+    for c in kw["components"]:
+        assert np.max(np.abs(st[c]-sg[c]))<5e-3*np.max(np.abs(sg[c]))
+
+
 def _kernels_on_the_same_fields(h,trip,nk,ws,delta):
     """Both simplex kernels, the source kernel (the default) and the
     direct sum over simplices, on the same fields of the uniform mesh"""
@@ -174,3 +211,23 @@ def test_source_kernel_equals_the_direct_sum():
         shgsimplex._sigma_from_fields(2,4,None,None,None,[1.],1e-2,1.,1e-6,
                 kernel="direct")
     for name in shgsimplex._kernels: assert name in str(err.value)
+
+
+def test_mesh_error_of_the_triangles_at_zero_frequency_is_reported():
+    """The 1/w^2 prefactor multiplies the error of the linear interpolation,
+    which goes down only as 1/nk^2. In a magnetic insulator at w = 0 it is
+    larger than the response, and the grid of the same mesh has another
+    error, so the estimate has to come from the triangles themselves"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    h.add_sublattice_imbalance(0.2)
+    kw = dict(energies=[0.], delta=0.1, T=0., components="yyy")
+    with pytest.warns(UserWarning, match="k-mesh") as record:
+        s = conductivity.shg_conductivity(h, nk=40, integration="triangle",
+                **kw)[1][0]
+    ref = conductivity.shg_conductivity(h, nk=100, **kw)[1][0] # exact here
+    error = abs(s-ref)
+    assert error>abs(ref)
+    text = str(record[0].message) # "can be as large as %.2g in a result"
+    estimate = float(text.split("as large as ")[1].split()[0])
+    assert 0.5*error<estimate<2.*error

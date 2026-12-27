@@ -60,3 +60,21 @@ def test_triangle_selfenergy_in_3d_converges_to_a_direct_k_sum():
             assert np.allclose(np.linalg.inv(z-hc-s),g)
         assert err[1] < 2e-2
         assert err[0]/err[1] > 2.5
+
+
+def test_the_3d_green_function_of_a_supercell_is_that_of_the_crystal():
+    """The cubic lattice in a cell of 2x2x2 sites at E=0, where the folded
+    bands cross on a surface. Between two sites at a distance (l,m,n) the
+    exact element is -i int dt exp(-delta t) prod (-i)^l J_l(2t). With the
+    bands ordered by energy the onsite element was 0.31 for 0.44"""
+    from scipy.special import jv
+    delta = 0.1
+    h = geometry.cubic_lattice().get_supercell((2,2,2)).get_hamiltonian(
+            has_spin=False)
+    g = bloch_selfenergy(h,energy=0.,delta=delta,mode="triangle",nk=16)[0]
+    r = np.array(h.geometry.r)
+    t = np.linspace(0.,200.,100001)
+    for j in range(len(r)):
+        ls = np.rint(np.abs(r[j]-r[0])).astype(int)
+        f = np.exp(-delta*t)*np.prod([(-1j)**l*jv(l,2.*t) for l in ls],axis=0)
+        assert abs(g[0,j]+1j*np.trapezoid(f,t)) < 5e-3

@@ -234,7 +234,7 @@ scale is the same in the two panels and saturates on the edge states.
 The keywords of `h.get_surface_kdos()` are
 
 - `energies`: the energies, a hundred between $-1$ and $1$ by default.
-- `delta`: the broadening, $0.01$ by default.
+- `delta`: the broadening, by default $0.01\,t$ with $t$ the largest hopping.
 - `kpath`: the k-points, a list of `[k1,k2,k3]` in units of the reciprocal
   lattice vectors. For a two-dimensional crystal the default is the line
   `[k,0,0]` with $k$ from 0 to 1, with as many points as energies.

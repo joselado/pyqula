@@ -118,8 +118,24 @@ def test_static_constant_of_a_component_without_hall_conductivity():
 
 def test_semimetal_has_no_static_constant():
     """The two bands of the honeycomb lattice touch at K, which is not a
-    point of the mesh nk=20, and w = 0 has to raise there too"""
+    point of the mesh nk=20, and w = 0 has to raise there too, also at
+    a temperature below the level spacing of the mesh, where no thermal
+    carrier shows the metal"""
     h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    for T in [0.02,1e-3]:
+        with pytest.raises(ValueError,match="metal"):
+            h.get_dielectric_function(energies=[0.],component="xx",nk=20,
+                    delta=0.02,T=T,thickness=2.3)
+
+
+def test_dirac_points_about_to_merge_have_no_static_constant():
+    """With one of the three bonds of the honeycomb lattice at 1.99t the two
+    Dirac points are close to each other and not yet merged, so this is a
+    semimetal. The middle point between them is on the mesh, its gap is
+    0.02t, and there is no slope that leads from it to the nodes"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=False)
+    h.add_strain(lambda dr: 1.99 if abs(dr[1])<1e-6 else 1.,
+            mode="directional")
     with pytest.raises(ValueError,match="metal"):
         h.get_dielectric_function(energies=[0.],component="xx",nk=20,
-                delta=0.02,thickness=2.3)
+                delta=0.02,T=1e-3,thickness=2.3)

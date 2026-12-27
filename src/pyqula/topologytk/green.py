@@ -124,38 +124,68 @@ def scaled_energy(h,x):
   the largest onsite term when there is no hopping). A broadening or an
   energy margin given this way leaves the result the same in any unit of
   energy, and it is x for a hopping t=1. A strong potential on a few sites
-  does not change it, since it says nothing about the gap"""
+  does not change it, since it says nothing about the gap. A pairing between
+  two sites counts as a hopping here, and it does not in
+  multicell.energy_unit"""
   from ..htk.symmetry import largest_hopping
   s = largest_hopping(h)
   return x*s if s>0. else x
 
 
-def contour_start(m,non_hermitian=False):
+def levels_at(m,non_hermitian=False):
+  """The eigenvalues of the Bloch matrix m"""
+  if non_hermitian: return np.linalg.eigvals(m)
+  return np.linalg.eigvalsh(m)
+
+
+def contour_start(m,non_hermitian=False,levels=None):
   """Lower end of the energy contour of the Berry curvature for the
   Bloch matrix m: the lowest eigenvalue (the smallest real part for a
   non-Hermitian matrix) minus the bandwidth at this k, or minus 1 when
   the bandwidth is zero to rounding (all the levels degenerate, where
   the floating-point bandwidth is 1e-16 and would put the start on the
   pole). A fixed start cuts a spectrum that reaches
-  below it, with no error. Returns None when the lowest eigenvalue is
-  not below zero, since then nothing is occupied at this k.
+  below it, with no error. The bandwidth counts the empty levels only up
+  to as far above zero as the lowest level is below it: an empty site at
+  1e6, a vacancy, is not integrated. Returns None when the lowest
+  eigenvalue is not below zero, since then nothing is occupied at this k.
+  levels are the eigenvalues of m, when they are known already. The zero here
+  is the end of the contour, see berry_green_kfunction.
 
   For a non-Hermitian matrix the contour is the circle through the start
   and zero, and an occupied eigenvalue E (Re E < 0) is inside it only when
   the start is below -|E|^2/|Re E|; the start is then also taken at least
   twice that far, so that an eigenvalue with a large imaginary part close
   to Re E = 0 is still enclosed."""
-  if non_hermitian: ec = np.linalg.eigvals(m)
-  else: ec = np.linalg.eigvalsh(m)
+  ec = levels_at(m,non_hermitian) if levels is None else levels
   es = ec.real
-  if not np.min(es)<0.: return None # nothing occupied
-  w = np.max(es) - np.min(es) # bandwidth at this k
+  low = np.min(es)
+  if not low<0.: return None # nothing occupied
+  w = min(np.max(es),-low) - low # bandwidth at this k
   if not w>1e-10*(1.+np.max(np.abs(es))): w = 1.0 # degenerate levels
-  emin = np.min(es) - w
+  emin = low - w
   if non_hermitian: # every occupied eigenvalue inside the circle
       eo = ec[es<0.]
       emin = min(emin,2.*np.min(-np.abs(eo)**2/np.abs(eo.real)))
   return emin
+
+
+def contour_breaks(levels,emin,ratio=30.):
+  """The points x between 0 and 1 where the integral over the semicircle
+  z(x) = emin*(1+exp(-i pi x))/2, from emin to zero, is split, or None.
+
+  The integrand changes next to zero on the scale of the level closest to
+  zero, and that part of the contour is a fraction of order scale/|emin| of
+  it. With an occupied level at -1e6 no point of the adaptive integral falls
+  there, and it returned zero curvature. The splits are at
+  |z| = |emin| cos(pi x/2) equal to ratio, ratio^2, ... times the scale, so
+  every piece spans at most a factor ratio. A contour shorter than ratio^2
+  times the scale is not split"""
+  scale = np.min(np.abs(levels))
+  n = int(np.log(abs(emin)/scale)/np.log(ratio)) if scale<abs(emin) else 0
+  if n<2: return None
+  zs = scale*ratio**np.arange(1,n+1)/abs(emin)
+  return 1. - 2.*np.arcsin(np.minimum(zs,1.))/np.pi
 
 
 def dense_hamiltonian(h,what):
@@ -174,18 +204,31 @@ def dense_hamiltonian(h,what):
   return h
 
 
-def berry_green_kfunction(h,delta=None,operator=None,dk=1e-4):
+# The smallest distance of the (real part of a) level to the middle of the gap,
+# in units of the largest hopping, for which berry_green_kfunction integrates
+# its energy contour. Two bands of a honeycomb lattice that cross at this
+# distance change the curvature by 1e-5 of it, and the error grows as the
+# inverse of the square of the distance
+contour_gap = 1e-5
+
+
+def berry_green_kfunction(h,operator=None,dk=1e-4):
   """Return a function k -> Berry curvature from the Green's function,
-  the occupied states being those below zero. It is the integral of
-  berry_green, with dG = G dH G, so one inversion per energy instead of
-  four, and the derivatives of H(k) taken once per k.
+  the occupied states being those below zero. It is the integral over the
+  energy of -dxG G^-1 dyG + dyG G^-1 dxG, with dG = G dH G, so one inversion
+  per energy, and the derivatives of H(k) taken once per k. It is what a
+  non-Hermitian H takes, and berry_green_function the general entry.
 
-  delta is 1e-3 times the largest hopping of H by default, see
-  scaled_energy.
-
-  The energy contour starts at contour_start, from the spectrum at each
-  k. A k-point without occupied states returns zero. The function also
-  takes emin=, to fix the start of the contour by hand.
+  The energy contour encloses the occupied levels. It crosses the real axis
+  below them, at contour_start, and in the middle of the gap between the
+  highest occupied and the lowest empty level at this k, so no broadening is
+  needed and a level close to the Fermi energy is not close to the contour.
+  A k-point where every state is occupied, or none is, has zero curvature.
+  An occupied and an empty level with the same (real part of the) energy
+  leave no place for the contour, and raise a ValueError, see contour_gap.
+  The function also takes emin=, to fix the start of the contour by hand. The
+  integral is split at contour_breaks, so a level very far from the gap does
+  not hide the part of the contour next to the Fermi energy.
 
   operator, if given, is an already resolved operator (see
   topology.get_operator), applied as operator(omega,k=k) on the full
@@ -206,9 +249,9 @@ def berry_green_kfunction(h,delta=None,operator=None,dk=1e-4):
   import scipy.integrate as integrate
   h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
           "mode='Wilson' without an operator for a large cell)")
-  if delta is None: delta = scaled_energy(h,1e-3)
   hk = h.get_hk_gen() # Bloch Hamiltonian
   non_hermitian = h.non_hermitian
+  smallest = scaled_energy(h,contour_gap)
   # the lower half of the contour below, for H Hermitian: G(z*) = G(z)^dagger
   hermitize = (operator is not None and not non_hermitian
           and getattr(operator,"linear",True))
@@ -217,10 +260,21 @@ def berry_green_kfunction(h,delta=None,operator=None,dk=1e-4):
       k = np.array(k,dtype=float)
       h0,dhx,dhy = bloch_derivatives(lambda q: algebra.todense(hk(q)),k,
               dk=dk,positions=positions)
-      if emin is None:
-          emin = contour_start(h0,non_hermitian=non_hermitian)
-          if emin is None: return 0.0 # nothing occupied at this k
+      ec = levels_at(h0,non_hermitian)
+      occ = ec.real<0.
+      if np.all(occ) or not np.any(occ): return 0.0 # one side of the gap
+      top = (np.max(ec.real[occ]) + np.min(ec.real[~occ]))/2.
       iden = np.identity(h0.shape[0],dtype=np.complex128)
+      h0,ec = h0 - top*iden,ec - top # energies from the end of the contour
+      if np.min(np.abs(ec.real))<smallest:
+          raise ValueError("the Green's function Berry curvature needs a "
+              "gap at the Fermi energy, and at k="+str(k)+" the (real part "
+              "of the) energy of an occupied and of an empty level is the "
+              "same there. Move the Fermi energy with h.add_onsite, "
+              "or take a mesh without this k-point")
+      if emin is None:
+          emin = contour_start(h0,non_hermitian=non_hermitian,levels=ec)
+      else: emin = emin - top
       def trom(z): # trace of the integrand at the complex energy z
           g = np.linalg.inv(z*iden - h0) # Green's function
           a = g@dhx ; b = g@dhy
@@ -232,7 +286,7 @@ def berry_green_kfunction(h,delta=None,operator=None,dk=1e-4):
               t = (t + np.conj(np.trace(algebra.todense(od))))/2.
           return t/(2.*np.pi)
       def fint2(x):
-          """Function to integrate on the semicircle from emin to 0,
+          """Function to integrate on the semicircle from emin to top,
           parametrized from 0 to 1, as in berry_green. For a Hermitian
           matrix the lower half is minus the conjugate of the upper half,
           so only the upper half is evaluated; a non-Hermitian matrix has
@@ -240,15 +294,24 @@ def berry_green_kfunction(h,delta=None,operator=None,dk=1e-4):
           z0 = emin*np.exp(-1j*x*np.pi)/2.
           z = z0 + emin/2.
           if not non_hermitian:
-              return -(trom(z+1j*delta)*z0).imag*np.pi
-          up = trom(z+1j*delta)*(-1j*np.pi*z0) # upper half, emin to 0
-          zl = np.conj(z) - 1j*delta # its mirror image, run back
-          lo = -trom(zl)*(1j*np.pi*np.conj(z0))
+              return -(trom(z)*z0).imag*np.pi
+          up = trom(z)*(-1j*np.pi*z0) # upper half, emin to top
+          lo = -trom(np.conj(z))*(1j*np.pi*np.conj(z0)) # its mirror image
           return -(up + lo).real/2.
-      return integrate.quad(fint2,0.0,1.0,limit=60,epsabs=0.1,epsrel=0.1)[0]
+      return integrate.quad(fint2,0.0,1.0,limit=60,epsabs=0.1,epsrel=0.1,
+              points=contour_breaks(ec,emin))[0]
   return fk
 
 
+
+
+def berry_green_function(h,delta=None,operator=None,dk=1e-4):
+  """Return a function k -> Berry curvature of the occupied states, for the
+  callers that go k-point by k-point, see berry_green_batch"""
+  if not closed_form_applies(h,operator):
+      return berry_green_kfunction(h,operator=operator,dk=dk)
+  f = berry_green_batch(h,delta=delta,operator=operator,dk=dk)
+  return lambda k: f([k])[0]
 
 
 def closed_form_applies(h,operator=None):
@@ -290,25 +353,26 @@ def berry_green_batch(h,delta=None,operator=None,dk=1e-4,batch_size=None):
   positions of the sites, see position_derivative, which in this basis is
   adding 2 pi i (E_n-E_m) <n|X|m>.
 
-  It is the limit of the contour for delta to zero, and for an operator
-  that is not Hermitian it takes its Hermitian part. delta enters only at
-  the k-points whose direct gap across zero energy is below 10*delta,
-  where the contour of berry_green_kfunction is integrated instead, since
-  the closed form diverges when the gap closes. The contour is used at
-  every k-point for a non-Hermitian H, and for an operator that is not
-  linear or that depends on the energy.
-  delta is 1e-3 times the largest hopping of H by default.
+  For an operator that is not Hermitian it takes its Hermitian part. The sum
+  diverges when an occupied and an empty level touch. At the k-points whose
+  direct gap across zero energy is below 10*delta each 1/(E_n-E_m) is
+  replaced by (E_n-E_m)/((E_n-E_m)^2+delta^2), so a gap D enters with the
+  factor D^4/(D^2+delta^2)^2, as in topology.operator_berry, and two levels
+  that cross there without a matrix element between them do not matter.
+  delta is 1e-3 times the largest hopping of H by default. A non-Hermitian
+  H, and an operator that is not linear or that depends on the energy, take
+  the contour of berry_green_kfunction at every k-point, with no delta.
 
   batch_size k-points are done together. None takes as many as fit 2^18
   matrix entries, up to 256, since the work arrays are about fifteen times
   the size of the batch of H(k), and one at a time for a large cell."""
   if delta is None: delta = scaled_energy(h,1e-3)
-  contour = berry_green_kfunction(h,delta=delta,operator=operator,dk=dk)
   def points(ks): # three components
       ks = np.array(ks,dtype=float)
       return np.pad(ks,((0,0),(0,3-ks.shape[1])))
   if not closed_form_applies(h,operator):
       from .. import parallel
+      contour = berry_green_kfunction(h,operator=operator,dk=dk)
       return lambda ks: np.array(parallel.pcall(contour,points(ks)))
   from ..htk.eigenvectors import peigh_bloch,hk_matrix_batch
   h = dense_hamiltonian(h,"the Green's function Berry curvature (use "
@@ -336,8 +400,9 @@ def berry_green_batch(h,delta=None,operator=None,dk=1e-4,batch_size=None):
           s = np.where(occ,-1.,1.) # -1 occupied, +1 empty
           cross = occ[:,:,None]!=occ[:,None,:] # pairs across zero energy
           gap = np.min(np.where(cross,np.abs(de),np.inf),axis=(1,2))
-          small = gap<10.*delta
-          D = np.where(cross,1.,0.)/np.where(cross & (de!=0.),de,1.)
+          eta = np.where(gap<10.*delta,delta,0.)[:,None,None]
+          d2 = np.where(cross,de**2 + eta**2,np.inf)
+          D = np.where(cross,de,0.)/np.where(d2>0.,d2,1.) # 1/(E_n-E_m)
           At = A*D ; Bt = B*D # 1/(E_n-E_m) between occupied and empty
           if operator is None: # only the trace of M
               ba = np.sum(Bt*np.transpose(At,(0,2,1)),axis=2)
@@ -351,10 +416,8 @@ def berry_green_batch(h,delta=None,operator=None,dk=1e-4,batch_size=None):
               M = ordered(B,Bt,Bd,A,At,Ad) - ordered(A,At,Ad,B,Bt,Bd)
               M = U@M@Ud # the orbital basis, where the operator acts
               for i in range(len(kb)):
-                  if small[i]: continue # done with the contour
                   t = np.trace(algebra.todense(operator(M[i],k=kb[i])))
                   out[i0+i] = -t.imag/2.
-          for i in np.where(small)[0]: out[i0+i] = contour(kb[i])
       return out
   return curvature
 
@@ -414,10 +477,16 @@ def berry_operator(h,delta=None,dk=1e-4,operator=None):
     D^4/(D^2+delta^2)^2. It is 1e-3 times the largest hopping of H by
     default, see scaled_energy.
 
-    With an operator O, a function (m,k) -> O(k) m, dHx is replaced by the
-    symmetrized current (O dHx + dHx O)/2, as in topology.operator_berry,
-    so the value on a band is the curvature of topology.operator_berry_bands
-    over 2 pi. An O that commutes with H gives its eigenvalue times the
+    With an operator O, a function (m,k) -> O(k) m, B is the mean of two
+    terms, with the current Jx = (O dHx + dHx O)/2 in the place of dHx and
+    with Jy in the place of dHy, as in topology.operator_berry, so the value
+    on a band is the curvature of topology.operator_berry_bands over 2 pi.
+    It is the antisymmetric part of the response of the current J to the
+    field, the one that is the same for all the pairs of lattice vectors that
+    describe the crystal, as long as they have the same orientation: the
+    response has a symmetric part too when O does not
+    commute with H, and one of the two terms alone takes some of it.
+    An O that commutes with H gives its eigenvalue times the
     curvature. The product O B is another quantity when O does not commute
     with H: <n|O B|n> also has <n|O|p><p|B|n> with the other bands p, and it
     is not the curvature of a spin or valley current.
@@ -440,64 +509,79 @@ def berry_operator(h,delta=None,dk=1e-4,operator=None):
     h = h.copy()
     hk = h.get_hk_gen() # get generator
     positions = orbital_positions(h)
-    def currents(k): # H(k) and the two currents
+    def currents(k): # H(k) and the pairs of currents, see operator_currents
         f = hk if h.is_sparse else lambda q: algebra.todense(hk(q))
         h0,jx,jy = bloch_derivatives(f,k,dk=dk,positions=positions)
-        if operator is not None:
-            iden = identity(h0.shape[0],dtype=np.complex128,format="csc")
-            O = operator(iden if h.is_sparse else iden.toarray(),k=k)
-            jx = (O@jx + jx@O)/2.
-        return h0,jx,jy
+        if operator is None: return h0,[(jx,jy)]
+        iden = identity(h0.shape[0],dtype=np.complex128,format="csc")
+        O = operator(iden if h.is_sparse else iden.toarray(),k=k)
+        return h0,operator_currents(O,jx,jy)
     if not h.is_sparse: # dense Hamiltonians
         def outf(w,k,e):
-            h0,jx,jy = currents(k)
-            Be = berry_green_matrix(h0,jx,jy,e,delta)
+            h0,pairs = currents(k)
+            Be = berry_green_matrix(h0,pairs,e,delta)
             Be = (Be + algebra.dagger(Be))/2. # Hermitian
             return Be@(delta*w) # return a vector
     else:
         def outf(w,k,e):
-            h0,jx,jy = currents(k)
+            h0,pairs = currents(k)
             # B(k,e) has no matrix, its Hermitian part is applied to w (a
             # vector, or a block of columns) with linear solves
             w = delta*np.asarray(w,dtype=np.complex128)
-            return berry_green_apply_sparse(h0,jx,jy,e,delta,w)
+            return berry_green_apply_sparse(h0,pairs,e,delta,w)
     return outf
 
 
-def berry_green_matrix(h0,jx,jy,e,delta):
+def operator_currents(O,vx,vy):
+  """The pairs of vertices whose mean gives the Berry curvature of the
+  current of an operator O, for the velocities vx and vy: (Jx,vy) and
+  (vx,Jy), with J = (O v + v O)/2.
+
+  The response of J_a to a field along b is a tensor T_ab, and its
+  antisymmetric part (T_xy - T_yx)/2 is one number per unit area for every
+  choice of the two axes, as the Berry curvature is. When O commutes with H
+  the tensor is antisymmetric and the two pairs give the same. Otherwise it
+  has a symmetric part, which one pair alone mixes in, by an amount that
+  depends on the lattice vectors that describe the same crystal"""
+  return [((O@vx + vx@O)/2.,vy),(vx,(O@vy + vy@O)/2.)]
+
+
+def berry_green_matrix(h0,pairs,e,delta):
   """The matrix B(k,e) of berry_operator, G (jx G' jy - jy G' jx) G over
-  2 pi, for a dense Bloch matrix h0 and the two currents jx and jy"""
+  2 pi, for a dense Bloch matrix h0, averaged over the pairs (jx,jy)"""
   iden = np.identity(h0.shape[0],dtype=np.complex128)
   g = np.linalg.inv((e+1j*delta)*iden - h0) # Green's function
   gm = (g - 1j*delta*g@g)/2. # of the intermediate states, G'
-  return g@(jx@gm@jy - jy@gm@jx)@g/(2.*np.pi)
+  m = sum(jx@gm@jy - jy@gm@jx for (jx,jy) in pairs)/len(pairs)
+  return g@m@g/(2.*np.pi)
 
 
-def berry_green_apply_sparse(h0,jx,jy,e,delta,w):
+def berry_green_apply_sparse(h0,pairs,e,delta,w):
   """(B + B^dagger)/2 w for the matrix B(k,e) of berry_green_matrix and
-  sparse h0, jx and jy, from one sparse factorization of e+i delta-h0 and
-  six solves for each of the two terms, B w being
-  G (jx G' jy - jy G' jx) G w, over 2 pi"""
+  sparse h0 and pairs, from one sparse factorization of e+i delta-h0. B w
+  is G (jx G' jy - jy G' jx) G w, over 2 pi, averaged over the pairs
+  (jx,jy)"""
   from scipy.sparse.linalg import splu
   a = csc_matrix(identity(h0.shape[0],dtype=np.complex128)*(e+1j*delta)
           - h0)
   lu = splu(a)
-  def commutator(g,d,x,y,v): # g (x g' y - y g' x) g v, a product per solve
+  def commutator(g,d,pairs,v): # g (x g' y - y g' x) g v, a product per solve
       def gm(u): # g' = g (1 - i d g)/2, with d the broadening of g
           u = g(u)
           return (u - 1j*d*g(u))/2.
       u = g(v)
-      return g(np.asarray(x@gm(np.asarray(y@u)) - y@gm(np.asarray(x@u))))
+      return g(sum(np.asarray(x@gm(np.asarray(y@u)) - y@gm(np.asarray(x@u)))
+                   for (x,y) in pairs)/len(pairs))
   gh = lambda v: lu.solve(v,trans="H") # G^dagger v
-  bw = commutator(lu.solve,delta,jx,jy,w)
-  bhw = commutator(gh,-delta,algebra.dagger(jy),algebra.dagger(jx),w)
+  dag = algebra.dagger
+  bw = commutator(lu.solve,delta,pairs,w)
+  bhw = commutator(gh,-delta,[(dag(y),dag(x)) for (x,y) in pairs],w)
   return (bw + bhw)/(4.*np.pi)
 
 
-
-
 def default_dk(delta):
-  """Finite-difference step in k for a Green's function broadened by delta.
+  """Finite-difference step in k for a Green's function broadened by delta,
+  given in units of the largest hopping: min(delta/250, 1e-4).
   It must be small against delta, since the Green's function changes on
   that scale, and small in itself, since the central difference has an
   error that goes as dk^2 (in reduced coordinates) whatever delta is:
@@ -524,7 +608,7 @@ def dOmega_dE_generator(h,operator=None,delta=None,dk=None):
   chern_density by 0.07 at delta=0.05
   (future_development/guide_figures_followups.md)"""
   if delta is None: delta = scaled_energy(h,0.02)
-  if dk is None: dk = default_dk(delta)
+  if dk is None: dk = default_dk(delta/scaled_energy(h,1.))
   h = dense_hamiltonian(h,"dOmega/dE")
   gf = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
   operator = canonical_operator(h,operator) # in the gauge of gf
@@ -557,7 +641,7 @@ def dOmega_dE_vertical(h,x,ks,operator=None,delta=None,dk=None,nodes=8):
   to y=0. Returns the complex sum, with the normalization of
   berry_green_generator (not yet divided by the number of k-points)"""
   if delta is None: delta = scaled_energy(h,0.02)
-  if dk is None: dk = default_dk(delta)
+  if dk is None: dk = default_dk(delta/scaled_energy(h,1.))
   ys,ws = np.polynomial.legendre.leggauss(nodes)
   ys = (ys+1.)*delta/2. ; ws = ws*delta/2. # from [-1,1] to [0,delta]
   h = dense_hamiltonian(h,"dOmega/dE")

@@ -25,7 +25,8 @@ import numpy as np
 from ..check import require_hermitian
 from ..algebra import todense
 from ..htk.symmetry import energy_error
-from ..kpointstk.kmesh import mesh_valleys
+from ..kpointstk.kmesh import kmesh
+from .directgap import require_direct_gap, smallest_direct_gap
 from ..superconductivity import time_reversal_dense
 
 from ..symmetrytk.pointgroup import (SymmetryOperation, CompiledSymmetry,
@@ -148,12 +149,16 @@ def _breaking_term(h, c, ks, time_reversal=False):
                    for k in ks)
 
 
-def _require_open_gap(h, ops, nocc, time_reversal=False):
+def _require_open_gap(h, what, ops, nocc, time_reversal=False):
     """Raise unless the invariant read from the symmetry labels of the lowest
-    nocc states is the one of h. ops are the operations that were used, the
-    first one generates the group. Nothing is asked when h keeps all of them
-    exactly, and the rest is for a Hamiltonian that keeps them only up to the
-    error of its mean-field loop.
+    nocc states is the one of h. what names it, and ops are the operations
+    that were used, the first one generates the group.
+
+    The labels are read at a few momenta, and they do not see that the
+    occupied bands touch the ones above them at another one, as at the Dirac
+    points of graphene. So the direct gap is searched over the whole zone.
+    This is all when h keeps the operations exactly, and the rest is for a
+    Hamiltonian that keeps them only up to the error of its mean-field loop.
 
     The labels are those of the symmetrized Hamiltonian H_s, the average of
     g H g^-1 over the group, so H_s - H is the average of g H g^-1 - H and
@@ -164,15 +169,15 @@ def _require_open_gap(h, ops, nocc, time_reversal=False):
     it. A smaller gap can be inverted by the symmetrization: a sublattice
     mass above the spin-orbit gap at K makes a trivial insulator, and the
     labels, which do not see K, give the topological one."""
+    n = 12 # a mesh with the points at 1/2, 1/3, 1/4 and 1/6
+    require_direct_gap(h, what, nocc=nocc, nk=n)
     if energy_error(h) == 0.: return
     if all(compile_symmetry(h, c.op) is not None for c in ops): return
-    c = ops[0]
-    dim, n = h.dimensionality, 12 # with the points at 1/2, 1/3, 1/4 and 1/6
     if nocc >= h.intra.shape[0]: return # no level above
-    ks = np.zeros((n**dim, 3))
-    ks[:, :dim] = np.array(list(np.ndindex(*([n]*dim))))/n
-    r = _breaking_term(h, c, ks, time_reversal=time_reversal)
-    gap = _smallest_direct_gap(h, nocc, ks, n)
+    c = ops[0]
+    r = _breaking_term(h, c, kmesh(h.dimensionality, nk=n),
+                       time_reversal=time_reversal)
+    gap = smallest_direct_gap(h, nocc, below=2*r, nk=n)[0]
     if gap <= 2*r:
         raise ValueError("this Hamiltonian keeps the operation "+c.op.name
           +" about the center "+str(c.op.center.tolist())+" only up to a "
@@ -183,32 +188,6 @@ def _require_open_gap(h, ops, nocc, time_reversal=False):
           +"(h.matrix_error="+str(h.matrix_error)+"), use a smaller tol; "
           +"if it is in the model, compute the invariant from the whole "
           +"Brillouin zone, as h.get_chern() does")
-
-
-def _smallest_direct_gap(h, nocc, ks, n):
-    """Smallest direct gap above the lowest nocc bands over the Brillouin
-    zone. ks is the mesh of n points per direction, in the order of
-    np.ndindex. A local minimization starts in every valley of the mesh and
-    at every momentum with the coordinates 0, 1/2, 1/3 and 2/3, among them K
-    and K', where a small mass opens a cone narrower than the mesh"""
-    from scipy.optimize import minimize
-    dim, hk_gen = h.dimensionality, h.get_hk_gen()
-    def gap(q):
-        k = np.zeros(3)
-        k[:dim] = q
-        es = np.linalg.eigvalsh(_dense(hk_gen(k)))
-        return float(es[nocc] - es[nocc-1])
-    gaps = np.array([gap(k[:dim]) for k in ks])
-    special = np.all(np.isin(np.round(ks*n), [0, n//2, n//3, 2*n//3]), axis=1)
-    starts = set(mesh_valleys(gaps, n, dim)) | set(np.flatnonzero(special))
-    simplex = np.vstack([np.zeros(dim), np.eye(dim)])/(2*n)
-    out = np.min(gaps)
-    for i in sorted(starts):
-        q = ks[i, :dim]
-        out = min(out, minimize(gap, q, method="Nelder-Mead",
-            options={"xatol":1e-9, "fatol":1e-12, "maxiter":400,
-                     "initial_simplex":q + simplex}).fun)
-    return float(out)
 
 
 def symmetry_eigenvalues(h, op, k, nocc=None, tol=1e-6):
@@ -369,7 +348,8 @@ def chern_mod_n(h, n=None, center=(0., 0., 0.), nocc=None):
         counts[tuple(np.round(k[:2], 4))] = len(ev)
         val *= np.prod(ev)
     _check_filling(counts)
-    _require_open_gap(h, list(ops.values()), len(ev))
+    _require_open_gap(h, "the Chern number modulo n", list(ops.values()),
+                      len(ev))
     if h.has_spin and n != 2: # (-1)^F once per occupied band
         val *= (-1)**len(ev)
     # the rotation is counterclockwise in Cartesian space, so the eigenvalues
@@ -490,7 +470,8 @@ def z4_indicator(h, center=None, nocc=None):
     counts = _parity_counts(h, c, nocc)
     s = sum(p - m for (p, m) in counts.values())
     kramers = h.has_spin and h.has_time_reversal_symmetry()
-    _require_open_gap(h, [c], sum(counts[(0, 0, 0)]), time_reversal=kramers)
+    _require_open_gap(h, "the Z4 indicator", [c], sum(counts[(0, 0, 0)]),
+                      time_reversal=kramers)
     if kramers: # kappa_1
         if s % 4 != 0:
             raise ValueError("the sum of n_+ - n_- over the time-reversal-"
@@ -549,7 +530,8 @@ def parity_z2(h, center=None, nocc=None):
               +"not Kramers pairs")
         delta[n] = (-1)**(nm//2)
     _check_filling(counts)
-    _require_open_gap(h, [c], counts[(0.,)*dim], time_reversal=True)
+    _require_open_gap(h, "the parity Z2 invariant", [c], counts[(0.,)*dim],
+                      time_reversal=True)
     nu = int(np.prod(list(delta.values())) < 0)
     if dim == 2: return nu
     weak = tuple(int(np.prod([d for (n, d) in delta.items() if n[i] == 1]) < 0)
@@ -636,8 +618,8 @@ def corner_charge(h, n=None, center=(0., 0., 0.), nocc=None):
         c3k = count(3, K)
         counts[tuple(np.round(K[:2], 4))] = int(np.sum(c3k))
     _check_filling(counts)
-    _require_open_gap(h, list(ops.values()), counts[(0., 0.)],
-                      time_reversal=True)
+    _require_open_gap(h, "the corner charge", list(ops.values()),
+                      counts[(0., 0.)], time_reversal=True)
     for (k, c) in zip(k2, c2): # (-1)^{2 p} = prod zeta(X)/zeta(Gamma)
         if (c[1] - c2g[1]) % 2 != 0:
             raise ValueError("the polarization of the occupied bands is not "

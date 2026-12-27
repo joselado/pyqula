@@ -382,8 +382,12 @@ threshold on the state, and the strict one never gives a wrong number.
   charge alone had them; the pair of a site with itself of `Vr` joins the onsite interaction
   before the route is chosen (a `Vr` with 1.3 on the site and 0.4 on the first neighbors gives
   the response of `U=1.3, V1=0.4` exactly, on both routes).
-  A recorded interaction between sites, the spinon saddle and a spinless Hamiltonian are not
-  read, and keep the `U` of the call with the vertex of the charge alone.
+  The spinon saddle is not read, and keeps the `U` of the call with the vertex of the charge
+  alone. Since 27 December 2026 a recorded interaction between sites, spinful or spinless, is
+  read: the response is the one of the pair basis with the identity on every site
+  (`densitychi._loop_interaction`), with the Fock term, and a different interaction in the call
+  raises. A Nambu Hamiltonian with one raises `NotImplementedError`, as for the spin; for a
+  state without pairing `h.remove_nambu()` gives the normal state, which is read.
 - `get_magnon_bands` and `get_plasmon_bands`: the zeros of the kernel of all the channels,
   see below. `get_rpa_kernel_poles` is not changed: its kernel is the one of the `V` and of the
   operators of the caller, and nothing is read from a loop.
@@ -538,9 +542,10 @@ potential, loop tolerance $10^{-12}$, the calls with their defaults for $U$ and 
   $10^{-8}$ relative: $U=4+10^{-6}$ raises on a state converged with $U=4$, and $4+10^{-9}$
   passes. A `Vr` with a value at zero distance adds an onsite $U$ to the recorded one and is
   not refused.
-- A state whose loop recorded $U$ and $V_1$ is not read: its default `get_densitychi_RPA()`
-  is the bare response, as before. So the default is dressed on a state with $U$ and bare on
-  a state with $U$ and $V_1$. The guide says it.
+- A state whose loop recorded $U$ and $V_1$ was not read at the time of this change: its
+  default `get_densitychi_RPA()` stayed the bare response. Since 27 December 2026 it is the
+  derivative of the loop, on the pair basis: -0.96314 before and -0.46907 now on a honeycomb
+  charge order ($U=1.5$, $V_1=0.4$), where the loop gives -0.46907.
 - A field set by hand with a `U` of the call is dressed in four channels: -0.33075 before
   and -0.33115 now on a chain with exchange 0.5 and $U=1$, and 0.165 of 0.52 on one with a
   Zeeman field of 0.3 and $U=2$.

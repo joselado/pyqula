@@ -966,7 +966,12 @@ follows the charge and not an energy offset.
   occupations, holds 3.6 on both.
 
 Left as the design left them: a loop at T=0 keeps rounding; the readout
-of a Nambu state reads its filled shell at zero energy as half filled;
+of a Nambu state reads its filled shell at zero energy as half filled
+(since 27 December 2026 not any more for a Nambu Hamiltonian without
+pairing that holds a filling, from a normal-state loop or `set_filling`:
+its density matrix and its filling take the occupations of the electron
+block, `occupations.partly_filled_normal_state`. It stays for a paired
+state, for a Nambu loop whose pairing died, and in the responses);
 the ultracell searches keep `int(round)`; `pmrkky`, `pmchi`,
 `total_energy` (the step band energy, off by at most a few T per state of
 the level), `simplexdm`, `qtci`, the triangle of `simplexchi` and

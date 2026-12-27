@@ -268,6 +268,20 @@ def test_moment_kernel_is_moment_spinchi():
     assert np.allclose(K.response(q, w), chi[0], atol=1e-6)
 
 
+def test_moment_kernel_takes_the_temperature_of_the_loop():
+    """Without T the bubble has the occupations of the loop, as
+    get_moment_spinchi, and not those of zero temperature"""
+    chain = geometry.chain().get_hamiltonian(has_spin=True)
+    h = KondoLatticeHamiltonian(chain).get_mean_field_hamiltonian(J=3.0,
+            filling=0.5, nk=12, mf=(1.0, 0.0), T=0.3, tol=1e-8)
+    q, w = np.array([0.25, 0., 0.]), 0.4
+    chi = h.get_moment_spinchi(q=-q, energies=[w], nk=12, delta=1e-8)[1]
+    bare = kc.moment_rpa_kernel(h, nk=12).bare(q, w)
+    assert np.allclose(bare, chi[0], atol=1e-6)
+    cold = kc.moment_rpa_kernel(h, nk=12, T=0.).bare(q, w)
+    assert np.max(np.abs(cold - bare)) > 1e-3
+
+
 # with U' = -4 one spin exciton is bound below the continuum, between 0.60
 # and 1.36, and the second one starts at 1.51 (at K)
 KONDO_WINDOW = (0.01, 1.43)

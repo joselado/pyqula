@@ -1,6 +1,7 @@
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from .. import algebra
+from ..multicell import energy_unit
 from ..multihopping import MultiHopping
 from .rpadress import dress
 
@@ -279,13 +280,18 @@ def _grid_from_zero(es,delta):
     return np.concatenate([np.linspace(0.,es[0],n,endpoint=False),es])
 
 
-def _scan_from_zero(kwargs):
-    """The keyword arguments of a pole scan with the grid energies=, when
-    it is given, sorted and continued down to zero, see _grid_from_zero"""
-    es = kwargs.get("energies",None)
-    if es is None: return kwargs
-    delta = kwargs.get("delta",0.1) # the default of chitk.chiAB.chiAB_q
-    return dict(kwargs,energies=_grid_from_zero(es,delta))
+def _scan_from_zero(h,kwargs):
+    """The keyword arguments of a pole scan of h. The grid energies= is
+    sorted and continued down to zero, see _grid_from_zero. The defaults
+    are those of chitk.chiAB.chiAB_q in units of the largest hopping of h,
+    100 energies from -3 to 3 and delta=0.1: a mode outside of the grid is
+    not returned, and a scan in absolute energies would give nothing for a
+    Hamiltonian in other units"""
+    unit = energy_unit(h)
+    es,delta = kwargs.get("energies",None),kwargs.get("delta",None)
+    if delta is None: delta = 0.1*unit
+    if es is None: es = np.linspace(-3.,3.,100)*unit
+    return dict(kwargs,energies=_grid_from_zero(es,delta),delta=delta)
 
 
 def _kernels_from_chis(chis,V):
@@ -352,7 +358,7 @@ def rpa_kernel_poles(h,V=None,q=None,**kwargs):
     from ..chi import chiAB # get response function
     from .channelchi import refuse_pole_scan
     refuse_pole_scan(h,"the scan of the poles of the RPA kernel")
-    es,chis = chiAB(h,mode="matrix",q=q,**_scan_from_zero(kwargs)) # non-interacting response
+    es,chis = chiAB(h,mode="matrix",q=q,**_scan_from_zero(h,kwargs)) # non-interacting response
     Vq = interaction_at_q(V,h,q) if V is not None else None
     return _poles_from_chi_matrix(es,chis,Vq)
 
@@ -367,7 +373,7 @@ def rpa_kernel_poles_ops(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     q=None is the averaged bare response with V(Gamma), not the Gamma
     point; pass q=[0,0,0] for that."""
     es,chis = _chi_ops_matrix_vectorized(h,ops=ops,pAs=pAs,pBs=pBs,q=q,
-                                         **_scan_from_zero(kwargs))
+                                         **_scan_from_zero(h,kwargs))
     Vq = interaction_at_q(V,h,q) if V is not None else None
     return _poles_from_chi_matrix(es,chis,Vq)
 

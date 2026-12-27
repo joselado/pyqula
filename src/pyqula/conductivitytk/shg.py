@@ -92,7 +92,7 @@ def triplet_vertices(trip):
     return keys
 
 
-def _eigenbasis_derivatives(tms,dirs,d,hkgen,kb,vertices=None):
+def _eigenbasis_derivatives(tms,dirs,d,hkgen,kb,vertices=None,bands=None):
     """Band energies es[k,n] and the eigenbasis matrix elements of the
     first, second and third Cartesian derivatives of H on a batch of
     k-points: h1[k,a,n,m], h2[k,a,b,n,m] and h3[k,a,b,c,n,m]. The second
@@ -104,12 +104,17 @@ def _eigenbasis_derivatives(tms,dirs,d,hkgen,kb,vertices=None):
     other entry stays zero, and h2 or h3 is None when no vertex of that
     order is asked for. A derivative along an axis on which every bond
     vector vanishes (z in a planar cell) is exactly zero, so it is left
-    zero without being built."""
+    zero without being built.
+
+    bands, if given, is the dostk.bandsectors.BandSectors of the
+    Hamiltonian, which orders the bands inside each sector, see
+    kubo._bands_and_velocities"""
     if vertices is None: vertices = vertex_keys(3)
     vertices = set(vertices)
     flat = [a for a in range(3) if not np.any(d[:,a]!=0.)] # zero derivatives
-    hks = hk_matrix_batch(hkgen,kb) # H(k) for the batch, densified
-    es,wb = parallel_diagonalization(hks) # batched numba eigh
+    if bands is None: # batched numba eigh of H(k), densified
+        es,wb = parallel_diagonalization(hk_matrix_batch(hkgen,kb))
+    else: es,wb = bands.diagonalize(kb) # sector by sector
     wc = np.conjugate(wb).transpose(0,2,1) # the bras <n|
     ph = kubo._bloch_phases(dirs,kb)
     nk,n = es.shape
@@ -445,10 +450,16 @@ def shg_conductivity(h,energies=None,nk=20,T=None,delta=0.1,
     s = np.zeros((len(energies),len(trip)),dtype=np.complex128)
     if keep: s[:,keep] = _integrations[integration](h,energies,nk,T,delta,
             [trip[i] for i in keep],gauge,degeneracy_tol,tolerance=tolerance)
-    if integration=="grid" and gauge=="velocity": # the 1/w^2 prefactor
+    if gauge=="velocity": # the 1/w^2 prefactor
         from .nonlinearkernel import warn_mesh_error
         omegas = np.array([energies+1j*delta]*2).T # both fields at w
-        warn_mesh_error(h,2,omegas,components,s,nk,T,delta)
+        kw = {}
+        if integration!="grid": # the error of its own mesh
+            kw["response"] = lambda ss,labels: np.array([_integrations[
+                    integration](h,np.zeros(1),nk,0.,s0,labels,gauge,
+                    degeneracy_tol,tolerance=tolerance)[0] for s0 in ss])
+        if integration=="qtci": kw["rounding"] = tolerance
+        warn_mesh_error(h,2,omegas,components,s,nk,T,delta,**kw)
     out = {comp:s[:,i] for (i,comp) in enumerate(components)}
     if single: return energies,out[components[0]]
     return energies,out

@@ -51,3 +51,19 @@ def test_zero_flux_up_and_pi_flux_down():
         down = [s, s + a2, s + a2 - a1]
         assert min(_flux(h, up), 2. - _flux(h, up)) < 1e-10
         assert abs(_flux(h, down) - 1.) < 1e-10
+
+
+def test_the_flux_does_not_depend_on_the_cell():
+    """The moments of the spectrum per site count the closed walks, weighted
+    by the flux inside, so they are the ones of the crystal. For four steps
+    the 90 walks of the triangular lattice are 66 without area and 24 around
+    a rhombus of two triangles, one of each kind, with the phase -1"""
+    from pyqula import geometry
+    for cell in ((1, 1), (1, 2)):
+        g = geometry.triangular_lattice().get_supercell(cell)
+        h = specialhamiltonian.triangular_pi_flux(g=g, has_spin=False)
+        f = h.get_hk_gen()
+        es = [np.linalg.eigvalsh(np.array(f([(i + .13)/12, (j + .21)/12, 0.])))
+              for i in range(12) for j in range(12)]
+        assert abs(np.mean(np.array(es)**2) - 6.) < 1e-6
+        assert abs(np.mean(np.array(es)**4) - 42.) < 1e-6

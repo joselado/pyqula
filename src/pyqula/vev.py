@@ -136,10 +136,14 @@ def _mesh_states(h,nk,fermi,smearing,batch_size):
     spectrum.ev): the kpoints, the eigenvectors U[k,:,n] and the
     Fermi-Dirac occupations below fermi over the number of kpoints. A level
     that the mean-field loop of h filled in part keeps its fraction, as in
-    full_dm (temperaturetk.occupations.loop_occupations)"""
-    from .temperaturetk.occupations import readout_nk, loop_occupations
+    full_dm (temperaturetk.occupations.loop_occupations). In a Nambu h
+    without pairing it has it on the electrons, and one minus it on the
+    holes, whose states are then diagonalized apart"""
+    from .temperaturetk.occupations import (readout_nk, loop_occupations,
+            partly_filled_normal_state)
     from .htk.eigenvectors import peigh_bloch
     ref = loop_occupations(h,smearing) if fermi==0. else None
+    electrons = partly_filled_normal_state(h,smearing)[1] if fermi==0. else None
     nk = readout_nk(h,nk,30,charge=False)
     if smearing==0.: smearing = 1e-15 # just very small, as full_dm does
     hk = h.get_hk_gen() # Bloch Hamiltonian generator
@@ -148,11 +152,31 @@ def _mesh_states(h,nk,fermi,smearing,batch_size):
         kbatch = ks[i0:i0+batch_size]
         # diagonalize the batch in parallel across numba threads, as
         # densitymatrix.full_dm_accumulate does
-        es,vs = peigh_bloch(hk,kbatch)
+        if electrons is None: es,vs = peigh_bloch(hk,kbatch)
+        else: es,vs,holes = _electrons_and_holes(hk,kbatch)
         # the Fermi function, written so that neither tail overflows:
         # 1/(1+exp(x)) is 0.5*(1-tanh(x/2)), and with the default
         # smearing of 1e-6 the exponent reaches several hundred
         if ref is not None: occ = ref.occupations(es)
+        elif electrons is not None:
+            occ = np.where(holes,1.-electrons.occupations(-es),
+                    electrons.occupations(es))
         else: occ = 0.5*(1.0-np.tanh(0.5*(np.array(es)-fermi)/smearing))
         occ[occ<1e-12] = 0. # empty
         yield kbatch,vs,occ/len(ks)
+
+
+def _electrons_and_holes(hk,ks):
+    """The energies es[k,n] and the eigenvectors vs[k,:,n] at the k-points
+    ks of a Nambu Hamiltonian without pairing, with every state on the
+    electrons or on the holes alone, and whether the state n is a hole"""
+    from .htk.eigenvectors import peigh,hk_matrix_batch
+    ms = hk_matrix_batch(hk,ks)
+    n = ms.shape[1]
+    holes = np.arange(n)%4>1 # two electrons and two holes per site
+    es,vs = np.zeros((len(ms),n)),np.zeros(ms.shape,dtype=np.complex128)
+    for block in (np.where(~holes)[0],np.where(holes)[0]):
+        e,v = peigh(ms[np.ix_(range(len(ms)),block,block)])
+        es[:,block] = e
+        vs[np.ix_(range(len(ms)),block,block)] = v
+    return es,vs,holes

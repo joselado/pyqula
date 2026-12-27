@@ -80,30 +80,35 @@ class Lead():
   intra = None  # intraterm
   inter = None  # interterm
   coupling = None  # coupling to the center
-  def get_green(self,energy,error=0.00001,delta=0.00001):
+  def get_delta(self):
+    """The default broadening, 1e-5 times the largest hopping of the lead"""
+    from .transporttk.selfenergy import lead_unit
+    return 1e-5*lead_unit(self.intra,self.inter)
+  def get_green(self,energy,delta=None):
     """ Get surface green function"""
-    from . import green 
-    grb,gr = green.green_renormalization(self.intra,self.inter,error=error,
-                                          energy=energy,delta=delta)
-    return gr
-  def get_selfenergy(self,energy,error=0.0001,delta=0.0001):
+    from .transporttk.selfenergy import lead_green
+    if delta is None: delta = self.get_delta()
+    return lead_green(self.intra,self.inter,energy=energy,delta=delta)[1]
+  def get_selfenergy(self,energy,delta=None):
     """ Get selfenergy"""
-    gr = self.get_green(energy,error=error,delta=delta) # get greenfunction
+    gr = self.get_green(energy,delta=delta) # get greenfunction
     t = self.coupling # coupling
     selfenergy = dagger(t) @ gr @ t 
     return selfenergy
 
 
-def landauer(d,energy,ij=[(0,1)],error=0.000001,delta=0.00001):
+def landauer(d,energy,ij=[(0,1)],delta=None):
   """ Calculate landauer tranmission between leads i,j """
-  Ms = landauer_matrix(d,energy,ij=ij,error=error,delta=delta) # matrix
+  Ms = landauer_matrix(d,energy,ij=ij,delta=delta) # matrix
   Ts = [np.trace(m) for m in Ms]
   return Ts
 
 
-def landauer_matrix(d,energy,ij=[(0,1)],error=0.000001,delta=0.00001):
-  """Return the Landauer matrices"""
-  ss = [l.get_selfenergy(energy,error=error,delta=delta) for l in d.leads]
+def landauer_matrix(d,energy,ij=[(0,1)],delta=None):
+  """Return the Landauer matrices. delta is the broadening, 1e-5 times the
+  hopping of the leads by default"""
+  if delta is None: delta = min(l.get_delta() for l in d.leads)
+  ss = [l.get_selfenergy(energy,delta=delta) for l in d.leads]
   # sum of selfenergies
   ssum = ss[0]*0.  
   for s in ss:  ssum += s # sum the selfenergies
@@ -127,10 +132,11 @@ def landauer_matrix(d,energy,ij=[(0,1)],error=0.000001,delta=0.00001):
 
 
 
-def central_density(d,energy,error=0.000001,delta=0.00001):
+def central_density(d,energy,delta=None):
   """The local density of states -Im G_ii/pi of each site of the central
   region, coupled to all the leads"""
-  ss = [l.get_selfenergy(energy,error=error,delta=delta) for l in d.leads]
+  if delta is None: delta = min(l.get_delta() for l in d.leads)
+  ss = [l.get_selfenergy(energy,delta=delta) for l in d.leads]
   # sum of selfenergies
   ssum = ss[0]*0.  
   for s in ss:  ssum += s # sum the selfenergies

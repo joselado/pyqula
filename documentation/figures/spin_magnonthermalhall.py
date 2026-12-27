@@ -26,7 +26,7 @@ fields = np.linspace(2.5,6.,15) # fields above the threshold 2K
 kmap = np.array([kitaev(h).get_magnon_thermal_hall(T=Ts,nq=36,method="derivative")/Ts
                  for h in fields]) # kappa_xy/T on the (field, T) plane
 sm = kitaev(3.0)
-kp = sm.get_magnon_thermal_hall(T=Ts,nq=24)/Ts # plaquettes, as on the page
+kp = sm.get_magnon_thermal_hall(T=Ts,nq=24,method="plaquette")/Ts # plaquettes, as on the page
 kd = sm.get_magnon_thermal_hall(T=Ts,nq=24,method="derivative")/Ts
 print("largest kappa/T",np.max(kmap),"at h=3:",np.max(kd),"at T =",Ts[np.argmax(kd)])
 

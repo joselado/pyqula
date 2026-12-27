@@ -99,7 +99,7 @@ from .densitydensity import (SCF, set_hoppings, hamiltonian2dict,
         hermitian_mean_field,
         get_dc_energy_mf, obj2geometryarray, get_mf_normal_core)
 from .mfconstrains import obj2mf, record_loop_shift
-from .convergence import loop_tol
+from .convergence import loop_tol, largest_coupling
 from ..multicell import energy_unit
 from ..multihopping import MultiHopping
 from ..algebratk.reductionsjax import largest_modulus
@@ -1173,7 +1173,9 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # used to be dropped here in silence, so a misspelled kick_steps ran
     # with the default. integration="ed" is what the spinless
     # get_mean_field_hamiltonian always passes, and the only backend
-    maxerror = loop_tol(tol,h0) # the convergence threshold of the loop
+    coupling = largest_coupling(density=[v]) # the unit without any hopping
+    unit = energy_unit(h0,coupling)
+    maxerror = loop_tol(tol,h0,coupling) # the convergence threshold of the loop
     mu = fermi # the chemical potential, when filling is None
     integration = kwargs.pop("integration", "ed")
     if integration != "ed":
@@ -1188,7 +1190,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     # resolved up front, so a misspelled solver fails before any work
     warn_if_mix_unused(solver, mix)
     if T is None:
-        T = default_T_jax*energy_unit(h0) # in units of the hopping
+        T = default_T_jax*unit # in units of the hopping
     elif T <= 0:
         raise ValueError("T=%r is not usable with use_jax=True: occupations "
                 "are occ=sigmoid(-(e-mu)/T), so T<=0 (including exactly 0) "
@@ -1202,6 +1204,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     h1.temperature = T # the smearing observables read it at
     h1.filling = h1.filling_nk = None # set below at a held filling
     h1.simplex_filling = None # no simplex weights here
+    h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # set below too
     h1.integration = "ed" # the sum over the uniform k-mesh
     hop0 = hamiltonian2dict(h1)  # numpy dict, bare hoppings
@@ -1217,12 +1220,12 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     if mf is None:
         mf0 = dict()
         for d in dirs:
-            mf0[d] = energy_unit(h0)*np.exp(1j*np.random.random((n, n)))
+            mf0[d] = unit*np.exp(1j*np.random.random((n, n)))
         mf0[(0, 0, 0)] = mf0[(0, 0, 0)] + mf0[(0, 0, 0)].T.conjugate()
         mf = mf0
     elif isinstance(mf, str):
         from ..meanfield import guess
-        mf = guess(h0, mode=mf)
+        mf = guess(h0, mode=mf, coupling=coupling)
     mf = obj2mf(mf,h0)
     # mf need not cover every direction in dirs (e.g. a nearest-neighbor-only
     # guess like mode="kekule" combined with a longer-range V1+V2
@@ -1252,7 +1255,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     x, final_mu, ite, converged, dm, es, occ, residual = solve_scf(step_jit, x0, mu,
             dirs, n, solver, maxiter, maxerror, mix, verbose, gmres_tol,
             gmres_restart, callback_mf=callback_mf, kick_steps=kick_steps,
-            unit=energy_unit(h0))
+            unit=unit)
     mf_final = unflatten_mf(x, dirs, n)
     dm_np = {d: np.asarray(dm[d]) for d in dirs}
     mf_np = hermitian_mean_field({d: np.asarray(mf_final[d]) for d in dirs})
@@ -1300,7 +1303,7 @@ def generic_densitydensity_jax(h0, mf=None, v=None, nk=8, fermi=0.0,
     scf.dm = dm_np
     scf.v = v
     scf.tol = maxerror
-    scf.energy_unit = energy_unit(h0) # see convergence.charge_tol
+    scf.energy_unit = unit # see convergence.charge_tol
     scf.converged = bool(converged)
     if not scf.converged:
         # unconditional (not gated on verbose), matching the numpy engine's

@@ -5,7 +5,7 @@ An in-plane exchange breaks the conservation of sz, so the operators do not
 commute with B."""
 import numpy as np
 
-from pyqula import geometry
+from pyqula import geometry, topology
 
 
 def _derivative(h, k, q):
@@ -37,8 +37,9 @@ def test_sparse_and_dense_spin_berry_agree():
 
 
 def test_berry_spectral_function_against_the_kubo_formula():
-    """The curvature of band n for the current j = (O dxH + dxH O)/2 is
-    -2 Im sum_m <n|j|m><m|dyH|n>/(E_n-E_m)^2, written here by hand, and the
+    """The curvature of band n for the current jx = (O dxH + dxH O)/2 is
+    -Im sum_m (<n|jx|m><m|dyH|n> + <n|dxH|m><m|jy|n>)/(E_n-E_m)^2, the
+    antisymmetric part of the response, written here by hand, and the
     spectral function is the sum over the bands of this number over 2 pi
     times the Lorentzian of the band, at the band energies and away from
     them. The Rashba coupling and the tilted exchange keep the four levels
@@ -58,10 +59,12 @@ def test_berry_spectral_function_against_the_kubo_formula():
     es, delta = np.append(e, [-1.7, -0.3, 0.9]), 0.05
 
     def exact(O):
-        j, dy = _derivative(h, k, ex), _derivative(h, k, ey)
-        j, dy = [w.conj().T@m@w for m in ((O@j + j@O)/2., dy)]
+        v = [_derivative(h, k, q) for q in (ex, ey)]
+        j = [w.conj().T@(O@m + m@O)@w/2. for m in v]
+        v = [w.conj().T@m@w for m in v]
         de = e[:, None] - e[None, :] + np.eye(4)
-        b = -2.*np.sum(np.imag(j*dy.T)/de**2*(1. - np.eye(4)), axis=1)
+        b = -np.sum(np.imag(j[0]*v[1].T + v[0]*j[1].T)/de**2
+                    *(1. - np.eye(4)), axis=1)
         return b/(2.*np.pi)@(delta/np.pi/((es - e[:, None])**2 + delta**2))
 
     hs = h.copy()
@@ -130,3 +133,40 @@ def test_a_product_with_the_berry_operator_is_taken_at_the_energy_of_the_state()
         if rashba == 0.:
             b, s = [value(h, h.get_operator(n)) for n in ("berry", "sz")]
             assert np.allclose(ref, b*s, atol=1e-6)
+
+
+def test_the_spin_curvature_does_not_depend_on_the_lattice_vectors():
+    """Three pairs of lattice vectors of area one describe the same honeycomb
+    crystal, with a Rashba coupling and a tilted exchange that do not
+    conserve sz. At one momentum the spin Berry curvature of each band is one
+    number for all of them, the antisymmetric part (T_xy - T_yx)/2 of the
+    Cartesian T_ab = -2 Im sum_m <n|j_a|m><m|v_b|n>/(E_n-E_m)^2"""
+    h = geometry.honeycomb_lattice().get_hamiltonian(has_spin=True)
+    h.add_kane_mele(0.1)
+    h.add_rashba(0.2)
+    h.add_sublattice_imbalance(0.3)
+    h.add_exchange([0.3, 0.1, 0.2])
+    k, d = np.array([0.21, 0.13, 0.]), 1e-4
+    a = np.array([h.geometry.a1, h.geometry.a2])[:, :2]
+    e, w = np.linalg.eigh(np.array(h.get_hk_gen()(k)))
+    sz = np.diag([1., -1., 1., -1.])
+    # d/dk_x = (a1x d/dk1 + a2x d/dk2)/2 pi, in reduced momenta
+    v = [sum(a[i, x]*_derivative(h, k, d*np.eye(3)[i])
+             for i in range(2))/(2.*np.pi) for x in range(2)]
+    j = [w.conj().T@(sz@m + m@sz)@w/2. for m in v]
+    v = [w.conj().T@m@w for m in v]
+    de = (e[:, None] - e[None, :] + np.eye(4))**2
+    T = [[-2.*np.sum(np.imag(j[x]*v[y].T)/de*(1. - np.eye(4)), axis=1)
+          for y in range(2)] for x in range(2)]
+    assert np.max(np.abs(T[0][1] + T[1][0])) > 0.1 # a symmetric part
+    zone = (2.*np.pi)**2/abs(np.linalg.det(a))
+    ref = (T[0][1] - T[1][0])/2.*zone/(2.*np.pi)
+    for M in ([[1, 0], [0, 1]], [[0, 1], [-1, 0]], [[1, -1], [0, 1]]):
+        hc = h.get_supercell(M)
+        q = np.array(M)@k[:2]
+        out = hc.get_bands(kpath=[[*q, 0.]], operator="szberry",
+                           write=False)[2]
+        b = topology.operator_berry_bands(hc, k=q,
+                                          operator=hc.get_operator("sz"))[1]
+        assert np.max(np.abs(out - ref)) < 1e-4
+        assert np.max(np.abs(b/(2.*np.pi) - ref)) < 1e-4
