@@ -301,6 +301,9 @@ def spin_kernel(h, V=None, nk=None, T=None, channel="full", kernel="dyson"):
                     "output of get_mean_field_hamiltonian")
         nk = spin_vertex_nk(h, nk, 8) # the k-mesh of the loop
         require_loop_occupations(h, nk, T)
+        if not getattr(h, "site_spin_vertex", False):
+            from ..scftk.loopmatrices import require_loop_state
+            require_loop_state(h) # no term added after the loop
     n = len(h.geometry.r)
     Tm = np.kron(Tc, np.identity(n)) # T (x) 1_N in the layout a*N + i
     Ti = np.linalg.inv(Tm)

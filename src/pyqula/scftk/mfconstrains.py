@@ -408,6 +408,8 @@ def record_loop_shift(h,mu=None):
     the filling of each site, and stays in h as a term"""
     if mu is None: mu = h.fermi
     _shifted(h).loop_shift = get_loop_shift(h) + float(np.mean(mu))
+    from .loopmatrices import record_loop_matrices
+    record_loop_matrices(h) # h is final here, see require_loop_state
 
 
 def obj2mf(mf,h0=None):

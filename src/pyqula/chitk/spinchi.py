@@ -113,6 +113,8 @@ def _site_route_kwargs(H,kwargs):
         return default_loop_mesh_kwargs(H,kwargs) # another nk is kept
     from .channelchi import loop_mesh_kwargs
     kwargs = loop_mesh_kwargs(H,kwargs) # the k-mesh of the loop
+    from ..scftk.loopmatrices import require_loop_state
+    require_loop_state(H) # no term added after the loop
     T = mean_field_temperature(H,kwargs.get("T",None),None)
     if T is None: return kwargs # chiAB_q reads it as T=delta
     out = dict(kwargs,T=T)

@@ -127,6 +127,9 @@ already reached once.
   from 256 states on (1.5 to 2.4 times cheaper on islands). Recorded as options, not built:
   the collinear route and the sparse storage for a Nambu state, a stability test at the end
   of a collinear loop, a collinear state along another axis.
+- [`loop_state.md`](loop_state.md): a dressed response refuses a Hamiltonian that got a new term after
+  its mean-field loop, by the levels on the mesh of the loop. Built on 29 December 2026. Open: the
+  excitons, the record of the loop as one object.
 - [`tetrahedron_density_matrix.md`](tetrahedron_density_matrix.md): the triangle and tetrahedron
   density matrix, and the qtci mean field on its weights. Built, BdG included.
   Open: the finite-T Fermi target, VJinteraction with the triangle, gapless paired shells.

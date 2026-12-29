@@ -235,13 +235,19 @@ proportional to the tolerance of the mean-field calculation, about $3\times10^{-
 for `tol=1e-10`, so check it before reading any dispersion. A small
 imaginary part of the same size on the acoustic branch is expected.
 
-Five things matter:
+Six things matter:
 
 - The mean field and the magnons use the same `nk`. A mean field
   converged at `nk=20` is not self-consistent on a mesh of `nk=4`, and there
   the acoustic magnon gets a large wrong gap. So the magnons take the mesh of
   the mean-field calculation when `nk` is not given, and a different `nk`
   raises `ValueError`.
+- Every term goes into the Hamiltonian before the mean-field calculation. A
+  term that is added afterwards, as a sublattice imbalance or a Zeeman field,
+  is not in the self-consistent state, and the magnon at $Q=0$ would get a
+  wrong gap, so the call raises `ValueError`. A supercell, a rotation of the
+  spins or a shift of the energy inside the gap keeps the state, and it can be
+  used. The bands and the density of states accept any term.
 - A metal needs the default `integration="ed"` in the mean field. With
   `integration="triangle"` or `"qtci"` the states of a metal are filled in
   another way than in the magnons, and the magnon at $Q=0$ would not be at

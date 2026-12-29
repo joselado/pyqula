@@ -756,6 +756,9 @@ def magnon_problems(h, Q=None, nk=None, V=None, channel="acoustic", nv=None,
             "Hamiltonian)")
     from ..chitk.channelchi import loop_nk
     nk = loop_nk(h, nk, 10) # the k-mesh of the loop, see the module
+    if V is None: # dressed with the interaction of the loop
+        from ..scftk.loopmatrices import require_loop_state
+        require_loop_state(h)
     if h.has_eh: # before the interaction, whose shape it would not match
         raise ValueError("the TDHF magnons are not implemented for a "
             "Nambu/BdG Hamiltonian (h.has_eh): the electron-hole pair basis "

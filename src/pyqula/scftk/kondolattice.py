@@ -992,6 +992,7 @@ def kondo_lattice_mean_field(h0, pairs, J=1.0, rcut=None, form_factor=None,
     h1.loop_terms = None # nor what a sum of loops left in the start
     h1.holds_filling = None # this loop has its own responses
     h1.integration = None # the same
+    h1.loop_matrices = None # the same
     h1.condensate = h1.energy_cut = None # the same
     h1.matrix_error = loop_error(tol)*unit # the noise of the fields, whose
     # tol is relative

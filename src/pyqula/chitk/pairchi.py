@@ -81,6 +81,7 @@ from .chiAB import DEGENERATE_TOL, frequencies_and_broadening
 from ..temperaturetk.defaults import mean_field_temperature
 from ..multicell import energy_unit
 from .channelchi import loop_nk
+from ..scftk.loopmatrices import require_loop_state
 
 
 def _chi_prec(chi_prec):
@@ -597,6 +598,7 @@ def pair_rpa_kernel(h, W=None, q=None, energies=None, delta=None, nk=None,
     basis. T is the temperature of the occupations, by default that of the
     mean-field loop of h (see pair_chi0)."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
+    if W is None: require_loop_state(h) # no term added after the loop
     energies, delta = frequencies_and_broadening(h, energies, delta, span=1.,
                                                  width=1e-2)
     pairs, xvals, diag, K = _setup(h, W=W, q=q)
@@ -655,6 +657,7 @@ def pair_chi_rpa(h, W=None, q=None, energies=None, delta=None, nk=None,
     for a 0D Hamiltonian; chitk.spinchi sets it there for such a loop,
     and a direct call has to."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
+    if W is None: require_loop_state(h) # no term added after the loop
     energies, delta = frequencies_and_broadening(h, energies, delta, span=1.,
                                                  width=1e-2)
     if ops is None:
@@ -939,6 +942,7 @@ def pair_rpa_poles(h, W=None, q=None, energies=None, delta=None, nk=None,
     eigen is the diagonalization of the mesh shared between calls, as in
     pair_chi0. It belongs to the spin frame of h, which is then kept."""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
+    if W is None: require_loop_state(h) # no term added after the loop
     from .rpa import _track_eigenvalue_branches, _zero_crossings
     channel = _check_channel(channel) # before any work
     es, delta = _pole_grid(h, energies, delta)
@@ -990,6 +994,7 @@ def pair_charge_poles(h, q=None, energies=None, delta=None, nk=None, T=None,
     Hamiltonian, and one that is the same for the two spins (_one_spin),
     has the charge alone, and every zero is returned"""
     nk = loop_nk(h, nk, 20) # the k-mesh of the loop, see pair_chi0
+    require_loop_state(h) # no term added after the loop
     from .channelchi import block_zeros
     es, delta = _pole_grid(h, energies, delta)
     pairs, _, _, K = _setup(h, q=q)
@@ -1028,6 +1033,7 @@ def _bands_over_path(h, poles, qpath=None, nq=None, write=None, bands=None,
     from .gridchi import path_eigen
     from ..klist import get_qpath
     qpath = get_qpath(h.geometry, qpath, nq, write=write)
+    if kwargs.get("W", None) is None: require_loop_state(h) # once for all q
     if kwargs.get("eigen", None) is None:
         nk = loop_nk(h, kwargs.get("nk", None), 20) # the mesh of the loop
         kwargs = dict(kwargs, nk=nk, eigen=path_eigen(h if bands is None else bands, nk))

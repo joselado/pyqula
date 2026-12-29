@@ -781,6 +781,10 @@ class Hamiltonian():
         # htk.symmetry.energy_error by the checks of time reversal and of the
         # topological invariants; an average over a group does not use it
         self.matrix_error = None
+        # the matrices at the end of the mean-field loop, by which the dressed
+        # responses see that a term was added afterwards
+        # (scftk.loopmatrices.require_loop_state); None without a loop
+        self.loop_matrices = None
         self.is_sparse = False
         self.is_multicell = False # for hamiltonians with hoppings to several neighbors
         self.hopping_dict = {} # hopping dictonary

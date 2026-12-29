@@ -269,6 +269,8 @@ class TruncatedTDHF():
                     "Nambu one (h.has_eh)")
         check.require_hermitian(h, "the real-space time-dependent "
                 "Hartree-Fock")
+        from ..scftk.loopmatrices import require_loop_state
+        require_loop_state(h) # no term added after the loop
         self.H = gamma_hamiltonian(h)
         self.n = self.H.shape[0]
         self.nsites = len(h.geometry.r)

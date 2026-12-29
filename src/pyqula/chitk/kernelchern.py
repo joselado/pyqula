@@ -777,6 +777,9 @@ def spin_rpa_kernel(h, nk=None, T=0., channel="raising"):
         return interaction_at_q(V, h, -np.array(q))
     K = LocalSpinKernel(h, channel, sites, vertex, nk, T)
     require_loop_occupations(h, nk, T) # as the mesh, those of the loop
+    if not getattr(h, "site_spin_vertex", False):
+        from ..scftk.loopmatrices import require_loop_state
+        require_loop_state(h) # no term added after the loop
     return K
 
 

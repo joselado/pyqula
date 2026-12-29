@@ -31,6 +31,7 @@ class LoopState():
             from ..bsetk.interaction import laboratory_interaction
             self.entries[_interaction][0] = deepcopy(laboratory_interaction(h))
         self.matrix_error = getattr(h,"matrix_error",None)
+        self.loop_matrices = getattr(h,"loop_matrices",None)
     def __deepcopy__(self,memo): return self
     def has(self,names):
         """Whether h has the entry names, or had it"""
@@ -139,8 +140,19 @@ def set_terms(h,terms):
     errors = [abs(w)*s.matrix_error for (w,s) in terms
               if s.matrix_error is not None]
     h.matrix_error = sum(errors) if len(errors)>0 else None
+    h.loop_matrices = _loop_matrices(terms)
     h.temperature = get_temperature(terms)
     h.loop_terms = (terms,LoopState(h)) if len(terms)>0 else None
+
+
+def _loop_matrices(terms):
+    """The matrices of the loop of a combination, in its unit of energy, for
+    scftk.loopmatrices.require_loop_state. With several loops they are the
+    ones of the first in the unit of the sum, which the sum does not have,
+    since an average of two states is the state of no loop"""
+    ts = [(w,s.loop_matrices) for (w,s) in terms if s.loop_matrices is not None]
+    W = sum(w for (w,m) in ts)
+    return ts[0][1].scaled(W) if len(ts)>0 and W>0. else None
 
 
 def _sum_interactions(ts):
@@ -170,6 +182,7 @@ def forget_terms(h,h0,a):
     left of these loops, so it shows nothing of them either"""
     lost = get_terms(h0) + (get_terms(a) if hasattr(a,"non_hermitian") else [])
     for name in sum(_entries,()): setattr(h,name,None)
+    h.loop_matrices = None
     error = getattr(h0,"matrix_error",None)
     if error is not None: h.matrix_error = error*(abs(a) if isnumber(a) else 1.)
     state = LoopState(h,unknown=[names for names in _entries
