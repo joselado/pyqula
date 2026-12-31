@@ -13,7 +13,8 @@ def build(left=None,right=None,central=None,**kwargs):
     written in layers of R cells (transporttk/layers.py): its leads Hl and
     Hr are h.get_supercell(R) in 1d and h.get_supercell((1,R)) in 2d, each
     central Hamiltonian is a supercell of a multiple of R cells, and the
-    channels, the operators and the DOS of a cell are those of a layer."""
+    channels, the operators and the DOS of a cell are those of a layer.
+    The surface DOS is the one of a cell (transporttk/sdos.py)."""
   #  if central is None: central = [h1,h2] # list
     if left is None or right is None:
         raise ValueError("a heterostructure needs both leads, pass them as "
@@ -30,9 +31,11 @@ def build(left=None,right=None,central=None,**kwargs):
     if h1.dimensionality==h2.dimensionality: # same dimensionality
         if h1.dimensionality in (1,2): # a chain of layers
             from .layers import principal_layers
-            h1,h2 = principal_layers(h1,h2,central,couplings=kwargs)
+            h1,h2,cells = principal_layers(h1,h2,central,couplings=kwargs)
         if h1.dimensionality==1: # one dimensional
-          return create_leads_and_central_list(h2,h1,central,**kwargs) # standard way
+          hout = create_leads_and_central_list(h2,h1,central,**kwargs)
+          hout.lead_cells = cells # the unit cells in a cell of Hl and Hr
+          return hout
         elif h1.dimensionality==2:  # two dimensional
           hout = Heterostructure() # create
           hout.Hr = h2.copy() # store Hamiltonian
@@ -40,6 +43,7 @@ def build(left=None,right=None,central=None,**kwargs):
           hout.central_hamiltonians = [hc.copy() for hc in central]
           hout.build_kwargs = kwargs # passed on to the 1D junction at each k
           hout.dimensionality = 2 # two dimensional
+          hout.lead_cells = cells # the unit cells in a cell of Hl and Hr
           hout.has_eh = h1.has_eh # as the slices at each k
           hout.delta = default_broadening(hout)
           # hout.generate(k) builds the 1D junction at each k from these,
@@ -130,10 +134,12 @@ class SiteJunction(Heterostructure):
 
 
 # the settings of a junction, set on the object after it is built, that the
-# selfenergies and the Green's functions of a 1D junction read
+# selfenergies and the Green's functions of a 1D junction read, and the
+# number of unit cells in a cell of its leads
 slice_settings = ("delta","scale_lc","scale_rc",
                   "extra_delta_left","extra_delta_right","extra_delta_central",
-                  "use_minimal_selfenergy","minimal_selfenergy_gamma")
+                  "use_minimal_selfenergy","minimal_selfenergy_gamma",
+                  "lead_cells")
 
 
 class PreparedSlices():

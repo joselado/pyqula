@@ -1615,7 +1615,8 @@ class Hamiltonian():
         # building the multicell form of h1: on a dense supercell of
         # dimension 2560 that round trip took 0.9 s, in copies
         diff = multicell.no_multicell_mismatch(self,h1)
-        if diff>1e-6:
+        from .htk.kchain import energy_scale
+        if diff>1e-6*energy_scale(self):
             raise ValueError("this Hamiltonian cannot be written in the "
                     "non-multicell form: it couples cells beyond first "
                     "neighbors, or a hopping is not the dagger of the one "

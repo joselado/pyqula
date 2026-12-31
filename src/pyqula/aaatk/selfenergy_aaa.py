@@ -292,14 +292,9 @@ class SelfenergyAAA:
             SAME true solves the unbatched path made, not a change to what
             gets solved or how many rounds/candidates are needed, so it
             cannot change the resulting fit."""
-            # One vectorized np.round over the whole array instead of a Python
-            # `round(e,12)` per energy, three times per call: `es` here is the
-            # candidate grid, which grows to ncand_max (20000) over up to
-            # `maxrounds` rounds, so the per-item version was a measurable
-            # share of build time. Same pattern (and same reason) as
-            # keldyshtk/current.py:_batch_selfenergy. Keys are bit-identical
-            # to the old per-item round(), so cache hits are unchanged.
-            keys = np.round(es, 12).tolist()
+            # the exact energies: the points of a round are kept in the next
+            # one, and a rounding would be a scale of energy
+            keys = np.asarray(es, dtype=float).tolist()
             missing = [(k, e) for k, e in zip(keys, es) if k not in solved]
             if missing:
                 if get_selfenergy_batch is not None:

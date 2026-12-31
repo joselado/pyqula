@@ -6,9 +6,12 @@ inv = algebra.inv # inverse
 # Dyson equation solvers for Green's functions
 
 
-def dysonNNN(ons,t1,t2,only_bulk=False,hs=None,energy=0.,delta=0.01,
+def dysonNNN(ons,t1,t2,only_bulk=False,hs=None,energy=0.,delta=None,
              **kwargs):
-    """Worksround to do RG with NNN"""
+    """The bulk and the surface Green's function of the chain with hoppings
+    beyond the neighboring cell, from the decimation of a chain of supercells.
+    delta is the broadening, by default 0.01 times the largest hopping of the
+    chain"""
     from scipy.sparse import csc_matrix
     ons = csc_matrix(ons)
     t1 = csc_matrix(t1)
@@ -21,7 +24,8 @@ def dysonNNN(ons,t1,t2,only_bulk=False,hs=None,energy=0.,delta=0.01,
     ons_S = algebra.bmat(ons_S) # as matrices
     hop_S = algebra.bmat(hop_S) # as matrices
     # perform the RG algorithm
-    from .rg import green_renormalization
+    from .rg import green_renormalization,lead_delta
+    delta = lead_delta(ons_S,hop_S,delta,default=0.01)
     gb_S,gs_S = green_renormalization(ons_S,hop_S,energy=energy,delta=delta,
                                       **kwargs)
     n = ons.shape[0] # size of the system
@@ -60,8 +64,11 @@ def surface_onsite_dyson(gs_S,ons_S,hop_S,hs,energy,delta,n):
 
 
 
-def dysonLR(hops0,only_bulk=False,hs=None,energy=0.,delta=0.01,**kwargs):
-    """Worksround to do RG with NNN"""
+def dysonLR(hops0,only_bulk=False,hs=None,energy=0.,delta=None,**kwargs):
+    """The bulk and the surface Green's function of the chain with hoppings
+    beyond the neighboring cell, from the decimation of a chain of supercells.
+    delta is the broadening, by default 0.01 times the largest hopping of the
+    chain"""
     from scipy.sparse import csc_matrix
     hops = [csc_matrix(m) for m in hops0] # to sparse
     hopsd = [csc_matrix(dagger(m)) for m in hops0] # to sparse
@@ -86,7 +93,8 @@ def dysonLR(hops0,only_bulk=False,hs=None,energy=0.,delta=0.01,**kwargs):
     from .. import algebra
     ons_S = algebra.bmat(ons_S) # as matrices
     hop_S = algebra.bmat(hop_S) # as matrices
-    from .rg import green_renormalization
+    from .rg import green_renormalization,lead_delta
+    delta = lead_delta(ons_S,hop_S,delta,default=0.01)
     gb_S,gs_S = green_renormalization(ons_S,hop_S,energy=energy,delta=delta,
                                       **kwargs)
     n = hops[0].shape[0] # size of the system

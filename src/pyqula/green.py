@@ -10,7 +10,7 @@ from . import algebra
 from . import klist
 from .algebra import dagger
 from numba import jit
-from .greentk.rg import green_renormalization
+from .greentk.rg import green_renormalization,lead_delta
 from .greentk.selfenergy import bloch_selfenergy
 from .greentk.kchain import green_kchain
 from .greentk.kchain import get1dhamiltonian
@@ -225,8 +225,10 @@ def block_inverse(m,i=0,j=0):
 
 
 
-def green_surface_cells(gs,hop,ons,delta=1e-2,e=0.0,n=0):
-    """Compute the surface Green's function for several unit cells"""
+def green_surface_cells(gs,hop,ons,delta=None,e=0.0,n=0):
+    """Compute the surface Green's function for several unit cells. delta is
+    the broadening, by default 0.01 times the largest hopping of the chain"""
+    delta = lead_delta(ons,hop,delta,default=1e-2)
     hopH = algebra.H(hop) # Hermitian
     ez = (e+1j*delta)*np.identity(ons.shape[0]) # energy
     gt = np.zeros(ons.shape[0],dtype=np.complex128) # energy
@@ -245,8 +247,18 @@ def green_surface_cells(gs,hop,ons,delta=1e-2,e=0.0,n=0):
 
 
 
-def interface(h1,h2,k=[0.0,0.,0.],energy=0.0,delta=0.01):
-  """Get the Green function of an interface"""
+def interface_delta(h1,h2,delta):
+  """The broadening delta of the interface between h1 and h2, by default 0.01
+  times the largest hopping of the two, the smaller one, as in a junction"""
+  if delta is not None: return delta
+  from .topologytk.green import scaled_energy
+  return min(scaled_energy(h,0.01) for h in (h1,h2))
+
+
+def interface(h1,h2,k=[0.0,0.,0.],energy=0.0,delta=None):
+  """Get the Green function of an interface, with the broadening delta of
+  interface_delta"""
+  delta = interface_delta(h1,h2,delta)
   from scipy.sparse import csc_matrix as csc
   from scipy.sparse import bmat
   gs1,sf1 = green_kchain(h1,k=k,energy=energy,delta=delta,
@@ -270,9 +282,11 @@ def interface(h1,h2,k=[0.0,0.,0.],energy=0.0,delta=0.01):
   return (gs1,sf1,gs2,sf2,ginter)
 
 
-def interface_multienergy(h1,h2,k=[0.0,0.,0.],energies=[0.0],delta=0.01,
+def interface_multienergy(h1,h2,k=[0.0,0.,0.],energies=[0.0],delta=None,
         dh1=None,dh2=None):
-  """Get the Green function of an interface"""
+  """Get the Green function of an interface, with the broadening delta of
+  interface_delta"""
+  delta = interface_delta(h1,h2,delta)
   from scipy.sparse import csc_matrix as csc
   from scipy.sparse import bmat
   fun1 = green_kchain_evaluator(h1,k=k,delta=delta,hs=None,
@@ -338,13 +352,23 @@ def surface_multienergy(h1,k=[0.0,0.,0.],energies=[0.0],reverse=True,**kwargs):
 
 
 
-def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
+def supercell_delta(h,delta):
+  """The broadening delta of the selfenergy of a supercell of h, by default
+  1e-3 times the largest hopping of h"""
+  if delta is not None: return delta
+  from .topologytk.green import scaled_energy
+  return scaled_energy(h,1e-3)
+
+
+def supercell_selfenergy(h,e=0.0,delta=None,nk=100,nsuper=[1,1],
                              gtype="bulk",
                              gf_mode="renormalization",error=1e-3,
                              chain_error=None):
   """Calculates the selfenergy of a certain supercell. error and
   chain_error, the one of the decimations, are the ones of
-  bloch_selfenergy"""
+  bloch_selfenergy. delta is the broadening, by default 1e-3 times the
+  largest hopping of h"""
+  delta = supercell_delta(h,delta)
   h = h.get_dense() # dense mode
   if nsuper==1: # a single unit cell 
       return bloch_selfenergy(h,energy=e,delta=delta,nk=nk,
@@ -367,7 +391,7 @@ def supercell_selfenergy(h,e=0.0,delta=1e-3,nk=100,nsuper=[1,1],
   return g,selfe
 
 
-def supercell_selfenergy_batch(h,energies,delta=1e-3,nk=100,nsuper=[1,1],
+def supercell_selfenergy_batch(h,energies,delta=None,nk=100,nsuper=[1,1],
                              gtype="bulk",
                              gf_mode="renormalization"):
   """supercell_selfenergy at every energy of energies: the Green's
@@ -381,7 +405,8 @@ def supercell_selfenergy_batch(h,energies,delta=1e-3,nk=100,nsuper=[1,1],
   energy at a time through parallel.pcall, with the same numbers. All
   the matrices of the sweep are kept, so the sweeps of the embedding
   call this only for the tetrahedra, whose cell is small, and go energy
-  by energy otherwise."""
+  by energy otherwise. delta is the one of supercell_selfenergy."""
+  delta = supercell_delta(h,delta)
   h = h.get_dense() # dense mode, once for the whole sweep
   if gf_mode=="triangle" and nsuper==1: # one diagonalization of the mesh
       from .greentk.selfenergy import bloch_selfenergy_batch

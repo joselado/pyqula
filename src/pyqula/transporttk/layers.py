@@ -42,10 +42,10 @@ def repeats_across(h,lead,tol=0.05):
 
 def principal_layers(left,right,central=[],couplings={}):
     """The two leads written in their common principal layer, the layer of
-    the longest range of the two. The central Hamiltonians have to be a
-    multiple of it, and the couplings (a dictionary of the matrices
-    between the central region and the leads that the caller gives, or
-    None) matrices to a layer of the lead."""
+    the longest range of the two, and the number of cells in it. The central
+    Hamiltonians have to be a multiple of it, and the couplings (a dictionary
+    of the matrices between the central region and the leads that the caller
+    gives, or None) matrices to a layer of the lead."""
     for (name,h) in [("left lead",left),("right lead",right)]+[
             ("central Hamiltonian "+str(i),h) for (i,h) in enumerate(central)]:
         if nonreciprocity(h)>1e-5:
@@ -97,7 +97,7 @@ def principal_layers(left,right,central=[],couplings={}):
               "of "+str(n)+" cells")+" of the lead, with the spin and "
               "electron-hole components that any Hamiltonian of the "
               "junction has")
-    return left,right
+    return left,right,n
 
 
 def require_contact_lead(h,what):

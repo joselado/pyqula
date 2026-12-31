@@ -506,9 +506,11 @@ def no_multicell_mismatch(h,h1):
   multicell Hamiltonian h and the ones that its non-multicell form h1
   stands for, the intracell block included. It is zero unless h has a
   hopping that the non-multicell form cannot hold, for instance one whose
-  opposite direction is not its dagger. No matrix is copied besides the
-  daggers and the differences."""
+  opposite direction is not its dagger. A hopping beyond the neighboring
+  cells that turn_no_multicell drops as negligible is not counted. No matrix
+  is copied besides the daggers and the differences."""
   from scipy.sparse import issparse
+  from .htk.kchain import hopping_cut
   d0 = dict()
   d0[(0,0,0)] = h.intra
   for t in h.hopping: d0[tuple(int(x) for x in t.dir)] = t.m
@@ -516,8 +518,10 @@ def no_multicell_mismatch(h,h1):
   for (d,t) in unit_cell_hoppings(h1):
     d1[tuple(d)] = t
     d1[tuple(-x for x in d)] = dagger(t)
+  cut = hopping_cut(h.intra,[_max_abs(t.m) for t in h.hopping])
   total = 0.
   for key in set(d0)|set(d1):
+    if max(abs(x) for x in key)>1 and _max_abs(d0[key])<=cut: continue
     if key in d0 and key in d1: m = d0[key] - d1[key]
     else: m = d0[key] if key in d0 else d1[key]
     if issparse(m): total += np.sum(np.abs(m.data)**2)
@@ -525,8 +529,10 @@ def no_multicell_mismatch(h,h1):
   return np.sqrt(total)
 
 
-def turn_no_multicell(h,tol=1e-5):
-  """Converts a Hamiltonian into the non multicell form"""
+def turn_no_multicell(h):
+  """Converts a Hamiltonian into the non multicell form. A hopping beyond
+  the neighboring cells is refused, unless it is negligible against the
+  largest one (htk.kchain.hopping_cut), and then it is dropped"""
   from .htk.kchain import detect_longest_hopping
   # the contract is a new Hamiltonian, so the two pass-through cases return
   # a copy and never an alias of the input, which the caller would mutate
@@ -554,9 +560,6 @@ def turn_no_multicell(h,tol=1e-5):
     elif h.dimensionality==1: # one dimensional
       if t.dir[0]==1 and t.dir[1]==0 and t.dir[2]==0: # 
         ho.inter = t.m # store
-      elif np.sum(np.abs(t.m))>tol and np.max(np.abs(t.dir))>1: # Uppps, not possible
-        raise ValueError("this 1d Hamiltonian couples cells further apart "
-                "than first neighbors, and has no non-multicell form")
     elif h.dimensionality==2: # two dimensional
       if t.dir[0]==1 and t.dir[1]==0 and t.dir[2]==0: # 
         ho.tx = t.m # store
@@ -566,9 +569,6 @@ def turn_no_multicell(h,tol=1e-5):
         ho.txy = t.m # store
       elif t.dir[0]==1 and t.dir[1]==-1 and t.dir[2]==0: # 
         ho.txmy = t.m # store
-      elif np.sum(np.abs(t.m))>tol and np.max(np.abs(t.dir))>1: # Uppps, not possible
-        raise ValueError("this 2d Hamiltonian couples cells further apart "
-                "than first neighbors, and has no non-multicell form")
     else: 
       raise ValueError("turn_no_multicell only supports dimensionalities 0, "
               "1 and 2")

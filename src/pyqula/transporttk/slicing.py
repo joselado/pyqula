@@ -12,8 +12,10 @@ the next cell."""
 import numpy as np
 from scipy.sparse import coo_matrix,issparse,kron
 from ..algebra import dagger
+from ..multihopping import _max_abs
 
-tol_slicing = 1e-10 # a matrix element above this is a real hopping
+# a matrix element above this, times the largest one, is a real hopping
+tol_slicing = 1e-10
 
 
 def needs_slicing(h_right,h_left,list_h_central):
@@ -62,12 +64,14 @@ def _tridiagonal_blocks(m,n):
     return (m4[i,:,i,:],m4[i[:-1],:,i[1:],:],m4[i[1:],:,i[:-1],:])
 
 
-def _check_band(m,n,maxdiff,what):
+def _check_band(m,n,maxdiff,what,h):
     """Raise if the matrix m couples slices of dimension n that are more
     than maxdiff slices apart (maxdiff=None checks the block (last,first)
-    of an inter-cell hopping instead)"""
+    of an inter-cell hopping instead). An element counts when it is above
+    tol_slicing times the largest one of the central Hamiltonian h"""
     c = coo_matrix(m)
-    big = np.abs(c.data)>tol_slicing
+    size = max(_max_abs(h.intra),_max_abs(h.inter))
+    big = np.abs(c.data)>tol_slicing*size
     bi,bj = c.row[big]//n,c.col[big]//n # the slice of each element
     if maxdiff is not None: bad = np.abs(bi-bj)>maxdiff
     else: bad = (bi!=m.shape[0]//n-1) | (bj!=0)
@@ -101,7 +105,7 @@ def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):
               +"dimension "+str(n)+" of the lead cell, so it cannot be cut "
               +"into slices of the lead cell")
         _check_band(h.intra,n,1,"the onsite matrix of the central "
-                    +"Hamiltonian "+str(i))
+                    +"Hamiltonian "+str(i),h)
     diag,upper,lower = [],[],[] # the blocks (a,a), (a,a+1) and (a+1,a)
     nc = len(list_h_central)
     for (i,h) in enumerate(list_h_central):
@@ -121,7 +125,7 @@ def slice_central(h_right,h_left,list_h_central,coupling=lambda i,j: 1.0):
                   +"inter-cell hoppings, which needs the same dimension")
             tr = (h.inter + h2.inter)/2.*coupling(i,i+1)
             _check_band(tr,n,None,"the hopping between the central "
-                        +"Hamiltonians "+str(i)+" and "+str(i+1))
+                        +"Hamiltonians "+str(i)+" and "+str(i+1),h)
             t = _block(_rows(tr),m-1,0,n) # last slice to first
             upper.append(t)
             lower.append(dagger(t)) # as for central cells of the lead size
@@ -157,7 +161,7 @@ def lead_coupling(coupling,inter,h_central,side):
           +"so the hopping of the lead does not give the coupling between "
           +"the two; give "+side+"_coupling, a matrix of shape "+str((d,n)))
     _check_band(h_central.intra,n,1,"the onsite matrix of the central "
-                +"Hamiltonian")
+                +"Hamiltonian",h_central)
     cells = np.zeros((d//n,1)) # one row per lead cell of the region
     cells[0 if side=="left" else -1] = 1.
     if issparse(inter): return kron(cells,inter,format="csc")

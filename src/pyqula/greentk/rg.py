@@ -123,11 +123,15 @@ def causality_ok(g,sign):
 def _causal_sign(intra,delta):
     """The sign of i(g - g^dag) the answer must have: +1 for a retarded
     Green's function (delta>0), -1 for an advanced one (delta<0), and 0
-    when there is no requirement, at delta=0 or for a lead with gain or
-    loss. The decimation always couples the cells with inter and its
-    conjugate, so only the onsite block can make the lead non-Hermitian"""
-    if not np.allclose(intra,algebra.dagger(intra)): return 0.
-    return float(np.sign(delta))
+    when there is no requirement, at delta=0 or for a lead with a gain or a
+    loss above delta. The decimation always couples the cells with inter and
+    its conjugate, so only the onsite block H can make the lead
+    non-Hermitian. When the norm of (H - H^dag)/2i, bounded by the largest
+    sum of a row, is below |delta|, the imaginary part of z - H keeps the
+    sign of delta and the Green's function has to be causal. Both are
+    energies, so the answer is the same in any unit"""
+    gain = np.max(np.sum(np.abs(intra-algebra.dagger(intra)),axis=1))/2.
+    return float(np.sign(delta)) if gain<abs(delta) else 0.
 
 
 def surface_dyson_residual_batch(g_surf,intra,inter,energies,delta):
@@ -338,8 +342,9 @@ def _accept_jit(g_bulk,g_surf,intra,inter,e,tol):
     """The check of _fix_green_renormalization when it accepts, compiled:
     True when the surface Dyson residual is below tol and both Green's
     functions have the causality of their delta (none is asked when intra
-    is not Hermitian, _causal_sign). It only accepts: on False the Python
-    check runs, so the two can differ only by roundoff at the threshold.
+    has a gain or a loss above delta, _causal_sign). It only accepts: on
+    False the Python check runs, so the two can differ only by roundoff at
+    the threshold.
     For a small lead the Python check is some twenty numpy calls, which
     cost more than the decimation itself"""
     n = intra.shape[0]
@@ -348,20 +353,27 @@ def _accept_jit(g_bulk,g_surf,intra,inter,e,tol):
     for i in range(n): r[i,i] -= 1.
     res = np.max(np.abs(r))
     if not res<tol: return False
-    # _causal_sign: np.allclose(intra, intra^dag), its default tolerances
-    hermitian = True
-    for i in range(n):
-        for j in range(n):
-            b = np.conj(intra[j,i])
-            if not abs(intra[i,j]-b)<=1e-8+1e-5*abs(b): hermitian = False
-    if not hermitian: return True # no causality is required
     d = e[0,0].imag
-    if d==0.: return True
+    gain = 0. # the test of _causal_sign
+    for i in range(n):
+        row = 0.
+        for j in range(n): row += abs(intra[i,j]-np.conj(intra[j,i]))
+        gain = max(gain,row/2.)
+    if not gain<abs(d): return True # no causality is required
     sign = 1. if d>0. else -1.
     return _causal_shifted(g_surf,sign,tol) and _causal_shifted(g_bulk,sign,tol)
 
 
-default_delta = 0.001 # the broadening of every backend when none is given
+default_delta = 0.001 # of every backend when none is given, see lead_delta
+
+
+def lead_delta(intra,inter,delta,default=default_delta):
+    """The broadening delta of a lead given by its two matrices, by default
+    default times its largest hopping (transporttk.selfenergy.lead_unit), or
+    default itself for a lead without any hopping"""
+    if delta is not None: return delta
+    from ..transporttk.selfenergy import lead_unit
+    return default*lead_unit(intra,inter)
 
 
 def decimation_limits(delta,nite=None,error=None):
@@ -413,10 +425,13 @@ def _diverged(ite,energy,delta):
 
 
 def green_renormalization_python(intra,inter,energy=0.0,nite=None,
-                            info=False,delta=default_delta,error=None,
+                            info=False,delta=None,error=None,
                             **kwargs):
     """ Calculates bulk and surface Green function by a renormalization
     algorithm, as described in I. Phys. F: Met. Phys. 15 (1985) 851-858
+
+    `delta` is the broadening, by default 1e-3 times the largest hopping of
+    the chain.
 
     `error` is the threshold on the decimated couplings below which the
     iteration stops, defaulting to |delta|*1e-6; it used to be accepted
@@ -427,6 +442,7 @@ def green_renormalization_python(intra,inter,energy=0.0,nite=None,
     meant to be unconverged."""
     intra = algebra.todense(intra)
     inter = algebra.todense(inter)
+    delta = lead_delta(intra,inter,delta)
     truncate,nmax,error = decimation_limits(delta,nite,error)
     n = intra.shape[0]
     e = np.identity(n,dtype=np.complex128) * (energy + 1j*delta)
@@ -481,7 +497,7 @@ def green_renormalization_python(intra,inter,energy=0.0,nite=None,
     return _fix_green_renormalization(g_bulk,g_surf,intra,inter,e,
                                       numba=False)
 
-def green_renormalization_jit(intra,inter,energy=0.0,delta=default_delta,
+def green_renormalization_jit(intra,inter,energy=0.0,delta=None,
                               nite=None,error=None,**kwargs):
     """Numba-compiled twin of green_renormalization_python. `nite` and
     `error` mean exactly what they mean there -- a truncated decimation and
@@ -489,6 +505,7 @@ def green_renormalization_jit(intra,inter,energy=0.0,delta=default_delta,
     being honoured, so the two backends answered different questions."""
     intra = algebra.todense(intra)*(1.0+0j)
     inter = algebra.todense(inter)*(1.0+0j)
+    delta = lead_delta(intra,inter,delta)
     # same convergence criterion as green_renormalization_python, so this
     # path only changes speed (compiled loop), not the stopping point
     truncate,nite,error = decimation_limits(delta,nite,error)
@@ -577,7 +594,7 @@ def green_renormalization_jit_core(intra, inter, e, nite, error, truncate):
     return g_bulk, g_surf, ite, status
 
 
-def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
+def green_renormalization_jit_batch(intra,inter,energies,delta=None,
                                     nite=None,error=None,strict=True,
                                     **kwargs):
     """Batched version of green_renormalization_jit: same lead (intra,
@@ -597,6 +614,7 @@ def green_renormalization_jit_batch(intra,inter,energies,delta=default_delta,
     intra = algebra.todense(intra)*(1.0+0j)
     inter = algebra.todense(inter)*(1.0+0j)
     energies = np.asarray(energies,dtype=np.float64)
+    delta = lead_delta(intra,inter,delta)
     # same convergence criterion as green_renormalization_python/_jit, so
     # this path only changes speed, not the stopping point
     truncate,nite,error = decimation_limits(delta,nite,error)

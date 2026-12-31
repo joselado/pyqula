@@ -1,8 +1,10 @@
 """The ends of the leads and the central region of a junction, against a
 finite chain and the exact selfenergy of a semi-infinite chain."""
 import numpy as np
+import pytest
 
 from pyqula import geometry, heterostructures
+from pyqula.multicell import Hopping
 
 
 def _surface_green(z):
@@ -12,19 +14,25 @@ def _surface_green(z):
     return g if g.imag < 0. else (z+s)/2.
 
 
-def test_the_surface_of_each_lead_is_the_end_at_the_junction():
+@pytest.mark.parametrize("reach", [1, 2])
+def test_the_surface_of_each_lead_is_the_end_at_the_junction(reach):
     """The dimerized chain with a staggered onsite energy has an end state
     at negative energy on one end and at positive energy on the other. The
     left lead ends at the junction with its last cell and the right one
-    starts there with its first cell, as a long finite chain does"""
+    starts there with its first cell, as a long finite chain does. With
+    hoppings to the second cell the junction is written in layers of two
+    cells, and the surface is still one cell"""
     (v, w, m, n) = (.4, 1., .2, 300)
-    h = geometry.bichain().get_hamiltonian(has_spin=False).get_no_multicell()
+    h = geometry.bichain().get_hamiltonian(has_spin=False).get_multicell()
     h.intra = np.array([[m, v], [v, -m]], dtype=complex)
-    h.inter = np.array([[0., 0.], [w, 0.]], dtype=complex)
-    big = np.diag(np.tile([m, -m], n)) + 0j
-    ts = np.tile([v, w], n)[:-1]
-    big += np.diag(ts, 1) + np.diag(ts, -1)
-    (es, delta) = (np.array([-.2, .2]), 1e-2)
+    ts = [np.array([[0., 0.], [w, 0.]], dtype=complex),
+          np.array([[.1, .3j], [.2, -.2]])][:reach]
+    h.hopping = [Hopping(d=(i+1, 0, 0), m=t) for (i, t) in enumerate(ts)]
+    h.hopping += [Hopping(d=(-i-1, 0, 0), m=t.conj().T)
+                  for (i, t) in enumerate(ts)]
+    big = sum(np.kron(np.eye(n, k=i+1), t) for (i, t) in enumerate(ts))
+    big = big + big.conj().T + np.kron(np.eye(n), h.intra)
+    (es, delta) = (np.array([-.2, .2]), {1: 1e-2, 2: 5e-2}[reach])
     gs = [np.linalg.inv((e+1j*delta)*np.eye(2*n)-big) for e in es]
     first = [-np.trace(g[:2, :2]).imag for g in gs]
     last = [-np.trace(g[-2:, -2:]).imag for g in gs]

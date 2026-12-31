@@ -96,7 +96,7 @@ from .quadrature import adaptive_quad_batch
 # an empty bath of rate 1e-12, and it moves the current by about 1e-12
 # over the width the leads give the state. The current is read at
 # the biased bond (the comment at the top of floquet.py).
-_CENTRAL_REGULATOR = 1e-12
+_CENTRAL_REGULATOR = 1e-12 # in units of the smaller hopping of the leads
 
 
 def _fermi_scalar(e, temperature=0.):
@@ -336,7 +336,7 @@ def _prefetch_selfenergies_batch(ht, es, lead, delta, cache, keys):
     `2*nmax+1` sidebands only differ in energy for the same fixed lead, so
     they are embarrassingly parallel and are run over a numba `prange`
     loop across threads. `keys[i]` is the caller's precomputed `(lead,
-    rounded energy)` cache key for `es[i]` -- passed in rather than
+    energy)` cache key for `es[i]` -- passed in rather than
     recomputed here since the caller (_batch_lead_selfenergy) needs the same
     keys again afterward to gather results.
 
@@ -387,7 +387,7 @@ def _batch_selfenergy(ht, es, lead, delta, cache, selfenergy_qtci=None):
 def _batch_lead_selfenergy(ht, es, lead, delta, cache, selfenergy_qtci=None):
     """Self-energy of `lead` at every energy in `es` (1D array), returned
     as one (len(es),dim,dim) array -- replaces a Python loop of per-energy
-    calls (each a dict lookup + round() cache key + dispatch) with a
+    calls (each a dict lookup + dispatch) with a
     single batched call wherever the underlying evaluator supports one.
     This matters once the per-energy evaluation itself is cheap (an AAA
     interpolant: ~2us) -- profiling a dc_current call showed the
@@ -413,13 +413,11 @@ def _batch_lead_selfenergy(ht, es, lead, delta, cache, selfenergy_qtci=None):
         if hasattr(interp, "call_batch"):
             return interp.call_batch(es)
         return np.array([interp(e) for e in es], dtype=np.complex128)
-    # np.round over the whole array, not `round(e,10)` per energy: the
-    # scalar builtin has to go through numpy's __round__ on every element
-    # and was profiled at 2.3s of a 7.7s dc_current call (325500 calls) --
-    # a third of the whole call spent computing dict keys, more than twice
-    # what the Sancho-Rubio solves those keys guard actually cost. .tolist()
-    # gives plain Python floats, so the keys hash exactly as before.
-    keys = [(lead, e) for e in np.round(es, 10).tolist()]
+    # The key is the energy itself, not a rounded one, which in a small unit of
+    # energy would be shared by different energies. A sideband quasienergy+n*V
+    # is the same float at every nmax, so the nodes that come back are found.
+    # .tolist() gives Python floats, which hash faster than those of numpy.
+    keys = [(lead, e) for e in es.tolist()]
     _prefetch_selfenergies_batch(ht, es, lead, delta, cache, keys)
     out = []
     for i, k in enumerate(keys):
@@ -638,7 +636,7 @@ def _floquet_green_functions(ht, voltage, quasienergy, nmax, delta,
     nmax) found that loop's own body accounted for ~58% of total wall
     time, dwarfing both the RGF sweep and the self-energy solve/evaluation
     it was calling -- ~150000 tiny per-site Python calls (a dict-cache
-    lookup+round() per self-energy, a dagger()/conjugate-transpose, a
+    lookup per self-energy, a dagger()/conjugate-transpose, a
     scalar Fermi evaluation) whose combined dispatch overhead exceeded the
     actual arithmetic once the self-energy side of this pipeline was
     already optimized (AAA interpolation, batched Sancho-Rubio) in an
@@ -756,12 +754,14 @@ def _dense_floquet_integrand(ht, voltage, quasienergies, nmax, tauz, delta,
     JLR = _charge_unit(tauz)*H[sL, sR]*np.sign(nR[None, :]-nL[:, None])
     # the rows of the central blocks, between the two lead cells
     central = np.arange(ns*dim, ntot-ns*dim)
+    from ..transporttk.smatrix import lead_units
+    regulator = _CENTRAL_REGULATOR*np.min(lead_units(ht))
     out = np.empty(nq, dtype=np.float64)
     for iq in range(nq):
         # the central blocks carry no broadening, only a regulator with no
         # lesser part: see _sink_lesser
         A = quasienergies[iq]*iden - H
-        A[central, central] += 1j*_CENTRAL_REGULATOR
+        A[central, central] += 1j*regulator
         SigLess = np.zeros((ntot, ntot), dtype=np.complex128)
         for isb in range(ns):
             e = es2d[iq, isb]
@@ -1277,7 +1277,8 @@ def _leads_share_selfenergy(ht, delta, erange):
                          for e in probes])
     s0, s1 = solve(0), solve(1)
     if s0.shape != s1.shape: return False
-    return bool(np.allclose(s0, s1, rtol=1e-10, atol=1e-12))
+    size = max(np.max(np.abs(s0)), np.max(np.abs(s1)))
+    return bool(np.max(np.abs(s0-s1)) <= 1e-10*size)
 
 
 def build_selfenergy_aaa(ht, voltage, nmax_max, delta=None,

@@ -802,12 +802,12 @@ def dos_from_band_mesh(mesh,energies,delta):
 
 # ------------------------------------------------------------ Green's function
 
-def green_triangle(h,energies,nk=100,delta=1e-2):
+def green_triangle(h,energies,nk=100,delta=None):
     """Bulk Green's function of the unit cell, (1/N) sum_k (z - H_k)^-1 with
     z = E + i delta, from the simplex integration of the multiplet-averaged
     band projectors on the uniform nk^d mesh, at every energy: a
     (len(energies),n,n) array. One diagonalization of the mesh serves every
-    energy.
+    energy. delta is by default 0.01 times the largest hopping of h.
 
     The mesh keeps the eigenvectors, n^2 numbers per k-point, and not the
     projectors, n^3. The sum over a multiplet M of A_n P_n, with P_n the
@@ -819,6 +819,9 @@ def green_triangle(h,energies,nk=100,delta=1e-2):
     Inside a block "with keep_green_mesh():" the mesh and the Green's
     function of every energy are kept between the calls (see
     _green_store)"""
+    if delta is None:
+        from ..topologytk.green import scaled_energy
+        delta = scaled_energy(h,1e-2)
     if not delta>0.:
         raise ValueError("the simplex Green's function needs a positive "
                 "broadening delta, got delta="+str(delta)+"; at delta=0 "

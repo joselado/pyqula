@@ -186,7 +186,7 @@ class SelfenergyQTCI:
         # it (mirrors densitymatrix_qtci.py's shared k-point cache).
         solved = {}
         def full_matrix(e):
-            key = round(e, 12)
+            key = float(e) # exact, a rounding would be a scale of energy
             if key not in solved:
                 solved[key] = algebra.todense(get_selfenergy(e))
             return solved[key]

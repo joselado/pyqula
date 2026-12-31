@@ -57,6 +57,21 @@ def test_the_green_function_does_not_depend_on_the_unit_of_energy(scale):
         assert np.max(np.abs(scale*f(scale)-ref)) < 1e-6*np.max(np.abs(ref))
 
 
+def test_the_second_hopping_counts_in_any_unit_of_energy():
+    """The chain with hoppings s and s/2 to the first and the second cell,
+    against the average of 1/(E - E_k) over the Brillouin zone, for the
+    cell and for the first one of a supercell"""
+    h = geometry.chain().get_hamiltonian(has_spin=False, tij=[1., .5])
+    k = 2.*np.pi*np.arange(400)/400
+    ref = np.mean(1./(.3+.1j - 2.*np.cos(k) - np.cos(2.*k)))
+    for s in [1., 1e-8]:
+        (e, delta) = (.3*s, .1*s)
+        g = bloch_selfenergy(h*s, energy=e, delta=delta)[0]
+        gs = supercell_green(h*s, 3, energy=e, delta=delta)
+        assert abs(g[0, 0]*s - ref) < 1e-5
+        assert abs(gs[0, 0]*s - ref) < 1e-5
+
+
 @pytest.mark.parametrize("lattice", [geometry.chain, geometry.square_lattice])
 def test_the_green_function_does_not_depend_on_the_spin_axis(lattice):
     """The trace of G with a field of 20 hoppings along x, where the field

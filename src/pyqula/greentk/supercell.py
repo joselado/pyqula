@@ -29,6 +29,7 @@ was nk points in the zone of the supercell."""
 import numpy as np
 from .. import algebra
 from ..kpointstk.kmesh import nk_per_direction
+from ..topologytk.green import scaled_energy
 from .rg import green_renormalization
 
 
@@ -48,7 +49,7 @@ def supercell_sizes(h,nsuper):
     return int(nx),int(ny)
 
 
-def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
+def supercell_green(h,nsuper,energy=0.0,delta=None,nk=100,
                     mode="renormalization",error=1e-3,chain_error=None):
     """Bulk Green's function of the supercell of nsuper unit cells, with
     the cells in the order of embedding.onsite_supercell (the order of
@@ -59,12 +60,14 @@ def supercell_green(h,nsuper,energy=0.0,delta=1e-3,nk=100,
     unit cell (the first entry of an nk given one per direction). With
     mode "full" it is the k-sum on the nk-mesh of the unit cell (dyson.dyson).
     error and chain_error are relative to the unit of energy of h, as in
-    bloch_selfenergy."""
+    bloch_selfenergy. delta is the broadening, by default 1e-3 times the
+    largest hopping of h."""
     from ..htk.kchain import (detect_longest_hopping,check_dagger_pairs,
             energy_scale,chain_scale)
     from ..htk.supercell import uncut_supercell
     from .. import keywords
     from .selfenergy import _selfenergy_modes
+    if delta is None: delta = scaled_energy(h,1e-3)
     if mode=="adaptative": mode = "adaptive" # as bloch_selfenergy reads it
     mode = keywords.canonical(mode,_selfenergy_modes) # any case
     nx,ny = supercell_sizes(h,nsuper)
@@ -120,10 +123,8 @@ def chain_range(h):
     the chain, in cells. Along the first lattice vector of a 2d crystal the
     hoppings enter the Bloch phase of the chain at each k, and any range
     is decimated as it is"""
-    if not h.is_multicell: h = h.get_multicell()
-    d = h.dimensionality-1 # the direction of the chain
-    return max([abs(int(t.dir[d])) for t in h.hopping
-                if np.max(np.abs(t.m))>1e-7],default=0)
+    from ..htk.kchain import detect_longest_hopping
+    return int(detect_longest_hopping(h,axis=h.dimensionality-1))
 
 
 def cell_blocks(hc,q,k,n,energy,delta,error):

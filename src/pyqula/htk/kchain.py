@@ -1,9 +1,11 @@
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix,issparse
 from ..geometrytk.bloch import bloch_phases
 from ..multihopping import _max_abs
 
-tol_range = 1e-7 # a matrix with every element below it is no hopping
+# a matrix with every element below it is no hopping, in units of the largest
+# hopping (hopping_cut)
+tol_range = 1e-7
 
 
 #def kchain_dense_old(h,k):
@@ -142,12 +144,16 @@ def chain_hoppings(h,k=[0.,0.,0.],cell=None,backward=True):
 def neighbor_hopping(ts,tol=1e-6):
     """The hopping t1 that, with the onsite matrix, is the whole chain
     ts = chain_hoppings(h): None if it has hoppings beyond the neighboring
-    cell, or if the backward hopping is not the dagger of the forward one"""
-    if any(abs(n)>1 and _max_abs(t)>tol_range for (n,t) in ts.items()):
+    cell, or if the backward hopping is not the dagger of the forward one,
+    by more than tol times the largest hopping of the chain"""
+    sizes = {n: _max_abs(t) for (n,t) in ts.items() if n!=0}
+    cut = hopping_cut(ts[0],sizes.values())
+    if any(abs(n)>1 and not size<=cut for (n,size) in sizes.items()):
         return None
     zero = ts[0]*0.
     t1 = ts.get(1,zero)
-    if _dagger_mismatch(t1,ts.get(-1,zero))>tol: return None
+    cut = hopping_cut(ts[0],sizes.values(),tol=tol)
+    if not _dagger_mismatch(t1,ts.get(-1,zero))<=cut: return None
     return t1
 
 
@@ -167,15 +173,38 @@ def kchain_NN(h,**kwargs):
     return ts[0],ts.get(1,ts[0]*0.)
 
 
+def _largest_coupling(intra,sizes):
+    """The largest element between two different orbitals, of the onsite
+    matrix intra or of the hoppings, whose largest elements are sizes"""
+    if issparse(intra):
+        ons = coo_matrix(intra)
+        out = np.max(np.abs(ons.data[ons.row!=ons.col]),initial=0.)
+    else: # called once per energy in a decimation
+        ons = np.abs(np.asarray(intra)) # a new array
+        np.fill_diagonal(ons,0.)
+        out = np.max(ons,initial=0.)
+    return max([out]+list(sizes))
+
+
+def hopping_cut(intra,sizes,tol=tol_range):
+    """The size below which a hopping counts as zero: tol times the largest
+    element between two different orbitals, so that the range of a crystal
+    is the same in any unit of energy. intra is the onsite matrix and sizes
+    the largest element of each hopping. It is never below the rounding of
+    the largest element of all, onsite energies included, so cells that are
+    coupled by rounding only are decoupled"""
+    sizes = list(sizes)
+    rounding = 1e-13*max([_max_abs(intra)]+sizes)
+    return max(tol*_largest_coupling(intra,sizes),rounding)
+
+
 def energy_scale(h):
     """The largest element of h between two different orbitals, in the same
     cell or in two cells, the unit of energy of a tolerance on a Green's
     function, about 1/energy. The onsite energies do not enter, so a rigid
     shift of the bands does not change it. It is 1 when there is none"""
     (intra,hops) = cell_hoppings(h) # no copy of h
-    ons = coo_matrix(intra) # dense or sparse
-    out = np.max(np.abs(ons.data[ons.row!=ons.col]),initial=0.)
-    out = max([out]+[_max_abs(m) for (d,m) in hops])
+    out = _largest_coupling(intra,[_max_abs(m) for (d,m) in hops])
     return float(out) if out>0. else 1.
 
 
@@ -195,8 +224,10 @@ def chain_scale(h):
 def detect_longest_hopping(h,tol=tol_range,axis=None):
     """The number of cells that the longest hopping of h reaches, counted
     along the lattice vector `axis` (0, 1 or 2), or along the one where it
-    is the largest if axis is None"""
+    is the largest if axis is None. A hopping below tol times the largest
+    one is not counted (hopping_cut)"""
     from ..multicell import turn_multicell,unit_cell_hoppings
+    intra = h.intra
     if h.is_multicell or h.dimensionality>2:
         pairs = [(t.dir,t.m) for t in turn_multicell(h).hopping]
     else:
@@ -208,8 +239,11 @@ def detect_longest_hopping(h,tol=tol_range,axis=None):
         # of times on one unchanging lead.
         pairs = unit_cell_hoppings(h) # the daggers have the same |dir|
     out = 0 # initialize
-    for (d,m) in pairs: # loop over hoppings
-        if _max_abs(m)>tol: # if bigger than the tolerance
+    sizes = [_max_abs(m) for (d,m) in pairs]
+    cut = hopping_cut(intra,sizes,tol=tol)
+    for ((d,m),size) in zip(pairs,sizes): # loop over hoppings
+        # not size<=cut, so that a NaN counts and a check downstream sees it
+        if not size<=cut:
             nn = np.max(np.abs(d)) if axis is None else abs(d[axis])
             if nn>out: out = nn # overwrite
     return out

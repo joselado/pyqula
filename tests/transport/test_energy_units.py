@@ -58,3 +58,23 @@ def test_transmission_of_a_device_with_a_small_hopping():
     d.intra[0, 0] += U
     exact = 1./(1.+U**2/(4*t**2-E**2))
     assert abs(d.transmission(energy=E)[0]-exact) < 1e-3
+
+
+def _floquet_currents(s):
+    """Floquet-Keldysh current between two superconductors at a voltage of
+    the order of their gaps, without and with a cell between them"""
+    h = geometry.chain().get_hamiltonian()
+    h.add_swave(0.3)
+    h1 = h.copy()
+    h1.add_onsite(0.1)
+    def current(**kwargs):
+        ht = heterostructures.build(h1*s, h*s, **kwargs)
+        ht.set_coupling(0.5)
+        return ht.get_dc_current(0.25*s, delta=1e-3*s, fixed_nmax=4,
+                                 selfenergy_method="direct")/s
+    return np.array([current(), current(central=[h1*s])])
+
+
+def test_floquet_current_does_not_depend_on_the_unit_of_energy():
+    assert np.allclose(_floquet_currents(1e-9), _floquet_currents(1.),
+                       rtol=1e-4)

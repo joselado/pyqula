@@ -732,7 +732,7 @@ def surface_dos(h,energies=None,klist=None,delta=None,
     """Compute the surface DOS, optionally projected onto an operator, of
     the first cell of a crystal that goes on along its last lattice vector,
     or with reverse=True of the last cell of one that comes from the other
-    side. It is -Im Tr G, without the 1/pi.
+    side. It is -Im Tr G, without the 1/pi. The hoppings can have any range.
 
     In 2D it is the average over the momentum along the edge, adaptive by
     default, with a relative error of 1e-2 set by the DOS without the
@@ -743,7 +743,12 @@ def surface_dos(h,energies=None,klist=None,delta=None,
     only when they are closer than delta over the velocity."""
     if energies is None: energies = np.linspace(-.5,.5,50)
     if delta is None: delta = scaled_energy(h,0.01)
-    h = h.get_no_multicell()
+    from .htk.kchain import prepare_kchain,detect_longest_hopping
+    # the matrices intra and inter of a chain exist only for hoppings to the
+    # neighboring cells; green_kchain takes the ones of a longer range
+    long_range = (h.dimensionality in (1,2)
+                  and detect_longest_hopping(h)>1)
+    if not long_range: h = h.get_no_multicell()
     # `operator` used to be declared here and never consumed, so
     # surface_dos(h,operator="sz") gave back the plain charge DOS -- the
     # same defect kdos's surface routines had, and the projection matrix
@@ -754,14 +759,20 @@ def surface_dos(h,energies=None,klist=None,delta=None,
                 +str(operator)+" is not implemented")
     from .kdos import get_surface_operator
     op = get_surface_operator(h,operator) # projection matrix, once
-    if h.dimensionality==1: # hopping from the surface to the next cell
+    if h.dimensionality==1 and long_range:
+        prepared = prepare_kchain(h) # once for every energy
+        def sdos(energy):
+            gs,sf = green.green_kchain(h,energy=energy,delta=delta,
+                         only_bulk=False,prepared=prepared,
+                         reverse=reverse) # surface green function
+            return -np.trace(sf@op).imag # return result
+    elif h.dimensionality==1: # hopping from the surface to the next cell
         hop = algebra.dagger(h.inter) if reverse else h.inter
         def sdos(energy):
             gs,sf = green.green_renormalization(h.intra,hop,
                 energy=energy,delta=delta) # surface green function
             return -np.trace(sf@op).imag # return result
     elif h.dimensionality==2:
-        from .htk.kchain import prepare_kchain
         from .transporttk.kaverage import k_average_array
         prepared = prepare_kchain(h) # once for every k-point and energy
         def kdos(k,energy):

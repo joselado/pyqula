@@ -1,6 +1,6 @@
 import numpy as np
 from ..green import green_renormalization
-from ..greentk.rg import green_renormalization_jit_batch
+from ..greentk.rg import green_renormalization_jit_batch,lead_delta
 from ..algebra import dagger
 from .. import algebra
 
@@ -167,18 +167,22 @@ def _solve_lead(intra,inter,cou,energy,delta,numba=None):
     return selfe*u
 
 
-def lead_green(intra,inter,energy=0.0,delta=1e-5):
+def lead_green(intra,inter,energy=0.0,delta=None):
     """The bulk and the surface Green's function of a lead, solved in units
-    of the hopping, as _solve_lead"""
+    of the hopping, as _solve_lead. delta is by default 1e-5 times the
+    hopping"""
+    delta = lead_delta(intra,inter,delta,default=1e-5)
     u = _binary_unit(intra,inter)
     a,b = [np.asarray(algebra.todense(m))/u for m in (intra,inter)]
     return [g/u for g in green_renormalization(a,b,energy=energy/u,delta=delta/u)]
 
 
-def lead_selfenergy(intra,inter,cou,energy=0.0,delta=1e-5,numba=None):
+def lead_selfenergy(intra,inter,cou,energy=0.0,delta=None,numba=None):
     """The selfenergy cou g cou^dag that a lead gives to the cell that it
     is coupled to by cou, _solve_lead, through the cache of the leads. See
-    the comment above lead_cache_bytes for what happens past the limit."""
+    the comment above lead_cache_bytes for what happens past the limit.
+    delta is by default 1e-5 times the largest hopping of the lead."""
+    delta = lead_delta(intra,inter,delta,default=1e-5)
     if not use_lead_cache:
         return _solve_lead(intra,inter,cou,energy,delta,numba=numba)
     key = (_digest(intra),_digest(inter),_digest(cou),complex(energy),
@@ -262,10 +266,11 @@ def get_selfenergy_batch(self,energies,lead=0,delta=None,pristine=False,
                                                  delta=deltal,strict=strict)
 
 
-def lead_selfenergy_batch(intra,inter,cou,energies,delta=1e-5,strict=True):
+def lead_selfenergy_batch(intra,inter,cou,energies,delta=None,strict=True):
    """lead_selfenergy at many energies, from the batched decimation. With
    strict=False an energy that the lead does not resolve comes back as NaN
    instead of raising"""
+   delta = lead_delta(intra,inter,delta,default=1e-5)
    # in units of the hopping, as _solve_lead, which solves again the
    # energies next to a state of the lead
    u = _binary_unit(intra,inter)

@@ -6,6 +6,9 @@ from .. import integration
 from ..kpointstk.kmesh import nk_per_direction,kmesh
 from .rg import green_renormalization
 from .kchain import green_kchain
+from ..topologytk.green import scaled_energy
+
+default_delta = 1e-2 # of the Bloch selfenergies, in units of the largest hopping
 
 
 
@@ -21,7 +24,7 @@ def _only_1d_2d(d):
         "takes as eb.gf_mode='triangle'")
 
 
-def _triangle_green(h,energies,nk=100,delta=1e-2,gtype="bulk"):
+def _triangle_green(h,energies,delta,nk=100,gtype="bulk"):
   """Bulk Green's function and selfenergy of a 3d crystal from the
   tetrahedron integration of the band projectors on the uniform nk^3 mesh
   (dostk/simplexdos.green_triangle), at every energy of energies from one
@@ -80,12 +83,14 @@ def _triangle_green(h,energies,nk=100,delta=1e-2,gtype="bulk"):
   return g,selfenergy.reshape(g.shape)
 
 
-def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
+def bloch_selfenergy(h,nk=100,energy = 0.0, delta = None,
                          mode="adaptive", # algorithm for integration
                          gtype="bulk", # bulk or surface
                          error=1e-3,numba=None,chain_error=None):
   """Bulk or surface Green's function of h and the selfenergy of its unit
   cell, the effect of the rest of the crystal on it.
+
+  delta is the broadening, by default 0.01 times the largest hopping of h.
 
   error is relative to the unit of energy of h: the integrals over k stop
   at error/t in the Green's function, with t the largest hopping of h, in
@@ -96,6 +101,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
   decimations alone, None for error. A flat level at a distance y from the
   complex energy feels what is left of the couplings divided by y, so close
   to the real axis it has to be small against y (embeddingtk.embedded)"""
+  if delta is None: delta = scaled_energy(h,default_delta)
   if mode=="adaptative": mode = "adaptive"
   mode = keywords.canonical(mode,_selfenergy_modes) # any case
   if mode not in _selfenergy_modes:
@@ -257,7 +263,7 @@ def bloch_selfenergy(h,nk=100,energy = 0.0, delta = 1e-2,
 
 
 
-def bloch_selfenergy_batch(h,energies,delta=1e-2,mode="adaptive",
+def bloch_selfenergy_batch(h,energies,delta=None,mode="adaptive",
                            gtype="bulk",error=1e-3,nk=100,**kwargs):
     """`bloch_selfenergy` at a whole set of energies at once, returned as
     two (len(energies),n,n) arrays -- the Green's function and the
@@ -282,6 +288,7 @@ def bloch_selfenergy_batch(h,energies,delta=1e-2,mode="adaptive",
     Everything else falls back to a plain loop over `bloch_selfenergy`, so
     this is always safe to call: the same numbers either way, and a
     speedup only where there is one to be had."""
+    if delta is None: delta = scaled_energy(h,default_delta)
     from ..htk.kchain import detect_longest_hopping,chain_scale
     if mode=="triangle": # 3d only, see _triangle_green
         return _triangle_green(h,energies,nk=nk,delta=delta,gtype=gtype)

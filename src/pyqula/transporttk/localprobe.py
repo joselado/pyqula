@@ -446,8 +446,11 @@ def get_central_gmatrix(P,selfl=None,selfr=None,energy=0.0):
 
 
 def get_dos_bulk(self,operator="electron",**kwargs):
-    """Return the DOS of the bulk of a local probe object"""
-    g = self.get_central_gmatrix(**kwargs) # return Green's function
+    """The density of states of the probed site of the sample, coupled to the
+    tip, at one energy. A superconducting tip is taken at that energy, and a
+    normal one is a wide-band metal, taken at zero energy, as in the
+    conductance (LocalProbe.with_scattering_tip)"""
+    g = self.with_scattering_tip().get_central_gmatrix(**kwargs)
     from ..green import gauss_inverse
     g11 = gauss_inverse(g,1,1)
     O = self.H.get_operator(operator)
