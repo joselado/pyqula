@@ -83,6 +83,9 @@ already reached once.
 - [`bug_audit_20.md`](bug_audit_20.md): 27 December 2026, a hunt with fifty readers over the whole package, after the
   nineteenth sweep. 29 findings and two defaults, all repaired. "What users will see" lists the default numbers that
   change, the calls that raise and the calls that are slower. Open: its "What stays open", entry 39 of `open_items.md`.
+- [`bug_audit_21.md`](bug_audit_21.md): 31 December 2026, the default k-meshes, the units of energy, the results that the
+  rounding decided, and the functions that nothing had called. "What users will see" lists the numbers that change and the
+  calls that raise. Open: its "What stays open", entry 41 of `open_items.md`.
 - [`overnight_2026_12_01.md`](overnight_2026_12_01.md): the night of 30 November on
   `open_items.md`. Open: the paired charge at finite T of the Fermi search, the contour ends.
 - [`decisions_2026_12_14.md`](decisions_2026_12_14.md): what was built for decisions 1 to 4

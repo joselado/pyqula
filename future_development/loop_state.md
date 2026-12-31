@@ -31,7 +31,12 @@ not to replace the attributes by one object. It extends the first decision of 14
   supercell, a rotation or a gauge transformation keeps them, and a new term moves them. This was chosen
   over a list of the allowed operations, since the tests, and so the users, also change the basis by hand
   in `h.intra`. The price is two diagonalizations of the mesh, only after such a change.
-- A rigid shift is accepted when it changes no occupation.
+- A rigid shift is accepted when it changes no occupation. Since 31 December 2026 every term that leaves the density
+  matrix of the mesh as it is, up to 1e-6, is accepted too, a small uniform field along the moments of an antiferromagnet for instance.
+  The mean field is then the one of the new Hamiltonian, so the state is self-consistent.
+- The excitons (`bsetk/`) have the same check since that day. This file said before that they have no zero mode that
+  shows the error, which was wrong: the spin-flip excitons of a magnet have the Goldstone mode, and it moved to finite
+  energy.
 - A pairing is compared only when the loop ended with a condensate. After any other loop it is a gap
   set by hand, which is served as before.
 
@@ -40,14 +45,12 @@ not seen, and it moves the magnon by about as much as the tolerance of the loop 
 
 ## What users will see
 
-A dressed response raises `ValueError` after a new term, after another filling in a metal, for an open
-flake cut from a converged crystal, and for the average of two different loops. Bands, DOS and the bare
+A dressed response raises `ValueError` after a new term that changes the occupied states, after another
+filling in a metal, for an open flake cut from a converged crystal, and for the average of two different loops. Bands, DOS and the bare
 responses work as before. `h.loop_matrices = None` turns the check off for one Hamiltonian.
 
 ## What stays open
 
-- The excitons (`bsetk/`) read `h.V` too, and they are not checked. They have no zero mode that shows the
-  error.
 - The Kondo and the Anderson lattice have their own responses and store no matrices.
 - A non-Hermitian Hamiltonian is not judged, since its levels are complex.
 - The record of the loop is still a dozen attributes. One object with one owner would replace them, and
