@@ -60,6 +60,7 @@ from numba import njit
 
 from . import chebyshev
 from .interaction import interaction_channels, V2dict
+from ..topologytk.green import scaled_energy
 
 
 @njit(cache=True)
@@ -272,6 +273,7 @@ class TruncatedTDHF():
         from ..scftk.loopmatrices import require_loop_state
         require_loop_state(h) # no term added after the loop
         self.H = gamma_hamiltonian(h)
+        self.unit = scaled_energy(h, 1.) # of the default energies
         self.n = self.H.shape[0]
         self.nsites = len(h.geometry.r)
         self.positions = np.array(h.geometry.r)
@@ -432,16 +434,18 @@ class TruncatedTDHF():
                 return_eigenvectors=False, ncv=min(self.size-1, 30))
         return 1.1*float(np.max(np.abs(w)))
 
-    def response(self, A, B, energies, delta=0.05, scale=None,
+    def response(self, A, B, energies, delta=None, scale=None,
             growth=1e3):
         """chi_AB(w) = Tr[A (w + i delta - L)^-1 f([B, rho0])] at every w
         of energies, by a Chebyshev expansion of L at complex energy.
+        delta is the broadening, by default 0.05 times the largest hopping.
 
         scale bounds the spectrum of L (found by Arnoldi if None). The
         recursion raises if the norm of its vectors exceeds growth times
         the norm of the drive: for a diagonalizable L with a real spectrum
         inside the scale it stays bounded, so a growth means a complex
         frequency or a scale too small"""
+        if delta is None: delta = 0.05*self.unit
         if delta <= 0.:
             raise ValueError("the broadening delta must be positive, got %r"
                     % (delta,))
@@ -470,12 +474,14 @@ class TruncatedTDHF():
         g = chebyshev._series(r, q, np.arange(N))
         return (g.T@mus)/scale
 
-    def spin_response(self, q=(0., 0., 0.), energies=None, delta=0.05,
+    def spin_response(self, q=(0., 0., 0.), energies=None, delta=None,
             **kwargs):
         """The transverse spin response chi_{S^- S^+}(q, w), with
         S^+(q) = sum_i exp(i q.r_i) S^+_i, q in Cartesian units of the
-        geometry, and S^-(-q) measured"""
-        if energies is None: energies = np.linspace(0., 3., 300)
+        geometry, and S^-(-q) measured. By default there are 300 energies
+        from 0 to 3 times the largest hopping, and delta is the one of
+        response"""
+        if energies is None: energies = np.linspace(0., 3., 300)*self.unit
         ph = np.exp(1j*self.positions@np.array(q, dtype=float))
         ns = self.n//2
         up = 2*np.arange(ns); dn = up + 1

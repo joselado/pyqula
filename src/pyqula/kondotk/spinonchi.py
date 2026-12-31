@@ -370,8 +370,8 @@ def _couples(A, B, s1, s2):
     return np.any(A[np.ix_(s1, s2)] != 0) and np.any(B[np.ix_(s2, s1)] != 0)
 
 
-def width_bubble(h, sites, component, width=None, q=None, energies=None,
-        nk=60, delta=0.05, T=None, _shifted=False):
+def width_bubble(h, sites, component, width=None, *, energies, delta, T,
+        q=None, nk=60, _shifted=False):
     """The two parts of the response of h with the widths W of its orbitals
     (one per spin orbital, or None), chi^zz or chi^{+-} of the given sites:
     the bubble L of every pair of levels, M x M per energy, and the
@@ -458,7 +458,7 @@ def _relaxed_rpa(h, U, q, energies, nk, delta, T, fsites):
     return rpa_response(h, U, q, len(fsites), at_q, on_mesh)
 
 
-def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
+def spinon_spinchi(h, q=None, energies=None,
         component="+-", orbitals="f", site=None, U=None, nk=60, delta=None,
         T=None, gamma_c=0.0, gamma_f=0.0, curie=False):
     """Dynamical spin susceptibility of the slave-rotor mean field of an
@@ -472,7 +472,8 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
         local response, the average over the q of the k-mesh, whose cost
         grows as Nk^2. A finite (0D) system has no momentum, and q is
         ignored.
-    energies: frequencies.
+    energies: frequencies, by default 200 from 0 to 4 times the largest
+        hopping of the conduction electrons.
     component: "+-", the transverse response with S^+ on the first index
         and S^- on the second, as KondoLatticeHamiltonian.get_moment_spinchi,
         or "zz". With the two spins the same, "+-" is twice "zz".
@@ -515,6 +516,8 @@ def spinon_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200),
     _check_option("component", component, tuple(COMPONENTS))
     _check_option("orbitals", orbitals, ORBITALS)
     if delta is None: delta = pairstk.scaled_energy(h, pairs, 0.05)
+    if energies is None:
+        energies = pairstk.scaled_energy(h, pairs, np.linspace(0.0, 4.0, 200))
     if not delta > 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "frequency; got "+str(delta))

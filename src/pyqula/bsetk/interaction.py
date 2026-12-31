@@ -165,14 +165,37 @@ def transverse_channels(h,sparse=False):
             if any(abs(m).max()>0. for m in v.values())}
 
 
+def _require_loop_kernel(h,V,kernel):
+    """Refuse the interaction that the mean-field loop of h recorded when h
+    is not the state of that loop any more, as the dressed responses do
+    (scftk.loopmatrices.require_loop_state): with a term that changes the
+    occupied states the kernel is not the derivative of the mean field, and
+    the Goldstone mode of a magnet leaves zero. An interaction V given in the
+    call and a kernel without interaction are not checked, and neither is a
+    supercell that does not fit the mesh of the loop, which has no mesh on
+    which the levels can be compared, and which the excitons take on the nk of
+    the call (pairbasis.exciton_nk)"""
+    from .kernel import kernel_terms # kernel.py imports this module
+    if V is not None or not any(kernel_terms(kernel)): return
+    old = getattr(h,"loop_matrices",None)
+    if old is None: return
+    if (h.dimensionality>0 and h.nk is None
+            and h.dimensionality==old.dimensionality): return
+    from ..scftk.loopmatrices import require_loop_state
+    require_loop_state(h)
+
+
 def exciton_interaction(h,V=None,kernel="full"):
     """The bare interaction of the kernel of the excitons: the dictionary
     of bare_interaction when h.V (or V=) is all of it, and the list of
     (W,R) spin-frame channels of interaction_channels when the mean field
     has an x or y exchange channel, J S_i.S_j for instance, of which h.V is
     only the z part. The kernel routines take both, see as_channels. A
-    kernel= without interaction terms, "none", reads no channel"""
+    kernel= without interaction terms, "none", reads no channel. The
+    interaction of a loop needs the state of that loop, see
+    _require_loop_kernel"""
     from .kernel import kernel_terms # kernel.py imports this module
+    _require_loop_kernel(h,V,kernel)
     if not any(kernel_terms(kernel)): return bare_interaction(h,V=V)
     channels = interaction_channels(h,V=V)
     return channels if len(channels)>1 else channels[0][0]
@@ -184,7 +207,8 @@ def single_frame_interaction(h,V=None,kernel="full",what="this routine"):
     refuses a mean field with an x or y exchange channel: h.V is only the z
     part of J S_i.S_j, so the kernel would not be the derivative of the mean
     field, and the energies would depend on the direction of the
-    magnetization. what names the routine in the message"""
+    magnetization. It also refuses a state that is not the one of the loop,
+    see _require_loop_kernel. what names the routine in the message"""
     from .kernel import kernel_terms # kernel.py imports this module
     if V is None and any(kernel_terms(kernel)) and transverse_channels(h):
         raise NotImplementedError("%s takes one density-density "
@@ -194,6 +218,7 @@ def single_frame_interaction(h,V=None,kernel="full",what="this routine"):
             "solver='iterative' without screening take every channel, and "
             "V= takes a density-density interaction instead of the one of "
             "the mean field"%(what,))
+    _require_loop_kernel(h,V,kernel)
     return bare_interaction(h,V=V)
 
 

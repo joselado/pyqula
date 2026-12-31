@@ -77,7 +77,7 @@ from .rpadress import dress
 from .. import gpu
 # the threshold below which a pair of states counts as degenerate, shared
 # with the site-basis kernels so that both routes treat the same pairs
-from .chiAB import DEGENERATE_TOL, frequencies_and_broadening
+from .chiAB import DEGENERATE_TOL, degenerate_tol, frequencies_and_broadening
 from ..temperaturetk.defaults import mean_field_temperature
 from ..multicell import energy_unit
 from .channelchi import loop_nk
@@ -171,7 +171,7 @@ def _chunk_size(npair):
     return max(1, _CHUNK_ENTRIES//max(1, npair))
 
 
-def _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta, f1, f2, fp1):
+def _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta, f1, f2, fp1, tol):
     """Yield (fac, de, M), the band pairs of one k-point that contribute
     to the pair response, in chunks of at most _chunk_size band pairs.
 
@@ -182,7 +182,7 @@ def _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta, f1, f2, fp1):
     spin-orbital ones and carry no assumption about a spin quantization
     axis, which is what lets a non-collinear state through.
 
-    A degenerate pair, |e1_n - e2_m| < chiAB.DEGENERATE_TOL, gets
+    A degenerate pair, |e1_n - e2_m| < tol (chiAB.degenerate_tol), gets
     f_n - f_m replaced by i*delta*f'(e1_n), fp1 the derivative of the
     Fermi function at e1, the rule of the site-basis kernels
     (chiAB.lindhard_pair, see there for the physics): it stands for the
@@ -193,7 +193,7 @@ def _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta, f1, f2, fp1):
     square-lattice metal at T=0.05 and nk=24, all of its static chi_0
     there. For a step occupation fp1 is zero. A band pair whose factor is exactly zero is dropped, the rule
     of the device kernel too (pairchijax.band_pair_plan)."""
-    fac, de = pair_factors(e1, e2, f1, f2, fp1, delta)
+    fac, de = pair_factors(e1, e2, f1, f2, fp1, delta, tol)
     ns, ms = np.nonzero(fac != 0.)
     fac, de = fac[ns, ms], de[ns, ms]
     step = _chunk_size(len(iP))
@@ -253,10 +253,10 @@ def _fermi_derivative(f, T):
     return -f*(1. - f)/T
 
 
-def pair_factors(e1, e2, f1, f2, fp1, delta):
+def pair_factors(e1, e2, f1, f2, fp1, delta, tol=DEGENERATE_TOL):
     """Return (fac, de), the (nb,nb) occupation factors and energy
     differences of every band pair (n,m), with the degenerate pair rule of
-    _band_pair_terms: |e1_n - e2_m| < chiAB.DEGENERATE_TOL gives
+    _band_pair_terms: |e1_n - e2_m| < tol (chiAB.degenerate_tol) gives
     fac = i*delta*fp1[n], and fp1[n] at delta=0
     (gridchi.degenerate_factor), with de = 0, any other pair f1_n - f2_m
     and e1_n - e2_m. The device kernel (pairchijax.band_pair_plan) builds
@@ -265,7 +265,7 @@ def pair_factors(e1, e2, f1, f2, fp1, delta):
     fac = (np.asarray(f1)[:, None]
            - np.asarray(f2)[None, :]).astype(np.complex128)
     de = np.asarray(e1)[:, None] - np.asarray(e2)[None, :]
-    deg = np.abs(de) < DEGENERATE_TOL
+    deg = np.abs(de) < tol
     fd = degenerate_factor(np.asarray(fp1), delta)
     fac[deg] = np.broadcast_to(fd[:, None], fac.shape)[deg]
     de[deg] = 0.
@@ -349,6 +349,7 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=None, nk=None, T=None,
     jP = np.array([p[1] for p in pairs], dtype=np.int64)
     ds = [p[2] for p in pairs]
     ks = g.get_kmesh(nk=nk)
+    tol = degenerate_tol(h) # of the degenerate pairs
     if gpu.get_gpu(): # device path, the whole k-mesh at once
         # imported here, never at module scope: pairchijax flips
         # process-global jax configuration at import time, and the CPU path
@@ -365,7 +366,7 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=None, nk=None, T=None,
                             for d in ds] for k in ks], dtype=np.complex128)
         return pair_chi0_kmesh_gpu(hks1, hks2, phases, iP, jP, energies, T,
                                    delta, chi_prec=chi_prec,
-                                   occupations=ref)
+                                   occupations=ref, tol=tol)
     # the accumulator of the CPU path, allocated after the branch above
     # because it is the largest array here (npair^2 x nomega) and the
     # device path has no use for it
@@ -392,7 +393,7 @@ def pair_chi0(h, pairs, q=None, energies=None, delta=None, nk=None, T=None,
             f1 = _occupations(e1, T)
             for t in _band_pair_terms(e1, u1, e2, u2, iP, jP, phase, delta,
                                       f1, _occupations(e2, T),
-                                      _fermi_derivative(f1, T)):
+                                      _fermi_derivative(f1, T), tol):
                 terms.append(t)
                 size += len(t[0])
                 if size >= _chunk_size(len(pairs)): # enough for one call
@@ -1029,6 +1030,8 @@ def _bands_over_path(h, poles, qpath=None, nq=None, write=None, bands=None,
     those of the ladder at -q, whose modes have momentum q. The bands at k
     are the same at every q of the path and are diagonalized once. They are
     those of the Hamiltonian bands, h by default"""
+    from ..bsetk.bands import refuse_path_momentum
+    refuse_path_momentum(kwargs, "the pole search of the pair basis")
     from .spinchi import _map_over_q
     from .gridchi import path_eigen
     from ..klist import get_qpath

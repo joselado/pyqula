@@ -13,6 +13,7 @@ from . import shg
 from .. import parallel
 from ..geometrytk.images import image_shifts
 from ..kpointstk.kmesh import nk_per_direction
+from ..topologytk.green import scaled_energy
 
 
 class _DenseResolvent():
@@ -86,7 +87,8 @@ class _ChebyshevResolvent():
         elif self.prec!="double": raise ValueError("kpm_prec=%r needs the "
                 "GPU path, pyqula.gpu.set_gpu(True); the CPU expansion "
                 "runs in double precision"%(self.prec,))
-        self.c,self.s = chebyshev.spectral_bounds(self.f,lanczos=lanczos)
+        self.c,self.s = chebyshev.spectral_bounds(self.f,lanczos=lanczos,
+                unit=scaled_energy(h,1.))
     def apply(self,D,zs):
         if self.f.nterm==0: # kernel="none", A is diagonal, so exactly
             return D[:,:,None]/(zs[None,None,:]-self.f.diag[:,None,None])

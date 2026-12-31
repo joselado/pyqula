@@ -45,3 +45,21 @@ def test_the_same_state_in_another_form_keeps_its_goldstone_mode():
     for h1 in (out, 0.5*(h + _loop(mass=1.))):
         with pytest.raises(ValueError, match="changed after its mean-field"):
             h1.get_magnon_bands(method="tdhf", **Q0)
+
+
+def test_a_field_along_the_moments_keeps_the_state():
+    """The field commutes with the antiferromagnet and closes no gap, so the
+    density matrix does not change. The magnons and the excitons with the
+    field added after the loop are those with the field in the loop"""
+    def loop(before, after):
+        h = geometry.honeycomb_lattice().get_hamiltonian()
+        h.add_zeeman([0., 0., before])
+        h = h.get_mean_field_hamiltonian(**dict(LOOP, nk=4))
+        h.add_zeeman([0., 0., after])
+        return h
+    def energies(h):
+        return np.append(h.get_magnon_bands(method="tdhf", n=4, **Q0)[1],
+                h.get_exciton_energies(n=4))
+    inside = energies(loop(0.1, 0.))
+    assert np.max(np.abs(energies(loop(0., 0.1)) - inside)) < 1e-4
+    assert abs(np.min(inside.real) + 0.2) < 1e-4 # the magnon in the field

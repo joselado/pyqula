@@ -98,12 +98,16 @@ def evolve_chi(h,i=0):
     basis (c_up, c_dn, c_dn^dag, -c_up^dag) of a site the two values are
     |A_0 - A_3| for the spin up and |A_1 - A_2| for the spin down. They are
     given in the electron entries, and the hole entries are zero"""
-    from .chi import occupation,DEGENERATE_TOL
+    from .chi import occupation
+    from .chitk.chiAB import degenerate_tol
+    from .topologytk.green import scaled_energy
     require_hermitian(h,"the time evolution")
     (es,vs) = algebra.eigh(h.intra) # eigenvectors as columns
     require_index(i,len(es),"orbitals")
-    fs = np.array([occupation(e,1e-7) for e in es]) # as in chi.chargechi_row
-    pairs = (es[None,:]-es[:,None])>=DEGENERATE_TOL # a (row) below b (column)
+    T = scaled_energy(h,1e-7) # as in chi.chargechi_row
+    fs = np.array([occupation(e,T) for e in es])
+    # a (row) below b (column)
+    pairs = (es[None,:]-es[:,None])>=degenerate_tol(h)
     amp = vs[i,:][:,None]*np.conjugate(vs[i,:])[None,:] # <b|n_i|a>
     amp = amp*(fs[:,None]-fs[None,:])*pairs # weight of every pair
     def evol(t):

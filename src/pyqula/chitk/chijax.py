@@ -290,6 +290,8 @@ def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
     denominators and the sum over the blocks stay in double"""
     from .gridchi import (mesh_bands, mesh_points, lindhard_factors,
             contributing_pairs)
+    from .chiAB import degenerate_tol
+    tol = degenerate_tol(h)
     _,cdt = _chi_dtypes(chi_prec) # only the tensors and the GEMM are rounded
     energies = np.asarray(energies,dtype=np.float64)
     Ais = np.asarray(Ais)
@@ -306,7 +308,7 @@ def chi_matrix_kmesh_gpu(h,q,nk,energies,Ais,Bjs,temp,delta,
         if occupations is not None: # the levels of the loop, see chiAB_q
             E1 = occupations.energies(E1,temp)
             E2 = occupations.energies(E2,temp)
-        fac,dE = lindhard_factors(E1,E2,temp,delta,fdeg) # (k,n,n)
+        fac,dE = lindhard_factors(E1,E2,temp,delta,fdeg,tol) # (k,n,n)
         idx = np.flatnonzero(contributing_pairs(fac,delta)) # the pairs kept
         if len(idx)==0: continue
         # the chunk padded to kc k-points, so that the jit sees one shape;

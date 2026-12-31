@@ -3,12 +3,16 @@ energy of a Hamiltonian is multiplied by s, a linear conductivity does not
 change and a susceptibility is divided by s. So the default broadening and
 the default frequencies of the optics, of the charge and spin responses, of
 the IETS and of the dc conductivity have to follow the hopping."""
+import functools
+
 import numpy as np
 import pytest
 
-from pyqula import geometry, chi
+from pyqula import geometry, chi, timeevolution
 from pyqula.chitk import localspinchi, pairchi, pmrkky, responsewinding
 from pyqula.chitk.epsilon import epsilonk
+from pyqula.bsetk.interaction import density_interaction
+from pyqula.bsetk.realspace import TruncatedTDHF
 from pyqula.conductivitytk import shg
 
 CHAIN = geometry.chain()
@@ -36,6 +40,44 @@ def _island(s):
     h = ISLAND.get_hamiltonian(has_spin=False)
     h.add_onsite(0.3)
     return h*s
+
+
+def _split_chain(s):
+    """A metal whose two spins are split by much less than the broadening:
+    the pairs of the two spins are not degenerate, in any unit"""
+    h = CHAIN.get_hamiltonian()
+    h.add_onsite(0.3)
+    h.add_zeeman([0., 0., 1e-6])
+    return h*s
+
+
+def _exciton_map(s, method="dense"):
+    h = _haldane(s)
+    return h.get_exciton_structure_factor(qpath=[Q], nk=4, method=method,
+            V=density_interaction(h, V1=0.3*s))[1:]
+
+
+@functools.lru_cache
+def _neel_ring():
+    g = geometry.chain().get_supercell(4)
+    g.get_sublattice()
+    return g.get_hamiltonian().get_mean_field_hamiltonian(U=4., filling=0.5,
+            nk=1, mf="antiferro", tol=1e-9)
+
+
+def _close_levels(s):
+    """The charge response at a frequency close to zero and the correlator in
+    time of a ring with two levels split by 1e-6 at the Fermi energy. A
+    response times s and the correlator at the time t/s do not change"""
+    g = CHAIN.get_supercell(4)
+    m = np.array(g.get_hamiltonian(has_spin=False).get_hk_gen()([0., 0., 0.]))
+    m[0, 0] += 1e-6
+    g.dimensionality = 0
+    h = g.get_hamiltonian(has_spin=False)
+    h.intra = m*s
+    x = chi.chargechi(h, es=np.array([0., 5e-6])*s, delta=1e-5*s,
+            temp=1e-2*s)[1]
+    return 0., np.append(x*s, timeevolution.evolve_chi(h)(1e6/s))
 
 
 def _both(out):
@@ -104,6 +146,14 @@ ROUTINES = {
     "IETS": (-1, lambda s: (0., _chain(s).get_iets_ldos(e=0.5*s, nk=20)[1])),
     "IETS along q": (-1, lambda s: _chain(s).get_qdos_iets(nq=3, nk=10,
         write=False)[1:]),
+    "excitons": (-1, _exciton_map),
+    "excitons, Chebyshev": (-1, lambda s: _exciton_map(s, method="kpm")),
+    "spin response in real space": (-1, lambda s: (0.,
+        TruncatedTDHF(_neel_ring()*s).spin_response(q=(1., 0., 0.)))),
+    "two spins almost degenerate": (-1, lambda s: (0.,
+        _split_chain(s).get_spinchi_full(q=[0., 0., 0.], energies=[0.],
+            nk=20)[1])),
+    "ring with two close levels": (0, _close_levels),
     "local potential": (0, lambda s: (0., pmrkky.rkky_atom(_island(s),
         i=2))),
 }

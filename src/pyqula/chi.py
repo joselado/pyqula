@@ -7,7 +7,7 @@ from numba import prange
 import numba
 from . import algebra
 from .check import require_hermitian,require_index
-from .chitk.chiAB import DEGENERATE_TOL,inverse_temperature
+from .chitk.chiAB import DEGENERATE_TOL,degenerate_tol,inverse_temperature
 from .chitk.chiAB import frequencies_and_broadening
 from .topologytk.green import scaled_energy
 from .operators import Operator
@@ -47,7 +47,8 @@ def chargechi(h,i=0,j=0,es=None,delta=None,temp=None):
     es,delta = frequencies_and_broadening(h,es,delta,width=0.01)
     if temp is None: temp = scaled_energy(h,1e-7)
     out = 0*es + 0j # initialize
-    return es,elementchi(ws,esh,ws,esh,es,i,j,temp,delta,out)
+    return es,elementchi(ws,esh,ws,esh,es,i,j,temp,delta,out,
+            degenerate_tol(h))
 
 @jit(nopython=True,cache=True)
 def occupation(e,T):
@@ -60,24 +61,27 @@ def occupation(e,T):
 
 
 @jit(nopython=True,cache=True)
-def pair_response(ea,eb,oa,ob,T,omegas,delta,static=True):
+def pair_response(ea,eb,oa,ob,T,omegas,delta,static=True,
+        tol=DEGENERATE_TOL):
     """(oa-ob)/(ea-eb-omega+i*delta) at every frequency, the term of the
     pair of states a and b. Two states of the same energy have the same
     occupation and give no response at a finite frequency. At omega=0 they
     give the derivative f'(e) of the occupation, the limit of
     (oa-ob)/(ea-eb), unless static is False. A finite system has no
     continuum of states around the pair, so there is no crossover of width
-    delta between the two, as chitk.chiAB.lindhard_pair has on a k-mesh"""
-    if np.abs(ea-eb)<DEGENERATE_TOL:
+    delta between the two, as chitk.chiAB.lindhard_pair has on a k-mesh. Two
+    energies are the same, and a frequency is zero, within tol, which is
+    chitk.chiAB.degenerate_tol of the Hamiltonian"""
+    if np.abs(ea-eb)<tol:
         fp = 0.
         if static: fp = -inverse_temperature(T)*oa*(1.-oa)
-        return np.where(np.abs(omegas)<DEGENERATE_TOL,fp + 0j,0j)
+        return np.where(np.abs(omegas)<tol,fp + 0j,0j)
     return (oa - ob)*(1./(ea - eb - omegas + 1j*delta))
 
 
 @jit(nopython=True,cache=True)
-def elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,out):
-    """Compute the response function"""
+def elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,out,tol=DEGENERATE_TOL):
+    """Compute the response function, tol is the one of pair_response"""
     out  = out*0.0 # initialize
     n = len(ws1) # number of wavefunctions
     for i in range(n): # first loop over states
@@ -93,12 +97,14 @@ def elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,out):
           # way.
           fac = np.conjugate(ws1[i][ii])*ws2[j][ii] # add the factor
           fac *= np.conjugate(ws2[j][jj])*ws1[i][jj] # add the factor
-          out = out + fac*pair_response(es1[i],es2[j],oi,oj,T,omegas,delta)
+          out = out + fac*pair_response(es1[i],es2[j],oi,oj,T,omegas,delta,
+                  True,tol)
     return out
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta,static=True):
+def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta,static=True,
+        tol=DEGENERATE_TOL):
     """Batched version of elementchi: computes
     [elementchi(ws1,es1,ws2,es2,omegas,ii,jj,T,delta,...) for jj in
     range(n)] all at once, one jj per numba thread, instead of pcall-ing
@@ -117,7 +123,7 @@ def elementchi_row(ws1,es1,ws2,es2,omegas,ii,T,delta,static=True):
                 fac = np.conjugate(ws1[i][ii])*ws2[j][ii] # add the factor
                 fac = fac*np.conjugate(ws2[j][jj])*ws1[i][jj] # add factor
                 row = row + fac*pair_response(es1[i],es2[j],oi,oj,T,omegas,
-                        delta,static)
+                        delta,static,tol)
         out[jj] = row
     return out
 
@@ -148,7 +154,8 @@ def chargechi_row(h,i=0,es=None,delta=None,temp=None,
     require_index(i,len(esh),"orbitals")
     es,delta = frequencies_and_broadening(h,es,delta,width=1e-6)
     if temp is None: temp = scaled_energy(h,1e-7)
-    out = elementchi_row(ws,esh,ws,esh,es,i,temp,delta,static)
+    out = elementchi_row(ws,esh,ws,esh,es,i,temp,delta,static,
+            degenerate_tol(h))
     return out
 
 

@@ -67,8 +67,11 @@ es = hmf.get_exciton_energies(n=8) # the eight lowest excitons
 k-mesh is the one of the mean field, here `nk=6`. The state is
 self-consistent only on that mesh, so only there the Goldstone mode of a
 magnet is at zero energy. You can give another `nk` to converge the
-energy of an exciton with the k-mesh. With an interaction given by `V=`, as
-in the next example, the default is `nk=10`.
+energy of an exciton with the k-mesh. Note that a term that changes the
+occupied states has to be in `h` before the mean field is converged. When it
+is added after it, the state is no longer self-consistent, and pyqula raises
+an error. With an interaction given by `V=`, as in the next example, the
+default is `nk=10`.
 
 An onsite Hubbard $U$ has a too short range to bind a Wannier-Mott exciton
 in two dimensions, so a realistic calculation needs a long-range
@@ -499,7 +502,8 @@ on B. In the continuum, at $\omega=2.8t$, it goes down to 0.85.
 
 - `nk`: the k-mesh. The continuum is a smooth band only when `delta` is
   larger than its level spacing on the mesh, otherwise it splits into lines.
-- `delta`: the broadening. The cost grows as one over `delta`.
+- `delta`: the broadening, $0.05\,t$ by default with $t$ the largest hopping. The
+  cost grows as one over `delta`.
 - `ntries`: the number of random vectors of the trace, 20 by default. The
   noise goes down as one over the square root of `ntries`, and with `ntries`
   at least the number of pairs the trace is exact.

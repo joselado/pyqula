@@ -135,3 +135,23 @@ def test_an_antiferromagnet_keeps_its_double_zero(above):
     assert len(es) == 12 and np.max(np.abs(es.imag)) == 0.
     ref = np.sqrt(np.maximum(a**2 - b**2, 0.))
     assert np.max(np.abs(np.sort(es.real) - np.sort(ref))) < 2e-7
+
+
+def test_a_mass_added_after_the_loop_is_refused():
+    """A sublattice mass keeps the rotation of the spin, so the Goldstone
+    mode of the antiferromagnet stays at zero with the mass in the loop. With
+    the mass added after it, the lowest exciton was at 1.44. An interaction
+    given by hand is dressed on any Hamiltonian"""
+    def loop(mass):
+        h = geometry.honeycomb_lattice().get_hamiltonian()
+        h.add_sublattice_imbalance(mass)
+        return h.get_mean_field_hamiltonian(U=4., nk=4, filling=0.5,
+                tol=1e-9, mf="antiferro")
+    assert np.min(np.abs(loop(1.).get_exciton_energies(n=2))) < 1e-3
+    h = loop(0.)
+    h.add_sublattice_imbalance(1.)
+    for kw in (dict(), dict(nk=NK), dict(tda=True, solver="iterative")):
+        with pytest.raises(ValueError, match="changed after its mean-field"):
+            h.get_exciton_energies(**kw)
+    W = density_interaction(h, U=4.)
+    assert np.all(np.isfinite(h.get_exciton_energies(V=W, nk=NK)))

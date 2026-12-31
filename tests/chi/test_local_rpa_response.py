@@ -126,3 +126,26 @@ def test_the_local_charge_response_is_the_average_of_the_dressed_one():
     assert np.max(np.abs(local)) > 0.1
     assert np.max(np.abs(local - mean)) < 1e-12
     assert np.max(np.abs(local - old)) > 1e-2*np.max(np.abs(local))
+
+
+def test_the_iets_map_adds_up_to_the_trace_of_the_spin_response():
+    """The IETS signal of a site is the imaginary part of the response of its
+    three spin components to themselves, so its sum over the sites is the
+    trace of the whole tensor, at every energy and for a dressed response.
+    mode="trace" is the mean of the diagonal, and without interaction it is
+    the trace that the Lindhard sum gives before any dressing"""
+    from pyqula.chitk.chiAB import chiAB
+    h = _neel_chain(U=3.0)
+    kw = dict(energies=np.array([0.2, 0.7, 1.5]), delta=0.05, nk=NK)
+    for q in (None, [0.1, 0., 0.]):
+        full = np.array(h.get_spinchi_full(q=q, **kw)[1])
+        tr = np.trace(full, axis1=1, axis2=2)
+        assert np.max(np.abs(tr)) > 0.1
+        mean = h.get_spinchi_full(q=q, mode="trace", **kw)[1]
+        iets = h.get_iets_ldos(q=q, **kw)[1]
+        assert np.max(np.abs(full.shape[1]*mean - tr)) < 1e-10
+        assert np.max(np.abs(np.sum(iets, axis=1) - tr.imag)) < 1e-10
+        h0 = geometry.bichain().get_hamiltonian()
+        a = h0.get_densitychi_RPA(q=q, mode="trace", **kw)[1]
+        b = chiAB(h0, q=q, mode="trace", **kw)[1]
+        assert np.max(np.abs(a - b)) < 1e-12

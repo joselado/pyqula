@@ -42,6 +42,7 @@ the dense BSE, as the reference of the Chebyshev route.
 """
 import numpy as np
 from .. import keywords
+from ..topologytk.green import scaled_energy
 
 
 # the BSE options the spectral function forwards
@@ -190,7 +191,8 @@ class _Chebyshev():
         if W is None: W = Wx
         self.f = chebyshev.bse_block(self.pairs,W,Wx=Wx,kernel=kernel)
         self.cheb = chebyshev
-        self.c,self.s = chebyshev.spectral_bounds(self.f)
+        self.c,self.s = chebyshev.spectral_bounds(self.f,
+                unit=scaled_energy(h,1.))
     def bounds(self):
         return self.c-self.s,self.c+self.s
     @classmethod
@@ -282,14 +284,14 @@ def exciton_structure_factor(h,**kwargs):
     energy grid, by default 200 points over the spectrum of the BSE
     along the path, which builds the BSE at every q-point twice, once for
     the window (from the energies alone with method="dense") and once for
-    the result. delta is the Lorentzian broadening, and the number of
-    Chebyshev moments grows as the spectral width over delta, about
-    20 s/delta with s the half width. nk is the k-mesh of the pairs, by
-    default the one of the mean-field loop of h, and 10 with an interaction
-    V= or without a loop, as in the BSE. method="kpm" is the Chebyshev
-    resolvent, method="dense" the eigenvectors of the dense BSE, both
-    Tamm-Dancoff. Every other keyword (V, nv, nc, kernel, screening, nkW,
-    channel) is passed on to the BSE"""
+    the result. delta is the Lorentzian broadening, by default 0.05 times the
+    largest hopping, and the number of Chebyshev moments grows as the
+    spectral width over delta, about 20 s/delta with s the half width. nk is
+    the k-mesh of the pairs, by default the one of the mean-field loop of h,
+    and 10 with an interaction V= or without a loop, as in the BSE.
+    method="kpm" is the Chebyshev resolvent, method="dense" the eigenvectors of
+    the dense BSE, both Tamm-Dancoff. Every other keyword (V, nv, nc, kernel,
+    screening, nkW, channel) is passed on to the BSE"""
     def probe(b,es,delta):
         pb = b.pairs
         return b.braket(density_vertex(h,pb),es,delta)/len(pb.kpoints)
@@ -305,7 +307,7 @@ def _path_keywords():
             and p.kind==p.POSITIONAL_OR_KEYWORD]
 
 
-def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
+def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=None,
         nk=None,method="kpm",write=None,**kwargs):
     """probe(b,es,delta) of the BSE b at every q-point of the path, as the
     three flat columns (qs,es,ds)"""
@@ -320,6 +322,7 @@ def _qpath_map(h,probe,name,qpath=None,nq=None,energies=None,delta=0.05,
     if h.dimensionality<1: raise ValueError("%s needs a periodic "
             "Hamiltonian, a 0d system has no center-of-mass momentum"
             %(name,))
+    if delta is None: delta = scaled_energy(h,0.05)
     if not delta>0.: raise ValueError("the broadening delta must be "
             "positive, got %r"%(delta,))
     qpath = get_qpath(h.geometry,qpath,nq,write=write) # the q-path

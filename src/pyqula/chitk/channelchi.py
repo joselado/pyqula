@@ -391,7 +391,9 @@ def require_mesh_occupations(h,tol=1e-4):
         # filled the same way by the simplices and by the points
         from ..dmtk.simplexdm import _Mesh
         from .kernelchern import fermi_occupations
-        n = fermi_occupations(np.array(_Mesh(h,h.nk).energies()),T)
+        from .chiAB import degenerate_tol
+        n = fermi_occupations(np.array(_Mesh(h,h.nk).energies()),T,
+                degenerate_tol(h))
         d = np.max(np.max(n,axis=0)-np.min(n,axis=0))
         what = ("which fills the partly occupied bands of this Hamiltonian "
                 "in another way")
@@ -458,8 +460,11 @@ def require_loop_occupations(h,nk,T,tol=1e-6):
     if Th is None or getattr(h,"site_spin_vertex",False): return
     from ..filling import eigenvalues
     from .kernelchern import fermi_occupations
+    from .chiAB import degenerate_tol
+    tol0 = degenerate_tol(h) # of a level at the Fermi energy
     e = np.array(eigenvalues(h,nk=nk))
-    d = np.max(np.abs(fermi_occupations(e,Th) - fermi_occupations(e,T)))
+    d = np.max(np.abs(fermi_occupations(e,Th,tol0)
+                - fermi_occupations(e,T,tol0)))
     if d<=tol: return
     raise ValueError("the mean field of this Hamiltonian was converged at "
         "h.temperature=%g, and the kernel takes the occupations at T=%g, "

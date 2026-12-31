@@ -1,6 +1,15 @@
 import numpy as np
 
 
+def refuse_path_momentum(kwargs,what):
+    """Refuse q and Q in the keyword arguments of a scan over a q-path,
+    which sets the momentum of every point itself"""
+    for name in ("q","Q"):
+        if name in kwargs:
+            raise ValueError(what+" scans a q-path, pass qpath or nq rather "
+                    "than "+name)
+
+
 def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
     """Return the exciton bands: the Bethe-Salpeter energies at finite
     center-of-mass momentum Q, scanned along a q-path.
@@ -40,6 +49,7 @@ def exciton_bands(h,qpath=None,nq=None,n=None,write=None,**kwargs):
     unstable against some excitation at some q-point -- a sizable imaginary
     part is physically meaningful there, and is reported rather than
     silently dropped, exactly as in a single BSE solve."""
+    refuse_path_momentum(kwargs,"get_exciton_bands")
     from .solve import BSE
     from .. import parallel
     if h.dimensionality<1:

@@ -76,7 +76,7 @@ def _residual_at_q(U, q, nf):
     return U
 
 
-def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
+def moment_spinchi(h, q=None, energies=None, U=None,
         nk=60, delta=None, T=None, hybridization_scale=1.0):
     """Transverse spin susceptibility of the local moments of a Kondo
     lattice mean field, the response in which S^+ creates the excitation
@@ -96,7 +96,8 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
         grows as the square of the number of k-points (every pair of a k
         and a q of the mesh is contracted at every energy). A finite (0D)
         system has no momentum and gives the same response for any q.
-    energies: frequencies.
+    energies: frequencies, by default 200 from 0 to 4 times the largest
+        hopping of the conduction electrons.
     U: residual interaction U'(q) of the paper, dressed in the random phase
         approximation as the exchange 2U between the spin components of
         the moments, which is 1/(1/chi - U) for one moment per cell with
@@ -132,8 +133,10 @@ def moment_spinchi(h, q=None, energies=np.linspace(0.0, 4.0, 200), U=None,
     what = "the spin susceptibility of the local moments"
     pairs = pairstk.get_pairs(h, what)
     T = mean_field_temperature(h, T, None) # None: T=delta downstream
-    energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
     if delta is None: delta = pairstk.scaled_energy(h, pairs, 0.05)
+    if energies is None:
+        energies = pairstk.scaled_energy(h, pairs, np.linspace(0.0, 4.0, 200))
+    energies = np.atleast_1d(np.asarray(energies, dtype=np.float64))
     if delta <= 0.0:
         raise ValueError("delta must be positive, the broadening of the "
                 "frequency; got "+str(delta))

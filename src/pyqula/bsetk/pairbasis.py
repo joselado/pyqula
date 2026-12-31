@@ -17,17 +17,18 @@ def exciton_nk(h,nk=None,V=None,default=10):
     nk=4, and at 0.12 after one at nk=6. The magnons refuse another mesh for
     this reason (chitk.channelchi.loop_nk). The excitons take any nk that is
     given, since the energy of a Wannier exciton converges with a mesh
-    finer than the one a gapped mean field needs. A state of a loop that
-    has no mesh, as a ribbon cut from a converged bulk, needs nk"""
+    finer than the one a gapped mean field needs. A supercell that does not
+    fit the mesh of the loop needs nk. A ribbon cut from a converged bulk is
+    not the state of the loop on any mesh (interaction._require_loop_kernel)"""
     if nk is not None: return nk
     if V is not None: return default
     if (h.dimensionality>0 and getattr(h,"integration",None) is not None
             and getattr(h,"nk",None) is None):
         raise ValueError("this Hamiltonian comes from a mean-field loop and "
-            "has no k-mesh on which it is self-consistent (a ribbon cut from "
-            "a converged bulk, or a supercell that does not fit the mesh of "
-            "the loop), so the excitons have no mesh to take from it. Give "
-            "nk, or converge the mean field of this Hamiltonian itself")
+            "has no k-mesh on which it is self-consistent, so the excitons "
+            "have no mesh to take from it. For a supercell that does not fit "
+            "the mesh of the loop give nk. For a cell cut out of a converged "
+            "bulk converge the mean field of this Hamiltonian itself")
     from ..chitk.channelchi import loop_nk
     return loop_nk(h,None,default)
 

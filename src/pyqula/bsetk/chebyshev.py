@@ -57,14 +57,16 @@ def bse_block(pb,W,Wx=None,kernel="full"):
     return ConvolutionKernel(pb,W,Wx=Wx,kernel=kernel)
 
 
-def spectral_bounds(f,margin=0.02,lanczos=None):
+def spectral_bounds(f,margin=0.02,lanczos=None,unit=1.):
     """Center c and half width s of an interval holding the spectrum of
     the Hermitian block f (a convolution.ConvolutionKernel or a
     factorize.KernelFactorization). The extreme eigenvalues come from one
     Lanczos run, which gives both edges at once and is reliable for a
     value even when the edge is degenerate, and a Ritz value always lies
     inside the true interval, hence the margin. lanczos replaces the host
-    recursion, for a device copy of the block (see lanczos_edges)"""
+    recursion, for a device copy of the block (see lanczos_edges). unit is the
+    unit of energy of f, the largest hopping of its Hamiltonian, which sets
+    the half width of a spectrum of a single value at zero"""
     n = f.npair
     if n<=64:
         es = np.linalg.eigvalsh(f.to_dense())
@@ -75,7 +77,7 @@ def spectral_bounds(f,margin=0.02,lanczos=None):
         if lanczos is None: lanczos = host_lanczos(f.matvec,n)
         emin,emax = lanczos_edges(lanczos)
     c = 0.5*(emax+emin)
-    s = 0.5*(emax-emin)*(1.+margin) + margin*(abs(c)+1e-3)
+    s = 0.5*(emax-emin)*(1.+margin) + margin*(abs(c)+1e-3*unit)
     return c,s
 
 

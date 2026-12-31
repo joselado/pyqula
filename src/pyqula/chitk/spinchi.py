@@ -4,7 +4,7 @@ from ..temperaturetk.defaults import kubo_temperature, mean_field_temperature
 from ..multicell import energy_unit
 from ..topologytk.green import scaled_energy
 from .rpa import chi_AB_RPA
-from .rpa import chi_ops_RPA
+from .rpa import chi_ops_RPA, takes_mode
 
 # spin-response functions
 
@@ -288,6 +288,7 @@ def _require_onsite_only_V(H):
             "chitk.rpa.chi_ops_RPA/rpa_kernel_poles_ops directly.")
 
 
+@takes_mode
 def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
     """Return the transverse spin response, (energies, one N x N matrix
     of (S+,S-) on the N sites per energy), with S+ and S- those of the z
@@ -301,7 +302,8 @@ def spinchi_ladder(H,v=[0.,0.,1.],RPA=True,**kwargs):
     of them together, in the ensemble of the loop (spinchi_full).
 
     At w>0 the response at q holds the excitations of momentum -q, as in
-    chitk.chiAB.chiAB_q."""
+    chitk.chiAB.chiAB_q, and mode= is the one of it: "matrix", "diagonal"
+    or "trace", the mean over the sites."""
     if H.has_eh:
         raise NotImplementedError("the ladder spin response is not "
                 "implemented in the Nambu basis")
@@ -598,9 +600,12 @@ def _full_spin_operators(H):
     return [sx/2.,sy/2.,sz/2.] # pauli matrices, with eigen +-1/2
 
 
+@takes_mode
 def spinchi_full(H,RPA=True,**kwargs):
     """Return the spin response function, (energies, one 3N x 3N matrix
     of (Sx,Sy,Sz) on the N sites per energy).
+    mode="diagonal" returns the diagonal of that matrix, and mode="trace" the
+    mean of its diagonal, over the components and the sites.
 
     With an onsite interaction recorded by the mean-field loop of H (a
     Hubbard U) the dressed response is the spin block of the response of
@@ -670,6 +675,25 @@ def _channel_interaction(H):
     if not channelchi.takes_channels(H): return None
     return channelchi.recorded_interaction(H,
             refuse=channelchi.is_superconducting(H))
+
+
+def _refuse_scan_keywords(kwargs,what):
+    """Refuse in the keyword arguments of a scan over a q-path the ones that
+    the scan sets itself: q, the points of its path, and mode, since it
+    needs the matrix of the response"""
+    if "q" in kwargs:
+        raise ValueError(what+" scans a q-path, pass qpath or nq rather "
+                "than q")
+    _refuse_mode(kwargs,what)
+
+
+def _refuse_mode(kwargs,what):
+    """Refuse mode in the keyword arguments of a routine that reads the
+    matrix of the response"""
+    if "mode" in kwargs:
+        raise ValueError(what+" reads the matrix of the response and has its "
+                "own output, so it does not take mode; get_spinchi_full and "
+                "get_densitychi_RPA take it")
 
 
 def _map_over_q(f,qpath,**kwargs):
@@ -755,12 +779,10 @@ def magnon_bands(H,qpath=None,nq=None,write=None,**kwargs):
     of them this routine should return is not built."""
     from .rpa import rpa_kernel_poles_ops, build_ops_projectors
     from . import channelchi
+    _refuse_scan_keywords(kwargs,"magnon_bands")
     channelchi.refuse_pole_scan(H,"the scan of the magnon bands")
     if _use_pair_basis(H): # an interaction between sites
         from .pairchi import magnon_bands_pair
-        if "q" in kwargs:
-            raise ValueError("magnon_bands scans a q-path, pass qpath or "
-                             "nq rather than q")
         # channel selects the pairs of the pole search only, so it is
         # passed here and not returned by _pair_route_kwargs, which the
         # response functions share. The default grid starts at zero: below
@@ -815,20 +837,26 @@ def _iets_nk(H,nk,default,kwargs):
     return default if nk is None else nk
 
 
-def get_iets_ldos(H,nk=None,delta=None,e=0.,**kwargs):
+def get_iets_ldos(H,nk=None,delta=None,e=None,energies=None,**kwargs):
     """Return the IETS local density of state by computing the full
     spin response function. nk is the k-mesh, by default the one of the
     mean-field loop of H for the dressed response (RPA=True), and 1 for a
     Hamiltonian from no loop. delta is the broadening, by default 0.01 times
-    the largest hopping"""
+    the largest hopping. The energy is e, by default zero, or energies for
+    several of them, which e takes too. Every other keyword (q, T, RPA)
+    goes to spinchi_full. Returns the positions and the LDOS of every site,
+    one row per energy when there are several"""
+    _refuse_mode(kwargs,"get_iets_ldos")
+    if e is not None and energies is not None:
+        raise ValueError("get_iets_ldos takes one of e and energies, two "
+                "names of the same argument, got e="+str(e)+" and energies="
+                +str(energies))
+    if energies is None: energies = 0. if e is None else e
+    energies = np.atleast_1d(np.asarray(energies,dtype=np.float64))
     nk = _iets_nk(H,nk,1,kwargs)
-    from ..checkclass import is_iterable
-    if is_iterable(e): energies = np.array(e) # assume it is an array 
-    else: energies = np.array([e]) # list with energies
     if delta is None: delta = scaled_energy(H,1e-2)
     es,chis = H.get_spinchi_full(nk=nk,
-                                 energies=energies,delta=delta,
-                                 imode="mesh",**kwargs)
+                                 energies=energies,delta=delta,**kwargs)
     # chi is a 3Nx3N tensor, resum the relevant elements
     r = H.geometry.r # positions
     n = len(r) # number of sites
@@ -856,6 +884,7 @@ def get_qdos_iets(H,energies=None,
     response (RPA=True), and 10 for a Hamiltonian from no loop. By default
     there are 100 energies from 0 to 1 and the broadening delta is 0.01, in
     units of the largest hopping"""
+    _refuse_scan_keywords(kwargs,"get_qdos_iets")
     if energies is None: energies = scaled_energy(H,np.linspace(0.,1.,100))
     if delta is None: delta = scaled_energy(H,1e-2)
     nk = _iets_nk(H,nk,10,kwargs)

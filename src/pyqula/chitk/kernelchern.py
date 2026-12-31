@@ -167,7 +167,7 @@ from scipy.special import expit
 from .. import algebra
 from .rpadress import dress
 from .. import check
-from .chiAB import DEGENERATE_TOL
+from .chiAB import DEGENERATE_TOL, degenerate_tol
 from .gridchi import _BATCH_ENTRIES
 from ..htk.eigenvectors import hk_matrix_batch
 from ..topologytk import plaquette
@@ -506,12 +506,13 @@ def _conserves_sz(h, tol=1e-10):
     return True
 
 
-def fermi_occupations(e, T):
+def fermi_occupations(e, T, tol=DEGENERATE_TOL):
     """The occupations of the states of energies e, an array, at the
     temperature T: the Fermi function, and at T = 0 the step with 1/2 for a
-    state within DEGENERATE_TOL of the Fermi energy"""
+    state within tol of the Fermi energy, chiAB.degenerate_tol of the
+    Hamiltonian in units of its hopping"""
     if T == 0.:
-        return np.where(np.abs(e) < DEGENERATE_TOL, 0.5,
+        return np.where(np.abs(e) < tol, 0.5,
                         np.where(e < 0., 1., 0.))
     beta = 1./T
     return expit(-beta*e)
@@ -535,9 +536,9 @@ class LocalSpinKernel():
     nk: k-mesh of the bubble along each periodic direction.
     T: temperature of the occupations, zero or a positive number. T=0 takes
         sharp occupations, f=1 below the Fermi energy, f=0 above and 1/2
-        for a state within DEGENERATE_TOL of it, as the pair basis of
-        bsetk.pairbasis does, and a Fermi surface is then a degenerate pair
-        at the Fermi energy with a nonzero matrix element. T > 0 takes the
+        for a state within degenerate_tol of it, and a Fermi surface is then
+        a degenerate pair at the Fermi energy with a nonzero matrix
+        element. T > 0 takes the
         Fermi function. It does not follow the temperature the mean field
         was converged at: a pair between two occupied (or two empty) states
         has the weight f_a - f_b of order exp(-gap/2T) for a gap centered at
@@ -579,6 +580,7 @@ class LocalSpinKernel():
         self._ops = np.array([sum(Tc[c, a]*_SIGMA[a]/2. for a in range(3))
                               for c in range(nc)])
         self._n = n
+        self._tol = degenerate_tol(h) # of two degenerate states
         self._hk = h.get_hk_gen()
         self._ks = np.array(h.geometry.get_kmesh(nk=nk), dtype=np.float64)
         # the mesh in batches of k-points, which bound the matrix elements
@@ -621,9 +623,9 @@ class LocalSpinKernel():
         degenerate pair made of a state of energy e at w -> 0, beta f(1-f)
         at T > 0, and at T = 0 an indicator of a state at the Fermi energy,
         whose weight is a delta function"""
-        f = fermi_occupations(e, self.T)
+        f = fermi_occupations(e, self.T, self._tol)
         if self.T == 0.:
-            return f, (np.abs(e) < DEGENERATE_TOL).astype(np.float64)
+            return f, (np.abs(e) < self._tol).astype(np.float64)
         beta = 1./self.T
         return f, beta*f*(1. - f)
 
@@ -643,7 +645,7 @@ class LocalSpinKernel():
             (f1, fp), (f2, _) = self._occupations(e1), self._occupations(e2)
             g = f1[:, :, None] - f2[:, None, :]
             d = e1[:, :, None] - e2[:, None, :]
-            degenerate = np.abs(d) < DEGENERATE_TOL
+            degenerate = np.abs(d) < self._tol
             x2 = np.sum(np.abs(X)**2, axis=3)
             xmax = max(xmax, np.max(x2))
             # a degenerate pair contributes only at w=0 when delta -> 0, but

@@ -215,10 +215,7 @@ def chiAB_q(h,energies=None,q=[0.,0.,0.],nk=60,
     q = _q_vector(q)
     integration = keywords.canonical(integration,_integrations) # any case
     broadening = keywords.canonical(broadening,_broadenings)
-    mode = keywords.canonical(mode,_modes)
-    if mode not in _modes:
-        raise ValueError("unknown mode '"+str(mode)+"' of the response "
-                "function; it must be one of "+str(get_mode_names()))
+    mode = check_mode(mode)
     if T is not None and not T>=0.:
         raise ValueError("the temperature T of the response function must "
                 "be zero (step occupations) or positive, got T="+str(T))
@@ -401,7 +398,8 @@ def _mermin(h,energies,q,nk,pAs,pBs,delta,T,A,B,projs,imode,ij_mode,
     (_,chiz) = chiAB_q(h,energies=energies,delta=delta,_fdeg=0.,**kw)
     # the exact static response: a delta far below every energy difference
     # of the mesh, with the degenerate pairs at f'
-    (_,chis) = chiAB_q(h,energies=np.array([0.]),delta=1e-10,**kw)
+    (_,chis) = chiAB_q(h,energies=np.array([0.]),
+            delta=scaled_energy(h,1e-10),**kw)
     chis = chis[0]
     out = []
     for (w,cz) in zip(energies,chiz):
@@ -461,6 +459,15 @@ def get_mode_names():
     return list(_modes)
 
 
+def check_mode(mode):
+    """mode in its canonical case, refused when it is not an accepted one"""
+    mode = keywords.canonical(mode,_modes) # any case
+    if mode not in _modes:
+        raise ValueError("unknown mode '"+str(mode)+"' of the response "
+                "function; it must be one of "+str(get_mode_names()))
+    return mode
+
+
 def get_broadening_names():
     """Accepted values of broadening= of the response functions"""
     return list(_broadenings)
@@ -471,7 +478,8 @@ def get_integration_names():
     return list(_integrations)
 
 
-DEGENERATE_TOL = 1e-8 # |e_a-e_b| below which a pair counts as degenerate
+DEGENERATE_TOL = 1e-8 # |e_a-e_b| below which a pair counts as degenerate,
+# in units of the largest hopping, see degenerate_tol
 PAIR_TOL = 1e-14 # a pair is skipped when |fac| < PAIR_TOL*delta, see below
 
 # The kernels skip a pair (a,b) when |fac| < PAIR_TOL*delta, fac as
@@ -487,6 +495,17 @@ PAIR_TOL = 1e-14 # a pair is skipped when |fac| < PAIR_TOL*delta, see below
 # the contribution: it dropped every degenerate pair with |f'| < 1e-2 at
 # any delta, and at delta = 0.1 every pair with |f_a - f_b| < 1e-3, which
 # biased the response of metals at T = 0.05 to 0.1 by up to 2e-3.
+
+
+def degenerate_tol(h):
+    """The difference of energy below which two states of h count as
+    degenerate in the response functions, DEGENERATE_TOL times the largest
+    hopping, so that the same pairs are degenerate in any unit of energy. It is
+    at least 1e-13 times the largest matrix element, the rounding of the levels
+    of a Hamiltonian with an onsite energy far above its hopping"""
+    from ..multihopping import _max_abs
+    largest = max(_max_abs(m) for m in h.get_multihopping().get_dict().values())
+    return max(scaled_energy(h,DEGENERATE_TOL),1e-13*largest)
 
 
 @jit(nopython=True,cache=True)
@@ -511,9 +530,10 @@ def inverse_temperature(T):
 
 
 @jit(nopython=True,cache=True)
-def lindhard_pair(ea,eb,oa,ob,beta,delta,fdeg=1.0):
+def lindhard_pair(ea,eb,oa,ob,beta,delta,fdeg=1.0,tol=DEGENERATE_TOL):
     """Return (fac,de) for the Lindhard term fac/(de - omega + i*delta) of
-    the pair of states a (energy ea, occupation oa) and b (eb, ob).
+    the pair of states a (energy ea, occupation oa) and b (eb, ob). The pair
+    is degenerate when |ea-eb| is below tol (degenerate_tol).
 
     For a pair that is not degenerate this is (oa-ob, ea-eb). A degenerate
     pair, ea=eb, would give zero, since oa=ob, but on a k-mesh it stands
@@ -549,7 +569,7 @@ def lindhard_pair(ea,eb,oa,ob,beta,delta,fdeg=1.0):
     a degenerate pair, f'*de/(de - omega + i*delta) -> 0, and takes the
     static limit f' from a separate static response instead."""
     de = ea - eb
-    if np.abs(de)<DEGENERATE_TOL: # degenerate pair
+    if np.abs(de)<tol: # degenerate pair
         fp = -beta*oa*(1.-oa) # derivative of the Fermi function
         if delta==0.: return fp*fdeg + 0j,0.
         return 1j*delta*fp*fdeg,0.
@@ -589,8 +609,10 @@ def chiAB_matrix(ws1,es1,ws2,es2,energies,Ais,Bjs,temp,delta,fdeg=1.0):
 
 
 @jit(nopython=True,cache=True)
-def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta):
-    """Compute the full matrix of the response function.
+def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta,
+        tol=DEGENERATE_TOL):
+    """Compute the full matrix of the response function. tol is the one of
+    lindhard_pair.
     A and B are full operators, for example the full Sz operator"""
     ### WARNING ###
     # this function assumes that the Hamiltonian is spinful and non-Nambu
@@ -617,7 +639,8 @@ def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta):
         oi = occs1[i] # first occupation
         for j in range(n): # loop over wavefunctions
             oj = occs2[j] # second occupation
-            fac0,de = lindhard_pair(es1[i],es2[j],oi,oj,beta,delta,1.0) # occupation factor
+            fac0,de = lindhard_pair(es1[i],es2[j],oi,oj,beta,delta,1.0,
+                    tol) # occupation factor
             if np.abs(fac0)<cutoff or fac0==0.: continue # contributes nothing
             wci = np.conjugate(ws1[i]) # get this wavefunction
             wcj = np.conjugate(ws2[j]) # get this wavefunction
@@ -633,7 +656,7 @@ def chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta):
 
 
 @jit(nopython=True,parallel=True,cache=True)
-def chiAB_full_matrix_jit_kmesh(ws1k,es1k,ws2k,es2k,omegas,A,B,T,delta):
+def chiAB_full_matrix_jit_kmesh(ws1k,es1k,ws2k,es2k,omegas,A,B,T,delta,tol):
     """Parallelize over kpoints"""
     nk = es1k[:,0].shape[0] # number of kpoints
     ni = es1k[0,:].shape[0]//2 # number of operators, dimension of matrix/2
@@ -644,7 +667,8 @@ def chiAB_full_matrix_jit_kmesh(ws1k,es1k,ws2k,es2k,omegas,A,B,T,delta):
         ws2 = ws2k[ik,:,:].copy()
         es1 = es1k[ik,:].copy()
         es2 = es2k[ik,:].copy()
-        out[ik,:,:,:] = chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,delta)
+        out[ik,:,:,:] = chiAB_full_matrix_jit(ws1,es1,ws2,es2,omegas,A,B,T,
+                delta,tol)
     return out
 
 from ..algebratk.lapackeigh import lapack_eigh
@@ -687,7 +711,8 @@ def chiAB_matrix_ksum(h,ks,q,omegas,A,B,T,delta,occupations=None):
         es1k = occupations.energies(es1k,T)
         es2k = occupations.energies(es2k,T)
     # and now perform the calculation in parallel
-    out = chiAB_full_matrix_jit_kmesh(ws1k,es1k,ws2k,es2k,omegas,A,B,T,delta)
+    out = chiAB_full_matrix_jit_kmesh(ws1k,es1k,ws2k,es2k,omegas,A,B,T,delta,
+            degenerate_tol(h))
     out = np.transpose(out,(0,3,1,2)) # switch the indexes
     return np.mean(out,axis=0) # average over kpoints
 

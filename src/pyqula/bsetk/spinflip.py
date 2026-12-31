@@ -1095,6 +1095,8 @@ def magnon_bands_tdhf(h, qpath=None, nq=None, n=None, by="energy",
     interaction, the mesh matching, the convergence of the mean field --
     shows up there first."""
     from .. import parallel
+    from .bands import refuse_path_momentum
+    refuse_path_momentum(kwargs, "get_magnon_bands")
     if h.dimensionality < 1:
         raise ValueError("magnon bands need a periodic Hamiltonian; a 0d "
                 "system has no momentum to disperse in. Use "

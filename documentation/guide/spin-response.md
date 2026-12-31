@@ -79,7 +79,8 @@ Two related methods use the same response:
 - `h.get_iets_ldos()` computes the local response at one energy on every
   site, which is the map of the spin-flip signal that inelastic tunneling
   spectroscopy (IETS) measures with an STM. Together with `h.get_ldos()` it
-  gives the elastic and inelastic STM maps.
+  gives the elastic and inelastic STM maps. The energy is `e`, zero by default.
+  With several energies, `energies=`, it returns one map per energy.
 
 The q-path labels `"G","K","M"` need a two-dimensional lattice. On the
 antiferromagnetic honeycomb lattice, the dispersion along the path is
@@ -201,9 +202,9 @@ magnons do not change.
 - nk: the k-mesh of the response is the one of the mean-field calculation,
   and a different `nk` raises `ValueError`. The state is self-consistent
   only on that mesh, so only there the response is its derivative
-- the terms of the Hamiltonian go in before the mean-field calculation. With
-  a term added afterwards the state is not self-consistent any more, and the
-  call raises `ValueError`
+- a term that changes the occupied states goes in before the mean-field
+  calculation. When it is added afterwards the state is not self-consistent
+  any more, and the call raises `ValueError`
 - fermi=0.: the calculation keeps the chemical potential fixed, and the
   response does the same. A calculation at a fixed filling gives another
   response at $q=0$ (see

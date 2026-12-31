@@ -29,7 +29,7 @@ with jax.lax.map rather than vmap, which would materialize one scaled copy
 of T per frequency at once.
 
 The selection of the band pairs is this module's own, the rule of the
-CPU kernel: a degenerate pair, |e1_n - e2_m| < chiAB.DEGENERATE_TOL,
+CPU kernel: a degenerate pair, |e1_n - e2_m| < chiAB.degenerate_tol(h),
 carries i*delta*f'(e1_n) in place of f_n - f_m, as on the site-basis
 route, and a pair is skipped only when that factor is exactly zero, not
 on the site-basis rule `|fac| < chiAB.PAIR_TOL*delta`. Both build the
@@ -57,10 +57,11 @@ import jax.numpy as jnp
 # the precision table and the padding quantum are the site-basis kernel's,
 # deliberately shared: chi_prec means the same thing on both routes, and a
 # second copy of either would be free to drift
+from .chiAB import DEGENERATE_TOL
 from .chijax import _chi_dtypes, _denominators, PAIR_PAD_QUANTUM, _HI
 
 
-def band_pair_plan(e1,e2,f1,f2,fp1,delta,pair_pad=None):
+def band_pair_plan(e1,e2,f1,f2,fp1,delta,pair_pad=None,tol=DEGENERATE_TOL):
     """Return (ns, ms, facs, dE), the gathered and padded list of band
     pairs (n,m) that contribute at one k-point.
 
@@ -73,7 +74,7 @@ def band_pair_plan(e1,e2,f1,f2,fp1,delta,pair_pad=None):
     docstring."""
     from .pairchi import pair_factors
     nb = len(e1)
-    fac,dEab = pair_factors(e1,e2,f1,f2,fp1,delta) # (nb,nb) each
+    fac,dEab = pair_factors(e1,e2,f1,f2,fp1,delta,tol) # (nb,nb) each
     idx = np.flatnonzero((fac!=0.).ravel()) # the pairs the loop does not skip
     count = len(idx)
     if pair_pad is None: # quantize, so nearby k-points share a compilation
@@ -120,7 +121,8 @@ _chi_from_tensor_jit = jax.jit(_chi_from_tensor,static_argnums=(5,))
 
 
 def pair_chi0_kmesh_gpu(hks1,hks2,phases,iP,jP,energies,T,delta,
-                        pair_pad=None,chi_prec="single",occupations=None):
+                        pair_pad=None,chi_prec="single",occupations=None,
+                        tol=DEGENERATE_TOL):
     """Drop-in device replacement for chitk/pairchi.py's per-k loop over
     `_accumulate`: same (npair,npair,nomega) complex128 return value,
     already averaged over the mesh.
@@ -137,7 +139,8 @@ def pair_chi0_kmesh_gpu(hks1,hks2,phases,iP,jP,energies,T,delta,
     precision's error at the rounding of the contraction rather than
     compounding it with eigenvector error. occupations: None, or the
     LoopOccupations of the mean-field loop (see pairchi.pair_chi0), which
-    corrects the host copies of the eigenvalues."""
+    corrects the host copies of the eigenvalues. tol is the one of
+    pairchi.pair_factors."""
     from .pairchi import _occupations, _fermi_derivative, pair_factors
     _,cdt = _chi_dtypes(chi_prec) # only the tensor and the GEMM are rounded
     es1k,wsk1 = jnp.linalg.eigh(jnp.asarray(hks1)) # batched over the mesh
@@ -155,7 +158,7 @@ def pair_chi0_kmesh_gpu(hks1,hks2,phases,iP,jP,energies,T,delta,
     if pair_pad is None: # one padded length for the whole mesh, so that
         # the kernel compiles once rather than once per k-point
         counts = [int(np.sum(pair_factors(es1k_h[ik],es2k_h[ik],f1[ik],
-                                          f2[ik],fp1[ik],delta)[0]!=0.))
+                                          f2[ik],fp1[ik],delta,tol)[0]!=0.))
                   for ik in range(nk)]
         pair_pad = int(np.ceil(max(max(counts),1)/PAIR_PAD_QUANTUM)
                        *PAIR_PAD_QUANTUM)
@@ -169,7 +172,7 @@ def pair_chi0_kmesh_gpu(hks1,hks2,phases,iP,jP,energies,T,delta,
     out = None
     for ik in range(nk): # loop over k, everything stays on the device
         ns,ms,facs,dE = band_pair_plan(es1k_h[ik],es2k_h[ik],f1[ik],f2[ik],
-                                       fp1[ik],delta,pair_pad=pair_pad)
+                                       fp1[ik],delta,pair_pad=pair_pad,tol=tol)
         # eigenvectors come back as columns; the kernel wants states as rows
         Tm = _pair_operator_tensor(wsk1[ik].T.astype(cdt),
                                    wsk2[ik].T.astype(cdt),iP,jP,

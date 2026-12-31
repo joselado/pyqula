@@ -1,3 +1,4 @@
+import functools
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from .. import algebra
@@ -75,11 +76,30 @@ def _local_rpa_response(h,f,**kwargs):
     return out[0][0],np.mean([o[1] for o in out],axis=0)
 
 
+def takes_mode(f):
+    """Give the response f, which returns (energies, one matrix per energy),
+    the option mode= of chitk.chiAB.chiAB_q: "matrix", the default,
+    "diagonal", or "trace", the mean of the diagonal. A dressed response is
+    the inverse of a matrix, and the mean over the q of the mesh is one of
+    matrices, so f always computes the matrix and it is reduced last"""
+    @functools.wraps(f)
+    def response(*args,mode="matrix",**kwargs):
+        from .chiAB import check_mode
+        mode = check_mode(mode) # before the calculation
+        es,chis = f(*args,**kwargs)
+        if mode=="matrix": return es,chis
+        d = np.diagonal(np.asarray(chis),axis1=1,axis2=2) # (energy,operator)
+        return es,(np.mean(d,axis=1) if mode=="trace" else d.copy())
+    return response
+
+
 # compute general RPA response function
+@takes_mode
 def chi_AB_RPA(h,V=None,q=None,**kwargs):
     """Compute the RPA chi for a hamiltonian. With q=None and an
     interaction, the local response: dressed at every q of the mesh and
-    averaged afterwards, see _local_rpa_response.
+    averaged afterwards, see _local_rpa_response. mode= is the one of
+    chitk.chiAB.chiAB_q: the matrix, its diagonal or its trace.
 
     The operators and the vertex are those of the caller. The response of
     one operator dressed with its own vertex is not the derivative of a
@@ -137,16 +157,18 @@ def _chi_ops_matrix_vectorized(h,ops=None,pAs=None,pBs=None,q=None,**kwargs):
         pAs,pBs = build_ops_projectors(h,ops)
     return chiAB(h,mode="matrix",pAs=pAs,pBs=pBs,q=q,**kwargs) # non-interacting response
 
+@takes_mode
 def chi_ops_RPA(h,ops=None,V=None,pAs=None,pBs=None,q=None,**kwargs):
     """Compute the RPA chi for a hamiltonian,
     return a tensor given a list of operators. This is
     for example useful to compute the full spin response
     function. With q=None and an interaction, the local response: dressed
     at every q of the mesh and averaged afterwards, see
-    _local_rpa_response. The operators and the vertex are those of the
-    caller; chitk.channelchi.dressed_response calls this with the
-    channels of an onsite interaction (the charge and the spin, and the
-    pairing of a Nambu Hamiltonian) and their vertex"""
+    _local_rpa_response. mode= is the one of chitk.chiAB.chiAB_q. The
+    operators and the vertex are those of the caller;
+    chitk.channelchi.dressed_response calls this with the channels of an
+    onsite interaction (the charge and the spin, and the pairing of a Nambu
+    Hamiltonian) and their vertex"""
     from ..chi import chiAB # get response function
     if V is not None and q is None: # the local dressed response
         if mode_rpa=="vectorized" and (pAs is None or pBs is None):

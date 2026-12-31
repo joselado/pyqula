@@ -1,4 +1,5 @@
 import numpy as np
+from .rpa import takes_mode
 
 # density (charge) RPA response functions, the density-density analog of
 # spinchi.py's spin-channel functions. The charge channel needs no special
@@ -223,6 +224,7 @@ def _loop_interaction(h,V1,V2,V3,U,Vr,rcut):
     return True
 
 
+@takes_mode
 def densitychi_RPA(h,V1=None,V2=None,V3=None,U=None,Vr=None,rcut=None,
         **kwargs):
     """Return the density (charge) RPA response function for a
@@ -256,6 +258,10 @@ def densitychi_RPA(h,V1=None,V2=None,V3=None,U=None,Vr=None,rcut=None,
     At w>0 the response at q holds the excitations of momentum -q, as in
     chitk.chiAB.chiAB_q, so the plasmon that plasmon_bands gives at q is in
     the response at -q.
+
+    mode= is the one of chitk.chiAB.chiAB_q: "matrix" by default, the
+    response between every two sites, "diagonal", or "trace", the mean over
+    the sites.
 
     The onsite U follows the mean field of h:
      - U=None takes the onsite interaction recorded by the mean-field
@@ -417,14 +423,13 @@ def plasmon_bands(h,V1=None,V2=None,V3=None,U=None,Vr=None,qpath=None,nq=None,
     and the pairing, and which of them this routine should return is not
     built."""
     from .rpa import rpa_kernel_poles
-    from .spinchi import _map_over_q, _path_kwargs
+    from .spinchi import _map_over_q, _path_kwargs, _refuse_scan_keywords
     from . import channelchi
+    _refuse_scan_keywords(kwargs,"plasmon_bands")
     channelchi.refuse_pole_scan(h,"the scan of the plasmon bands")
     if _loop_interaction(h,V1,V2,V3,U,Vr,rcut): # the pair basis
         from .spinchi import _pair_route_kwargs
         from .pairchi import plasmon_bands_pair
-        if "q" in kwargs: raise ValueError("plasmon_bands scans a q-path, "
-                "pass qpath or nq rather than q")
         return plasmon_bands_pair(h,qpath=qpath,nq=nq,write=write,
                 **_pair_route_kwargs(h,kwargs,scan=True,what="charge"))
     (V1,V2,V3) = [0. if x is None else x for x in (V1,V2,V3)]

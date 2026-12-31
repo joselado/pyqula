@@ -311,6 +311,8 @@ def drop_interaction(h):
     that has no single image of it (removing a spin channel, making a
     spinless interaction spinful). The consumers then refuse h with their
     message that it carries no interaction, instead of reading an
-    interaction written in another basis"""
+    interaction written in another basis. The matrices of its loop, in the old
+    basis, go with it"""
     h.V = None
     h.Vchannels = None
+    h.loop_matrices = None

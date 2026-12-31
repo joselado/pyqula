@@ -39,21 +39,23 @@ def occupations(es,T):
     return 0.5*(1. - np.tanh(0.5*es/T))
 
 
-def lindhard_factors(es1,es2,T,delta,fdeg=1.0):
+def lindhard_factors(es1,es2,T,delta,fdeg=1.0,tol=None):
     """(fac, de), the occupation factors and the energy differences of
     every pair (a,b), es1 and es2 of shape (...,n): fac = f_a - f_b and
     de = e_a - e_b, of shape (...,n,n). A degenerate pair,
-    |e_a - e_b| < chiAB.DEGENERATE_TOL, gets the factor
+    |e_a - e_b| < tol, gets the factor
     degenerate_factor(f'(e_a),delta)*fdeg and de = 0, the rule of
     chiAB.lindhard_pair (see there for the physics). At T=0 the
     occupations are a step and f' = 0. The term of a pair is
-    lindhard_terms(fac,de,omega,delta)"""
+    lindhard_terms(fac,de,omega,delta). tol is chiAB.degenerate_tol of the
+    Hamiltonian, and without it the one of a hopping of one"""
     from .chiAB import DEGENERATE_TOL
+    if tol is None: tol = DEGENERATE_TOL
     o1 = occupations(es1,T)
     o2 = occupations(es2,T)
     fac = (o1[...,:,None] - o2[...,None,:]).astype(np.complex128)
     de = np.asarray(es1)[...,:,None] - np.asarray(es2)[...,None,:]
-    deg = np.abs(de)<DEGENERATE_TOL
+    deg = np.abs(de)<tol
     if np.any(deg):
         if T>0.: fp = -o1*(1. - o1)/T # derivative of the Fermi function
         else: fp = np.zeros(o1.shape)
@@ -143,7 +145,7 @@ def _contract(TA,TB,fac,de,energies,delta,diagonal,cdtype,out):
 
 
 def kernel(U1,E1,U2,E2,energies,rowsA,rowsB,T,delta,fdeg=1.0,
-        mode="matrix",cdtype=np.complex128,out=None):
+        mode="matrix",cdtype=np.complex128,out=None,tol=None):
     """The Lindhard sum over a batch of k-points, added to out and
     returned: out[omega,i,j] for mode="matrix", its diagonal out[omega,i]
     for "diagonal" and the sum of the diagonal out[omega] for "trace" gains
@@ -151,9 +153,9 @@ def kernel(U1,E1,U2,E2,energies,rowsA,rowsB,T,delta,fdeg=1.0,
     with a the states at k (eigenvectors U1[k] as columns, energies E1[k])
     and b those at k+q (U2, E2). rowsA and rowsB are the operators given
     by their nonzero rows (operator_rows). Pairs that contribute nothing
-    are skipped (contributing_pairs). For the trace the operators go in
-    blocks, so that a large cell holds the matrix elements of a few of
-    them at a time"""
+    are skipped (contributing_pairs). tol is the one of lindhard_factors. For
+    the trace the operators go in blocks, so that a large cell holds the
+    matrix elements of a few of them at a time"""
     from .simplexchi import _sandwich
     rA,sA = rowsA
     rB,sB = rowsB
@@ -162,7 +164,7 @@ def kernel(U1,E1,U2,E2,energies,rowsA,rowsB,T,delta,fdeg=1.0,
     if out is None:
         shape = {"matrix":(nw,ni,nj),"diagonal":(nw,ni),"trace":(nw,)}
         out = np.zeros(shape[mode],dtype=np.complex128)
-    fac,de = lindhard_factors(E1,E2,T,delta,fdeg) # (k,n,n)
+    fac,de = lindhard_factors(E1,E2,T,delta,fdeg,tol) # (k,n,n)
     idx = np.flatnonzero(contributing_pairs(fac,delta)) # the pairs kept
     if len(idx)==0: return out
     fac,de = fac.ravel()[idx],de.ravel()[idx]
@@ -307,6 +309,8 @@ def chi_grid(h,q,energies,nk,rowsA,rowsB,T,delta,mode="matrix",fdeg=1.0,
     if mode!="matrix" and ni!=nj:
         raise ValueError("mode='"+mode+"' needs as many A as B operators, "
                 "got "+str(ni)+" and "+str(nj))
+    from .chiAB import degenerate_tol
+    tol = degenerate_tol(h)
     batch = _batch_size(h.intra.shape[0],ni,nj)
     parallel.set_num_threads()
     nkp,batches = mesh_bands(h,q,nk,eigen=eigen,batch=batch)
@@ -316,7 +320,7 @@ def chi_grid(h,q,energies,nk,rowsA,rowsB,T,delta,mode="matrix",fdeg=1.0,
             E1 = occupations.energies(E1,T)
             E2 = occupations.energies(E2,T)
         out = kernel(U1,E1,U2,E2,energies,rowsA,rowsB,T,delta,
-                fdeg=fdeg,mode=mode,cdtype=cdtype,out=out)
+                fdeg=fdeg,mode=mode,cdtype=cdtype,out=out,tol=tol)
     out = out/nkp # the mean over the mesh
     if mode=="trace": out = out/ni # and over the operators
     return energies,out

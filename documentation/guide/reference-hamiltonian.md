@@ -1106,6 +1106,8 @@ Optional arguments:
   Goldstone mode stays at zero energy, also in a metal. With `RPA=False`, or
   for an `h` that does not come from a mean-field calculation, equal to
   `delta`
+- mode="matrix": the response between every two sites. `"diagonal"` returns
+  the one of each site to itself, and `"trace"` the average over the sites
 - chi_prec=None: precision of the sum, `"single"` or `"double"`. By default
   single on the GPU and double on the CPU (see [GPU](gpu.md))
 
@@ -1119,6 +1121,9 @@ Optional arguments:
 
 - q=None, energies, delta, nk=None, RPA=True, T=None, chi_prec=None: as in
   `h.get_spinchi_ladder()`
+- mode="matrix": as in `h.get_spinchi_ladder()`. Here `"diagonal"` has the
+  three spin components of every site, and `"trace"` is the average over all
+  of them
 
 Returns `(energies,chi)`, with `chi` one $3N\times3N$ matrix per frequency
 for $N$ sites, in the order $(S_x,S_y,S_z)$ and then the site. At
@@ -1391,6 +1396,7 @@ Optional arguments:
 - nk=None: the k-mesh. With the interaction of the mean-field calculation it
   is the k-mesh of that calculation, and a different `nk` raises
   `ValueError`; otherwise 60, as in `h.get_chi()`
+- mode="matrix": as in `h.get_spinchi_ladder()`
 
 Returns `(energies,chi)`, with `chi` one $N\times N$ matrix per frequency
 for $N$ sites. At $\omega>0$ the response at $\mathbf q$ shows the excitations
@@ -1446,7 +1452,9 @@ Optional arguments:
 
 - V=None: the electron-hole interaction. `None` uses the one of the
   mean-field calculation, an exchange `J1` included; with an exchange,
-  `screening` and `solver="qtt"` are refused. Otherwise a dictionary
+  `screening` and `solver="qtt"` are refused. A term that changes the
+  occupied states, added to `h` after the mean-field calculation, is refused
+  too, so add it before. Otherwise a dictionary
   `{(n1,n2,n3): matrix}`, or a matrix for an onsite interaction, with the
   convention $H=\frac{1}{2}\sum_{ij,\mathbf d} W_{ij}(\mathbf d)n_i n_j$.
   The sum counts each bond from its two ends, so write $V_1$ in both
@@ -1573,7 +1581,8 @@ Optional arguments:
 - qpath=None, nq=None: the q-path and its number of points, as in
   `h.get_exciton_bands()`
 - energies=None: the energy grid, by default 200 points over the spectrum
-- delta=0.05: the broadening; the cost grows as one over `delta`
+- delta=None: the broadening, by default $0.05\,t$ with $t$ the largest hopping.
+  The cost grows as one over `delta`
 - operator=None: an operator as in `h.get_bands(operator=...)`, for example
   `"sublatticeA"` or `"Sz"`
 - particle="electron": the particle the operator acts on, `"electron"` or
@@ -3135,14 +3144,15 @@ and $J$ is given to `h.get_mean_field_hamiltonian()` as `J`.
   Hamiltonian of the Green function.
   It works in any
   dimensionality; a finite system has one k-point
-- `h2.get_moment_spinchi(q=None,energies=...,U=None,nk=60,delta=None,T=None,hybridization_scale=1.0)`:
+- `h2.get_moment_spinchi(q=None,energies=None,U=None,nk=60,delta=None,T=None,hybridization_scale=1.0)`:
   transverse spin susceptibility of the local moments, the product of two
   f propagators, arXiv:2302.09701. `U` is a residual interaction $U'(q)$,
   a number, a matrix or a function of `q`, dressed as
   $\chi_{\rm RPA}=1/(1/\chi-U')$. It raises an error when
   $1-U'\chi(q,0)$ is not positive, for $\chi$ or for $2\chi^{zz}$, where the
   mean field is unstable. For the static response of a metal take `delta`
-  well below `T`. Returns
+  well below `T`. The default energies go from 0 to $4t$, with $t$ the
+  largest hopping of the conduction electrons. Returns
   `(energies,chi)`, one matrix between the moments of the unit cell per
   energy. The spectral weight at positive frequency is the imaginary part.
   It works in any dimensionality; a finite system ignores `q`
@@ -3186,14 +3196,15 @@ e^{-i\theta}\rangle|^2$ and two Hubbard bands. See
   f electron, `"ff_incoherent"` for its Hubbard bands, the same at every
   k, and `"cf"`. It works in any dimensionality; a finite system has one
   k-point
-- `h2.get_moment_spinchi(q=None,energies=...,component="+-",orbitals="f",site=None,U=None,nk=60,delta=None,T=None,gamma_c=0.0,gamma_f=0.0,curie=False)`:
+- `h2.get_moment_spinchi(q=None,energies=None,component="+-",orbitals="f",site=None,U=None,nk=60,delta=None,T=None,gamma_c=0.0,gamma_f=0.0,curie=False)`:
   dynamical spin susceptibility, the bubble of the spinons and the
   conduction electrons. The spin of the f orbital is the spin of its
   spinon, so it is not suppressed by $Z$. `component` is `"+-"`, with
   $S^+$ on the first index as in the Kondo lattice, or `"zz"`; `orbitals`
   is `"f"`, `"c"` or `"both"`, the f orbitals first. `T` is the
   temperature of the loop by default, not `delta` as in the Kondo
-  lattice, and there is no `hybridization_scale`. `gamma_c`, `gamma_f`
+  lattice, and there is no `hybridization_scale`. The default energies are
+  the ones of the Kondo lattice. `gamma_c`, `gamma_f`
   are the widths of `get_composite_spectral_function`, the spinon taking
   $Z\gamma_f$. `U` is the residual interaction of the Kondo lattice, for
   `"+-"` of the f orbitals only, and it raises an error where

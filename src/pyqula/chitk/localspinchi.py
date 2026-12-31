@@ -75,7 +75,7 @@ import numpy as np
 from .. import algebra
 from ..temperaturetk.defaults import kubo_temperature
 from ..topologytk.green import scaled_energy
-from .chiAB import _q_vector, frequencies_and_broadening
+from .chiAB import _q_vector, degenerate_tol, frequencies_and_broadening
 
 # entries of the matrix elements held at once, which bounds the memory of
 # the contraction to about 16 bytes times this
@@ -120,13 +120,14 @@ def _site_list(sites, n):
     return sites
 
 
-def _pair_factors(e1, e2, T, delta):
+def _pair_factors(e1, e2, T, delta, tol):
     """The Lindhard factor and energy difference of every pair of a state
     of energy e1 (at k) and one of energy e2 (at k+q), as
     chitk.chiAB.lindhard_pair gives them for one pair. e1 and e2 hold the
-    states in their last index, and a batch of k-points before it."""
+    states in their last index, and a batch of k-points before it. tol is
+    chitk.chiAB.degenerate_tol of the Hamiltonian."""
     from .gridchi import lindhard_factors # a step and f'=0 at T=0
-    return lindhard_factors(e1, e2, T, delta)
+    return lindhard_factors(e1, e2, T, delta, tol=tol)
 
 
 def _accumulate(out, X, fac, de, energies, delta, scale=1.):
@@ -319,13 +320,13 @@ def _bands(hk, ks, route, sites, frame=None):
     return out
 
 
-def _add_product(out, b1, b2, energies, delta, T, scale):
+def _add_product(out, b1, b2, energies, delta, T, tol, scale):
     """Add to out[w] the contraction of X = conj(u1(i)) u2(i), site by
     site, over the pairs of a state of b1 = (e1, u1) at k and a state of
     b2 = (e2, u2) at k+q, for a batch of k-points, with amplitudes of
     shape (k, state, site)"""
     (e1, u1), (e2, u2) = b1, b2
-    fac, de = _pair_factors(e1, e2, T, delta)
+    fac, de = _pair_factors(e1, e2, T, delta, tol)
     u1c = np.conj(u1)
     for sk, s1 in _pair_chunks(u1.shape[0], u1.shape[1],
                                u2.shape[1]*u1.shape[2]):
@@ -334,14 +335,14 @@ def _add_product(out, b1, b2, energies, delta, T, scale):
                     scale=scale)
 
 
-def _add_spinful(out, b1, b2, energies, delta, T, raising=False):
+def _add_spinful(out, b1, b2, energies, delta, T, tol, raising=False):
     """Add to out[w] the full (Sx,Sy,Sz) contraction over the pairs of a
     state of b1 at k and a state of b2 at k+q, for a batch of k-points,
     with amplitudes of shape (k, state, site, spin), or with raising=True
     the contraction of S^+ = Sx + i Sy alone, whose matrix element is
     conj(u_up) u_down"""
     (e1, u1), (e2, u2) = b1, b2
-    fac, de = _pair_factors(e1, e2, T, delta)
+    fac, de = _pair_factors(e1, e2, T, delta, tol)
     u1c = np.conj(u1)
     ncol = 1 if raising else 3
     for sk, s1 in _pair_chunks(u1.shape[0], u1.shape[1],
@@ -370,26 +371,27 @@ def _zeros(route, ne, m, raising=False):
     return np.zeros(shape, dtype=np.complex128)
 
 
-def _add_k(acc, route, b1, b2, energies, delta, T, raising=False):
+def _add_k(acc, route, b1, b2, energies, delta, T, tol, raising=False):
     """Add to the bubble acc of a route the pairs of the states b1 at k
     and b2 at k+q, for a batch of k-points, see _bands. With raising=True
     only chi^{+-} is built:
     twice chi^zz on the degenerate route and C^ud on the collinear one."""
     if route == _DEGENERATE:
         # two spin species, each with (1/2)^2 from the two spin operators
-        _add_product(acc, b1[0], b2[0], energies, delta, T,
+        _add_product(acc, b1[0], b2[0], energies, delta, T, tol,
                      scale=1. if raising else 0.5)
     elif route == _COLLINEAR:
         (up1, dn1), (up2, dn2) = b1, b2
         if raising: # an up state at k and a down one at k+q
-            _add_product(acc, up1, dn2, energies, delta, T, scale=1.)
+            _add_product(acc, up1, dn2, energies, delta, T, tol,
+                         scale=1.)
             return
         for c, pair in enumerate([(up1, up2), (dn1, dn2), (up1, dn2),
                                   (dn1, up2)]):
-            _add_product(acc[c], pair[0], pair[1], energies, delta, T,
+            _add_product(acc[c], pair[0], pair[1], energies, delta, T, tol,
                          scale=0.25)
     else:
-        _add_spinful(acc, b1[0], b2[0], energies, delta, T, raising)
+        _add_spinful(acc, b1[0], b2[0], energies, delta, T, tol, raising)
 
 
 def _spin_matrix(route, acc, m, frame=None):
@@ -419,13 +421,14 @@ def _bubble_at_q(h, route, q, energies, nk, delta, T, sites, raising=False,
     _frame)"""
     hk = h.get_hk_gen()
     ks = np.array(h.geometry.get_kmesh(nk=nk), dtype=np.float64)
+    tol = degenerate_tol(h)
     acc = _zeros(route, len(energies), len(sites), raising)
     step = _k_step(h)
     for i in range(0, len(ks), step):
         kb = ks[i:i+step]
         _add_k(acc, route, _bands(hk, kb, route, sites, frame),
                _bands(hk, kb + q, route, sites, frame), energies, delta, T,
-               raising)
+               tol, raising)
     acc /= len(ks)
     return acc
 
@@ -445,6 +448,7 @@ def _bubbles_on_mesh(h, route, energies, nk, delta, T, sites,
     # the mesh is k = n/N, and its point n is found from one integer
     n = np.round(ks*N).astype(int) % N
     def key(n): return (n[:, 0]*N[1] + n[:, 1])*N[2] + n[:, 2]
+    tol = degenerate_tol(h)
     index = np.empty(len(ks), dtype=int)
     index[key(n)] = np.arange(len(ks))
     step = _k_step(h)
@@ -456,7 +460,7 @@ def _bubbles_on_mesh(h, route, energies, nk, delta, T, sites,
         kq = index[key((n + n[iq]) % N)] # the point of the mesh that k+q is
         acc = _zeros(route, len(energies), len(sites), raising)
         _add_k(acc, route, bands, [(e[kq], u[kq]) for (e, u) in bands],
-               energies, delta, T, raising)
+               energies, delta, T, tol, raising)
         acc /= len(ks)
         yield q, acc
 
