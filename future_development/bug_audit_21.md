@@ -127,15 +127,15 @@ Met on the way and not repaired:
 The suite has 2377 tests, 47 more than before this sweep. It ran twice in full:
 - On a cluster node, four threads per process, on the merged code before the last corrections: 2366 pass, none fails, and
   three files are skipped for packages that are missing there.
-- On a workstation, two threads per process, on the final code: running when this was written.
+- On a workstation, two threads per process, on the final code: all of them pass. The comparison of thread counts needs four
+  threads and ran alone with six. The benchmark against wannierberri is skipped, since that package is missing.
 
 The new tests add about 2 minutes to 65 minutes of tests on the same nodes.
 
 The quick examples (`PYQULA_FULL_SUITE=1`, `2d/parallel_triton` with the local backend), the examples of the README and 110 of
 the 112 notebooks ran on the merged code before the last corrections, and the ones on Wannier functions on the final code. The other two notebooks need
-dmrgpy and more memory than the 8 GB of the run. Of the slow examples, the 145 that take less than 30 s ran too: 142 end,
-`2d/rpa_honeycomb` and `2d/rpa_triangular` ask for more threads than the two of the run, and `2d/tbg_kekule` depends on its random start, as
-on the old code. The other 33 slow ones ran only on the old code. The website builds.
+dmrgpy and more memory than the 8 GB of the run. Of the slow examples, the 145 that take less than 30 s ran too, and they end
+except `2d/tbg_kekule`, which depends on its random start, as on the old code. The other 33 slow ones ran only on the old code. The website builds.
 
 The new tests that are written for a wrong number of the old code fail there, except the one of the default mesh of the
 Chern number, whose old value is in the table of its entry. The test of the KPM loop with a narrow kernel starts from the
