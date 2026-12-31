@@ -189,19 +189,44 @@ def test_low_energy_nambu_bands_keep_the_electron_hole_symmetry():
     assert np.allclose(np.linalg.eigvalsh(hk(k)), -np.linalg.eigvalsh(hk(-k))[::-1], atol=1e-10)
 
 
-def test_nambu_wannier_functions_do_not_depend_on_the_starting_pair():
-    """The two bands around zero energy of a square superconductor, out of
-    four. The default start, the pair of orbitals 1 and 2, and the other
-    electron-hole pair reach the same minimal spread, with the exact energies
-    at the mesh points and one electron-hole operator for all the hoppings."""
-    h = _nambu_lattice(geometry.square_lattice(), 3.0)
+@pytest.mark.parametrize("lattice, onsite", [("square", 3.0), ("triangular", 4.0)])
+def test_nambu_wannier_functions_do_not_depend_on_the_starting_pair(lattice, onsite):
+    """The two bands around zero energy of a superconductor with one site,
+    out of four. The default start, the pair of orbitals 1 and 2, the same pair
+    rotated, and the other electron-hole pair reach the same minimal spread, with
+    the exact energies at the mesh points and one electron-hole operator for all
+    the hoppings.
+    On the square lattice a small overlap at the start makes the path sensitive
+    to the rounding, and on the triangular one the pair of orbitals 1 and 2
+    leads to a saddle point, 0.5581 instead of 0.5499."""
+    g = getattr(geometry, lattice + "_lattice")()
+    h = _nambu_lattice(g, onsite)
+    rotated = np.eye(4)[:, [1, 2]] @ np.array([[0.8, 0.6j], [0.6j, 0.8]])
     hw = [h.get_wannier_hamiltonian(bands=[1, 2], nk=8, cutoff=0.0, trial_vectors=t)
-          for t in (None, np.eye(4)[:, [0, 3]])]
+          for t in (None, rotated, np.eye(4)[:, [0, 3]])]
     ks = kmesh(2, nk=8)
     for h1 in hw:
         assert abs(h1.wannier_spread_total - hw[0].wannier_spread_total) < 1e-4
         assert _max_band_diff(h, h1, [1, 2], ks, dim=2) < 1e-6
         assert _electron_hole_violation(h1) < 1e-10
+
+
+def test_default_start_does_not_stop_at_a_saddle_point():
+    """The four lowest bands of a spinful kagome lattice with a higher onsite
+    energy on one site. The Wannier functions that start from the orbitals
+    have a symmetry that the minimum does not have, and from them alone the
+    spread stops at 0.7547. The default start and one from rotated orbitals
+    reach the same spread, 0.7459."""
+    h = geometry.kagome_lattice().get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange([0.1, 0.0, 0.3])
+    h.add_onsite([3.0, 0.0, 0.0])
+    rng = np.random.default_rng(1)
+    rotation = np.linalg.qr(rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4)))[0]
+    spreads = [h.get_wannier_hamiltonian(bands=[0, 3], nk=6, trial_vectors=t).wannier_spread_total
+               for t in (None, np.eye(6)[:, 2:] @ rotation)]
+    assert abs(spreads[0] - spreads[1]) < 1e-4
+    assert spreads[0] < 0.75
 
 
 def test_split_nambu_clusters_hold_both_partners():

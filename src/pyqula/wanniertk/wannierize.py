@@ -39,12 +39,11 @@ that the Wannier functions carry, ``C_wan(k) = W(k)^dagger @
 particle_hole_operator @ conj(W(-k))``, is the same matrix at every mesh
 k. The default trial vectors are pairs of orbitals, each one with its
 electron-hole partner (:func:`_default_nambu_trial_vectors`), and a gauge
-that starts from them is covariant. The plain minimization can leave the
-covariant gauges, since roundoff grows along it. When it ends outside them,
-it is finished from the closest covariant gauge with the gradient of the
-spread projected onto its covariant part (:func:`_wannierize_one_group`,
-:func:`_particle_hole_gradient_projector`, handed to the engine as
-``project_gradient``). wannierpy's own symmetry-adapted mode
+that starts from them is covariant. The free minimization can end at another
+operator or outside the covariant gauges, so it is finished from the closest
+covariant gauge with the gradient of the spread projected onto its covariant part
+(:func:`_localized_start`, and :func:`_particle_hole_gradient_projector`, handed
+to the engine as ``project_gradient``). wannierpy's own symmetry-adapted mode
 (``lsitesymmetry``/``.dmn``, ``_engine/sitesym.py``; R. Sakuma, PRB 87,
 235109 (2013)) is not used for this, since it combines eigenvectors with
 unitary matrices ``D(R,k)`` only, and the electron-hole conjugation ``C =
@@ -111,6 +110,12 @@ from ..symmetrytk import pointgroup
 # largest variation over the mesh of the electron-hole operator of a gauge that
 # counts as electron-hole covariant
 _COVARIANCE_ATOL = 1e-3
+# starts of the minimization besides the trial functions themselves, and the weight of
+# the random part in each one (:func:`_localized_start`)
+_NUM_RANDOM_STARTS = 4
+_RANDOM_WEIGHT = 1.0
+# spreads that differ by less than this fraction are the same minimum
+_SAME_SPREAD = 1e-6
 
 
 def _mp_grid(h, nk):
@@ -272,6 +277,11 @@ def _validate_eh_band_indices(band_indices, num_orbitals):
             f"symmetry (pick a band, pick its exact partner too); got {band_indices}")
 
 
+def _dagger(m):
+    """Conjugate transpose of each matrix of ``m``"""
+    return np.swapaxes(m.conj(), -1, -2)
+
+
 def _unitary_polar_factor(m):
     """Closest unitary (or isometry) to each matrix of ``m``, an array
     (...,rows,columns) with at least as many rows as columns."""
@@ -326,6 +336,89 @@ def _closest_covariant_gauge(W_k_mesh, kpt_latt, particle_hole_operator):
     W = np.moveaxis(W_k_mesh, 2, 0) # (num_kpts,num_orbitals,num_wann)
     mirrored = particle_hole_operator @ W[_negative_k_index(kpt_latt)].conj() @ p.conj().T
     return np.moveaxis(_unitary_polar_factor(W + mirrored), 0, 2), p
+
+
+def _particle_hole_steps(states, kpt_latt, particle_hole_operator, p):
+    """The projections on the gauges U(k) of the bands ``states``
+    (num_kpts,num_orbitals,num_bands) with ``C conj(W(-k)) = W(k) p`` for
+    ``W(k) = states(k) U(k)``, and on the steps between them (see
+    :func:`_particle_hole_gradient_projector`), for ``symmetricgauge.minimize``."""
+    neg_idx = _negative_k_index(kpt_latt)
+    bands = _dagger(states) @ particle_hole_operator @ states[neg_idx].conj()
+    return SimpleNamespace(
+        average_gauge=lambda U: (U + bands @ U[neg_idx].conj() @ p.conj().T) / 2,
+        average_functions=lambda X: (X + p @ X[neg_idx].conj() @ p.conj().T) / 2)
+
+
+def _randomized_trial_vectors(trial_vectors, seed, particle_hole_operator=None, p=None):
+    """The trial vectors with a random part of weight ``_RANDOM_WEIGHT``, the same
+    one for the same seed, and rotated by a random unitary among themselves. Trial
+    vectors that close under the electron-hole conjugation with the matrix p
+    (:func:`_trial_particle_hole_operator`) still do."""
+    rng = np.random.default_rng(seed)
+    def random_part(shape):
+        m = rng.normal(size=shape) + 1j * rng.normal(size=shape)
+        return _RANDOM_WEIGHT * m / np.linalg.norm(m, axis=0)
+    num_orbitals, num_wann = trial_vectors.shape
+    extra = random_part((num_orbitals, num_wann)) * np.linalg.norm(trial_vectors, axis=0)
+    if p is not None:
+        extra = (extra + particle_hole_operator @ extra.conj() @ p.conj().T) / 2
+    rotation = _unitary_polar_factor(np.eye(num_wann) + random_part((num_wann, num_wann)))
+    return (trial_vectors + extra) @ rotation
+
+
+def _localized_start(mesh, states, kpt_latt, positions, trial_vectors, num_iter, conv_tol,
+                     conv_window, particle_hole_operator=None):
+    """Gauge U(k) (num_kpts,num_bands,num_wann) of the bands ``states`` with the
+    smallest spread that is reached from the trial vectors, its centres
+    (num_wann,3), and for a Nambu Hamiltonian the operator p of the gauge,
+    ``C conj(W(-k)) = W(k) p`` (None otherwise).
+
+    Trial functions on the orbitals often have a symmetry that the functions with the
+    smallest spread do not have, such as two partners with the same centre. The
+    gradient keeps this symmetry, so a minimization from there stops at a saddle point, or
+    leaves it along a direction that only the rounding decides. An overlap
+    <w(k)|w(k+b)> close to zero does the same, since its phase, and with it the
+    spread, jumps there. So the minimization runs from the trial vectors and from
+    ``_NUM_RANDOM_STARTS`` sets with a fixed random part
+    (:func:`_randomized_trial_vectors`), each one with a line search that never
+    increases the spread (``symmetricgauge.minimize``). The smallest spread is
+    kept, and among equal ones the first.
+
+    For a Nambu Hamiltonian the trial vectors have to close under the
+    electron-hole conjugation. Each run is first free, since a fixed p can keep the
+    functions away from the minimum. It goes on from the closest covariant gauge
+    with the steps that keep p. A run whose spread is above the smallest one so far
+    is not continued, to save time."""
+    p_trial = None
+    if particle_hole_operator is not None:
+        p_trial = _trial_particle_hole_operator(trial_vectors, particle_hole_operator)
+    free = SimpleNamespace(average_gauge=lambda U: U, average_functions=lambda X: X)
+    def descend(U, centres, steps):
+        U, _, info = symmetricgauge.minimize(
+            mesh, U, steps, centres, "spread", num_iter=num_iter, conv_tol=conv_tol,
+            conv_window=conv_window)
+        return float(np.sum(info.spreads)), U, info.centres
+
+    smallest, best = np.inf, None
+    for seed in range(_NUM_RANDOM_STARTS + 1):
+        start = trial_vectors if seed == 0 else _randomized_trial_vectors(
+            trial_vectors, seed, particle_hole_operator, p_trial)
+        weight = np.abs(start) ** 2
+        centres = (weight / np.sum(weight, axis=0)).T @ positions
+        limit = smallest * (1 - _SAME_SPREAD) # an equal spread does not replace the first one
+        p = None
+        spread, U, centres = descend(_unitary_polar_factor(_dagger(states) @ start), centres, free)
+        if particle_hole_operator is not None and spread < limit:
+            W, p = _closest_covariant_gauge(
+                np.moveaxis(states @ U, 0, 2), kpt_latt, particle_hole_operator)
+            spread, U, centres = descend(
+                _dagger(states) @ np.moveaxis(W, 2, 0), centres,
+                _particle_hole_steps(states, kpt_latt, particle_hole_operator, p))
+        if spread < limit:
+            smallest, best = spread, (U, centres, p)
+        if smallest <= conv_tol: break # atomic functions, nothing is below
+    return best
 
 
 def _default_trial_vectors(hamiltonian_k, kpt_latt, band_indices, num_orbitals, num_wann):
@@ -1461,6 +1554,17 @@ def _centres_with_padded_components(h, wann_centres, W_k_mesh, real_lattice):
     return in_plane + (centroid @ padded.T) @ padded
 
 
+def _spread_mesh(kmesh, M_matrix):
+    """The b-vectors ``kmesh`` of the engine and the overlaps of the bands in the
+    shape that ``symmetricgauge`` takes"""
+    weights = np.asarray(kmesh.wb)
+    used = weights != 0. # not the directions without periodicity
+    return SimpleNamespace(
+        weights=weights[used], b=np.asarray(kmesh.bk)[:, used, 0].T,
+        neighbours=(np.asarray(kmesh.nnlist) - 1)[:, used].T,
+        overlaps=np.moveaxis(M_matrix, (2, 3), (0, 1))[used])
+
+
 def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         atom_symbols, atoms_cart, num_orbitals, num_periodic, hamiltonian_k,
         orbital_positions_frac, band_indices, trial_vectors, keywords,
@@ -1469,15 +1573,19 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
     single band group -- the inner loop body shared by the single-group
     and auto-split-into-clusters paths of :func:`get_wannier_hamiltonian`.
 
+    Without disentanglement the engine starts from the gauge of
+    :func:`_localized_start`, the smallest spread of several fixed starts around
+    the trial vectors. It starts from the trial vectors themselves when
+    it has to disentangle, and with ``num_iter=0``, which asks for the
+    starting functions.
+
     With ``particle_hole_operator`` (a Nambu Hamiltonian) ``trial_vectors``
     can be None, for the pairs of :func:`_default_nambu_trial_vectors`, and
-    the gauge has to end electron-hole covariant. The first minimization is the
-    plain one. The path that keeps the operator of the starting gauge can
-    end at a larger spread, while the plain minimization can leave it and
-    reach a covariant minimum with another operator. When it stops at a gauge
-    that is not covariant, two minimizations with the projected gradient
-    follow, one from the covariant gauge closest to that one and one from the
-    trial vectors, and the smaller spread is kept."""
+    the gauge has to end electron-hole covariant. The gauge of
+    :func:`_localized_start` is covariant, and the engine keeps it with the
+    projected gradient. Trial vectors that do not close under the conjugation go
+    to the engine as they are, and the caller refuses a result that is not
+    covariant."""
     setup_result = wannierpy.setup(
         seedname, mp_grid, kpt_latt, real_lattice, num_orbitals,
         atom_symbols, atoms_cart, win_keywords=keywords, backend="python",
@@ -1540,26 +1648,21 @@ def _wannierize_one_group(seedname, mp_grid, kpt_latt, real_lattice,
         gauge = np.einsum("omk,mnk->onk", C_bare, band_gauge(result))
         return result, gauge, caught
 
-    def is_covariant(run):
-        return _particle_hole_variation(_induced_particle_hole_operators(
-            run[1], kpt_latt, particle_hole_operator)) <= _COVARIANCE_ATOL
-
-    trial_projections = np.einsum("mok,on->mnk", projections, trial_vectors)
-    weight = np.abs(trial_vectors) ** 2
-    trial_centres = positions.T @ (weight / np.sum(weight, axis=0))
-    best = minimize(trial_projections, trial_centres)
-    if particle_hole_operator is not None and not is_covariant(best):
-        starts = [] # none if the trial vectors do not close under the conjugation
-        p = _trial_particle_hole_operator(trial_vectors, particle_hole_operator)
-        if p is not None:
-            gauge, p_closest = _closest_covariant_gauge(best[1], kpt_latt, particle_hole_operator)
-            starts = [(np.einsum("mok,onk->mnk", projections, gauge), best[0].wann_centres, p_closest),
-                      (trial_projections, trial_centres, p)]
-        runs = [minimize(A, centres, _particle_hole_gradient_projector(q, kpt_latt))
-                for A, centres, q in starts]
-        # without a covariant one the plain result stays, and the caller refuses it
-        best = min(filter(is_covariant, runs), key=lambda run: run[0].spread_total, default=best)
-    run_result, W_k_mesh, caught = best
+    trial_centres = positions.T @ (np.abs(trial_vectors) ** 2
+                                   / np.sum(np.abs(trial_vectors) ** 2, axis=0))
+    A_matrix = np.einsum("mok,on->mnk", projections, trial_vectors)
+    closed = particle_hole_operator is None or _trial_particle_hole_operator(
+        trial_vectors, particle_hole_operator) is not None
+    # a disentangling run and num_iter=0 (the starting functions) use the trial vectors
+    if closed and keywords["num_iter"] > 0 and trial_vectors.shape[1] == len(band_indices):
+        U, centres, p = _localized_start(
+            _spread_mesh(kmesh, M_matrix), np.moveaxis(C_bare, 2, 0), kpt_latt, positions,
+            trial_vectors, keywords["num_iter"], keywords["conv_tol"], keywords["conv_window"],
+            particle_hole_operator)
+        project = None if p is None else _particle_hole_gradient_projector(p, kpt_latt)
+        run_result, W_k_mesh, caught = minimize(np.moveaxis(U, 0, 2), centres.T, project)
+    else:
+        run_result, W_k_mesh, caught = minimize(A_matrix, trial_centres)
     for w in caught:
         warnings.warn(w.message)
     H_k_mesh = _bloch_hamiltonian_from_gauge(band_gauge(run_result), H_bands)
@@ -1621,11 +1724,7 @@ def _wannierize_with_symmetric_steps(h, mp_grid, kpt_latt, real_lattice, hamilto
     M_matrix, eigenvalues, C_bare, H_bands = _build_overlaps(
         hamiltonian_k, num_orbitals, kpt_latt, setup_result.nnlist, setup_result.nncell,
         dim, orbital_positions_frac, band_indices)
-    used = weights != 0. # not the directions without periodicity
-    mesh = SimpleNamespace(
-        weights=weights[used], b=np.asarray(kmesh.bk)[:, used, 0].T,
-        neighbours=(np.asarray(kmesh.nnlist) - 1)[:, used].T,
-        overlaps=np.moveaxis(M_matrix, (2, 3), (0, 1))[used])
+    mesh = _spread_mesh(kmesh, M_matrix)
     kpts, energies, states = kpt_latt.T, eigenvalues.T, np.moveaxis(C_bare, 2, 0)
 
     inside, frozen = windows(energies)
@@ -1749,6 +1848,14 @@ def get_wannier_hamiltonian(h, bands=None, nk=12,
         Hamiltonian they are picked in electron-hole pairs (see
         :func:`_default_nambu_trial_vectors`). Vectors given by hand have to
         contain the electron-hole partner of each one in that case.
+        Without disentanglement the minimization also starts from
+        ``_NUM_RANDOM_STARTS`` mixtures of these vectors with random ones,
+        with fixed seeds, and the smallest spread is kept, since the trial
+        vectors alone can lead to a saddle point (see
+        :func:`_localized_start`). The five starts cost 0.2 to 3 times a single
+        minimization with the engine, and up to 7 times when that one stops at a
+        saddle point after a few iterations. With ``num_iter=0`` the result is the one
+        of the trial vectors, orthonormalized and without any minimization.
     num_iter, conv_tol, conv_window : optional
         Maximum number of iterations of the minimization, and the relative
         change of the spread over ``conv_window`` iterations that counts as

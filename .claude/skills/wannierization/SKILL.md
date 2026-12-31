@@ -24,9 +24,19 @@ it stopped in a local minimum (spread 2.5 instead of 0.32) in a quarter of the c
 (`tests/wannier/test_default_trial_vectors.py`). Disentanglement picks from the frozen
 window instead (`_default_disentanglement_trial_vectors`), and Nambu Hamiltonians keep
 their own defaults (identity for the full manifold, otherwise the electron-hole pairs of
-orbitals whose starting gauge has the smallest spread, `_default_nambu_trial_vectors`). The
-Nambu minimization runs free first; only when its gauge is not electron-hole covariant do
-the runs with the projected gradient follow. The projections use the bare eigenvectors: an
+orbitals whose starting gauge has the smallest spread, `_default_nambu_trial_vectors`).
+
+Without disentanglement these vectors are only the first of five starts (`_localized_start`).
+They often have a symmetry that the minimum does not have, so a minimization from them alone
+stops at a saddle point (0.5581 instead of 0.5499 for a triangular superconductor, 0.7547
+instead of 0.7459 for four kagome bands), or the rounding decides where it ends. The other four
+mix them with random vectors of fixed seeds. Each start is minimized with
+`symmetricgauge.minimize`, whose line search never increases the spread, and not with the
+conjugate gradient of the engine, which goes up at the phase jumps of small overlaps and
+amplifies the rounding. The engine runs last, from the best gauge. Among equal spreads the
+first start wins, so that degenerate minima (a full manifold) keep the orbitals. A Nambu
+run is free first and then finished from the closest covariant gauge with the projected
+gradient, since a fixed electron-hole operator can keep it away from the minimum. The projections use the bare eigenvectors: an
 extra phase exp(i 2 pi k.tau) in them jumps at the zone boundary and gave spreads of 2.5
 instead of 0.31.
 

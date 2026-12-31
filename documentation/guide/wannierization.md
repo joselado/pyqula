@@ -60,8 +60,11 @@ where the valence band has most of its weight. The spreads are in units of
 the squared length of the geometry (the first-neighbor distance is 1). A
 larger gap gives a more localized Wannier function and a smaller $\Omega$.
 The minimization starts from the orbitals of the original model where the
-selected bands have most weight, so the same call always gives the same
-result; `trial_vectors=` sets another starting point.
+selected bands have most weight; `trial_vectors=` sets another starting point.
+From these orbitals alone it can stop at functions that are too symmetric, whose
+spread is not the smallest one. So it also starts from four mixtures of them with
+fixed random functions of the cell, and the smallest $\Omega$ is kept. The
+same call always gives the same result.
 
 The bands of `hwan` can be compared with those of the original model:
 

@@ -206,23 +206,33 @@ def test_kpm_loop_holds_the_charge_with_a_narrow_kernel():
     previous Hamiltonian. A charge error moves the Hartree potential, a
     level degenerate at the Fermi energy then crosses that old Fermi
     level, and the count jumps by the level. On a 6-site ring with V1=0.5
-    and 2.5 electrons, 1.5 of them in the twofold level, this cycled at
-    npol=800, a kernel width of 6e-3: the density matrix held 2.99994
-    electrons after 300 iterations and the loop raised. The loop now moves
-    every density matrix to the Fermi level of its own Hamiltonian, to
-    first order from the derivative of the same expansion, and with one
-    more recursion when the Hamiltonian moved by more than the kernel
-    width. So it converges, in 34 iterations, its density matrix holds the
-    charge, and so does the Hamiltonian it returns"""
+    and 2.5 electrons, 1.5 of them in the twofold level, a loop that only
+    follows the old Fermi level cycles at npol=800, a kernel width of
+    6e-3: the density matrix holds 2.99994 electrons. The loop moves every
+    density matrix to the Fermi level of its own Hamiltonian, to first
+    order from the derivative of the same expansion, and with one more
+    recursion when the Hamiltonian moved by more than the kernel width. So
+    its density matrix holds the charge, and so does the Hamiltonian it
+    returns.
+
+    The ground state is a charge density wave of period three, which
+    splits the level. Its phase costs almost no energy: a maximum on a
+    site is only 1.4e-5 below a minimum on a site. A loop that starts
+    without any field sits on the uniform state, where the rounding picks
+    the phase, and a phase between the two relaxes by 1e-3 per iteration.
+    So the loop starts from a wave with its maximum on a site, and it has
+    to reach the energy of the exact loop"""
     from pyqula import meanfield
     h = geometry.chain().get_supercell(6).get_hamiltonian(has_spin=False)
-    scf = meanfield.Vinteraction_kpm(h, V1=0.5, filling=2.5/6, nk=1,
-            npol=800, mix=0.5, tol=1e-5, maxiter=300, verbose=0, write=False,
-            mf={(0, 0, 0): np.zeros((6, 6), dtype=np.complex128)},
-            load_mf=False)
+    wave = np.diag([0.1, 0., 0., 0.1, 0., 0.]).astype(np.complex128)
+    kwargs = dict(V1=0.5, filling=2.5/6, nk=1, mix=0.5, tol=1e-5,
+            maxiter=300, verbose=0, write=False, load_mf=False)
+    scf = meanfield.Vinteraction_kpm(h, npol=800, mf={(0, 0, 0): wave}, **kwargs)
     assert abs(np.trace(scf.dm[(0, 0, 0)]).real - 2.5) < 1e-6
     charge = np.trace(scf.hamiltonian.get_density_matrix(nk=1)).real
     assert abs(charge - 2.5) < 1e-6, charge
+    exact = meanfield.Vinteraction(h, mf={(0, 0, 0): wave}, **kwargs)
+    assert abs(scf.total_energy - exact.total_energy) < 1e-6
 
 
 def test_sparse_kpm_loop_returns_the_hamiltonian_of_its_charge(monkeypatch):

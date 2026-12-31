@@ -80,16 +80,21 @@ def test_time_reversal_operation():
     assert sum(c.antiunitary for c in group) == 6
 
 
-def test_trivial_pair_obeys_the_group_at_the_spread_of_the_free_minimum():
-    """In the trivial phase the most localized functions are symmetric, so the
-    constrained minimizer and the free one of the engine reach the same spread"""
+def test_trivial_pair_obeys_the_group_at_a_stationary_point_of_the_free_spread(monkeypatch):
+    """In the trivial phase the symmetric functions are a stationary point of the
+    free spread, so the engine reaches the same spread when it starts from the
+    symmetric orbitals only. The free minimum is a bit lower, without the
+    symmetry (0.8442 instead of 0.8448)"""
     h = kane_mele(0.5)
     ops = c3v(hexagon(h)) + [THETA]
     hw = h.get_wannier_hamiltonian(bands=[0, 1], nk=6, symmetries=ops,
                                    symmetric_functions=True)
     free = h.get_wannier_hamiltonian(bands=[0, 1], nk=6)
+    monkeypatch.setattr(wz, "_NUM_RANDOM_STARTS", 0)
+    stationary = h.get_wannier_hamiltonian(bands=[0, 1], nk=6)
     assert hw.wannier_converged
-    assert abs(hw.wannier_spread_total - free.wannier_spread_total) < 1e-6
+    assert abs(hw.wannier_spread_total - stationary.wannier_spread_total) < 1e-6
+    assert 0 < hw.wannier_spread_total - free.wannier_spread_total < 1e-2
     def D(c, image): # the spin rotation, and the cell to which the site goes
         spin = c.apply(np.zeros(3), np.eye(4))[2:, 2:] # without phases at Gamma
         return spin * np.exp(-2j * np.pi * np.dot(image[:2], c.shift[1]))
