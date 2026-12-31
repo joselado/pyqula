@@ -1608,7 +1608,7 @@ class Hamiltonian():
             for name in ("tx","ty","txy","txmy"):
                 if hasattr(self,name): delattr(self,name)
     def get_no_multicell(self):
-        """Return a multicell Hamiltonian"""
+        """Return the Hamiltonian in the non-multicell form"""
         h1 = multicell.turn_no_multicell(self)
         if not self.is_multicell or self.dimensionality>2: return h1 # as is
         # the hoppings h1 stands for against those of self, without
@@ -1616,7 +1616,9 @@ class Hamiltonian():
         # dimension 2560 that round trip took 0.9 s, in copies
         diff = multicell.no_multicell_mismatch(self,h1)
         from .htk.kchain import energy_scale
-        if diff>1e-6*energy_scale(self):
+        from .multihopping import _max_abs
+        # the second term is the rounding, for a cell without hoppings
+        if diff>1e-6*energy_scale(self)+1e-12*_max_abs(self.intra):
             raise ValueError("this Hamiltonian cannot be written in the "
                     "non-multicell form: it couples cells beyond first "
                     "neighbors, or a hopping is not the dagger of the one "

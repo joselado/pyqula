@@ -173,7 +173,7 @@ run	2.5	2d/bilayer_inplane_bfield
 run	1.8	2d/bott_index	
 run	2.0	2d/bulk2ribbon	
 smoke	1.2	2d/chern	
-slow	30.0	2d/chern_density	over the timeout of the measurement
+run	1.0	2d/chern_density	
 slow	8.4	2d/chern_qtci	
 run	1.3	2d/chiral_dwave	
 run	1.6	2d/chiral_triangular	

@@ -144,7 +144,7 @@ def require_every_bond(g,what,near=(0.8,1.2)):
   term on the bonds of length 1 would leave out the other ones: the Haldane
   gap of a honeycomb lattice strained by 0.6 percent is zero.
 
-  Every built-in lattice has its second neighbors beyond sqrt(2), so a
+  Every built-in lattice has its second neighbors at sqrt(2) or beyond, so a
   distance inside near is a first-neighbor bond of another length. Only the
   bonds of the same site are compared, so that two layers with different
   bond lengths pass.
@@ -283,10 +283,11 @@ def require_staggering(h,what):
   """Raise unless the geometry of h is labeled with two sublattices, whose
   labels are the sign tau_i=+-1 that the term or operator what follows.
   With three or more the label is an index 0,1,2,..., and a term that takes
-  it as a weight is not the one asked for"""
+  it as a weight is not the one asked for. Labels with a negative one are
+  signs written by hand, and they are accepted for any number"""
   require_sublattice(h,what)
   n = h.geometry.sublattice_number
-  if n!=2:
+  if n!=2 and not np.any(np.array(h.geometry.sublattice)<0):
       raise ValueError(str(what)+" follows the sign tau_i=+-1 of two "
         "sublattices, and this geometry has "+str(n)+", labeled by an index "
         "0,1,2,... instead of a sign")

@@ -517,8 +517,11 @@ def mesh_chern(h,dk=-1,nk=None,delta=None,mode="Wilson",
     count of electrons (kpointstk.kmesh.filling_nk), 150 for a cell of two
     sites, since each point is there inside or outside of the Fermi line and
     the sum converges slowly. With this mesh the value of a Haldane model and
-    of a Rashba ferromagnet is 1 to 10 percent too small, and the error goes
-    slowly down with nk. The curvature has every orbital at the origin of its
+    of a Rashba ferromagnet is 1 to 10 percent too small in the primitive
+    cell, and the error goes slowly down with nk. A supercell gets fewer
+    k-points and a larger error, 40 percent in a 3x3 cell and 70 percent in a
+    5x5 cell of the Haldane model, where mode="Green" on the same mesh is
+    within 1 percent. The curvature has every orbital at the origin of its
     cell. For a filled band this changes nothing, but in a metal with several
     sites per cell and a low symmetry the converged number depends on
     the cell each site is in, and it is not the Hall conductivity.

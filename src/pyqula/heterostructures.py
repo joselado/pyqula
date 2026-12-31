@@ -110,6 +110,7 @@ class Heterostructure():
             raise ValueError("replace_center needs two junctions of the same "
                 "dimensionality, and they have "+str(self.dimensionality)
                 +" and "+str(ht_replacement.dimensionality))
+        self.heff = None # it was the one of the old center
         if self.dimensionality==2: # the slices are built at each momentum
             for name in ("Hl","Hr"):
                 h1,h2 = [getattr(ht,name) for ht in (self,ht_replacement)]

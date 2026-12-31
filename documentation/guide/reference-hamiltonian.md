@@ -2151,6 +2151,8 @@ its Chern number, projected on that layer, also next to a decoupled layer
 without a gap. In a
 metal it returns a number that is not quantized. With the default mesh this
 number is 1 to 10% too small for a Haldane model and for a Rashba ferromagnet.
+In a supercell the error is larger, 40% in a 3x3 cell, and `mode="Green"` gives
+it within 1% there.
 In a metal with several sites per cell and a low symmetry it also depends on
 the choice of the cell, for any mesh. For the Hall conductivity of a metal use
 `h.get_anomalous_hall_conductivity()`.
