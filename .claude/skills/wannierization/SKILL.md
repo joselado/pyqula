@@ -33,8 +33,12 @@ instead of 0.7459 for four kagome bands), or the rounding decides where it ends.
 mix them with random vectors of fixed seeds. Each start is minimized with
 `symmetricgauge.minimize`, whose line search never increases the spread, and not with the
 conjugate gradient of the engine, which goes up at the phase jumps of small overlaps and
-amplifies the rounding. The engine runs last, from the best gauge. Among equal spreads the
-first start wins, so that degenerate minima (a full manifold) keep the orbitals. A Nambu
+amplifies the rounding. The line search can also stop at such a jump, where the engine passes
+over it, so no route is always the lowest (in random models each of them loses in some percent of
+the calls). `_wannierize_one_group` therefore compares three candidates: the engine from
+the trial vectors, the engine from the best gauge, and this gauge itself, since the engine can end above its
+start. Do not leave one out. Among equal spreads the first wins, so that degenerate minima (a full
+manifold) keep the orbitals. A Nambu
 run is free first and then finished from the closest covariant gauge with the projected
 gradient, since a fixed electron-hole operator can keep it away from the minimum. The projections use the bare eigenvectors: an
 extra phase exp(i 2 pi k.tau) in them jumps at the zone boundary and gave spreads of 2.5

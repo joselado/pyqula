@@ -2844,8 +2844,8 @@ Optional arguments:
   orbitals from which the minimization starts, by default the orbitals of the
   model where the bands have most weight. It also starts from four mixtures of
   them with fixed random functions, and the smallest spread is kept
-- num_iter=None: maximum number of iterations of the minimization; if it does
-  not converge, a warning is printed. `None` is 200, and 1000 with
+- num_iter=None: maximum number of iterations of each minimization, one per
+  starting point; if it does not converge, a warning is printed. `None` is 200, and 1000 with
   `symmetric_functions=True` or `functional="quartic"`
 - auto_split_clusters=False: `True` also Wannierizes each group of bands
   separated by a gap alone, and keeps this result if its energies between the

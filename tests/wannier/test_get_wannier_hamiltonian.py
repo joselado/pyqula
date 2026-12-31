@@ -229,6 +229,21 @@ def test_default_start_does_not_stop_at_a_saddle_point():
     assert spreads[0] < 0.75
 
 
+def test_spread_is_not_above_the_one_from_the_trial_vectors_alone():
+    """A triangular superconductor whose lowest band pair has almost no gap to
+    the others, on a coarse mesh. The five starts stop where the phase of a small
+    overlap jumps, at a spread of 0.8 or more, and the engine goes up from there.
+    From the trial vectors alone the engine reaches 0.57, and this one is returned."""
+    h = geometry.triangular_lattice().get_hamiltonian()
+    h.add_onsite(-1.47)
+    h.add_rashba(0.38)
+    h.add_exchange([-0.83, 0.40, -0.98])
+    h.add_swave(0.73)
+    h1 = h.get_wannier_hamiltonian(bands=[1, 2], nk=6, cutoff=0.0)
+    assert h1.wannier_spread_total < 0.6
+    assert _electron_hole_violation(h1) < 1e-10
+
+
 def test_split_nambu_clusters_hold_both_partners():
     """auto_split_clusters on a superconductor: every cluster holds the bands
     at E and their partners at -E, so the recombined Hamiltonian is electron-hole

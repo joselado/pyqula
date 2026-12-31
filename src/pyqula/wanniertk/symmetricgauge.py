@@ -585,9 +585,10 @@ def minimize(mesh, U, action, centres, functional, free=None, num_iter=1000,
 
     It is converged when the gradient, in units of the curvature of the
     functional, is below 1e-7, or when the functional changes by less than
-    ``conv_tol`` of its value over ``conv_window`` steps. A line search that
+    ``conv_tol`` of its value over ``conv_window`` steps (5 for a value below 1). A line search that
     ends with a predicted decrease below the rounding of the functional is
     converged too."""
+    if conv_window < 1: conv_window = 5 # as the Wannier90 engine
     num_k, num_bands, num_wann = U.shape
     size = num_k * num_wann ** 2
 
