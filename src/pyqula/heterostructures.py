@@ -112,12 +112,14 @@ class Heterostructure():
                 +" and "+str(ht_replacement.dimensionality))
         if self.dimensionality==2: # the slices are built at each momentum
             for name in ("Hl","Hr"):
-                n1,n2 = [getattr(ht,name).intra.shape[0]
-                        for ht in (self,ht_replacement)]
-                if n1!=n2: raise ValueError("replace_center needs leads with "
-                    "cells of the same dimension in the two junctions, and "
-                    "those of "+name+" are "+str(n1)+" and "+str(n2))
-            self.central_hamiltonians = ht_replacement.central_hamiltonians
+                h1,h2 = [getattr(ht,name) for ht in (self,ht_replacement)]
+                if (h1.intra.shape!=h2.intra.shape or np.linalg.norm(
+                        h1.geometry.a1-h2.geometry.a1)>1e-6):
+                    raise ValueError("replace_center needs leads with the "
+                        "same unit cell in the two junctions, and those of "
+                        +name+" differ")
+            self.central_hamiltonians = [h.copy()
+                    for h in ht_replacement.central_hamiltonians]
             # the coupling between the central cells belongs to the center
             new = ht_replacement.build_kwargs
             kwargs = {n:v for (n,v) in self.build_kwargs.items()
