@@ -141,7 +141,8 @@ Return the filling, the fraction of the states below zero energy,
 
 $$\nu = \frac{1}{N N_k}\sum_{n,\mathbf k}\Theta(-\epsilon_n(\mathbf k)),$$
 
-with $N$ the number of states per unit cell. Half filling is 0.5. Use
+with $N$ the number of states per unit cell. A state exactly at zero energy
+counts one half. Half filling is 0.5. Use
 `h.set_filling(nu)` to fix a filling, and this method to check it (see
 [Building a Hamiltonian](hamiltonian.md)). A level that `h.set_filling()` or
 a mean-field calculation left partly filled keeps its occupation, so a
@@ -164,7 +165,10 @@ without a gap can have a level at zero energy, and this level is filled in part.
 Optional arguments:
 
 - nk: k-points per direction, by default the ones of the mean-field
-  calculation or of `h.set_filling()`, and 10 without them
+  calculation or of `h.set_filling()`. Without them it depends on the size of
+  the cell: 300 for a chain or a square lattice with one orbital per site, 150
+  for a honeycomb lattice, and at least 10 for a large cell. It is the same
+  default as in `h.set_filling()`
 
 ## h.get_total_energy()
 Return the total energy of the occupied states,
@@ -201,7 +205,8 @@ same k-points are a mesh with `nk` divided by $n$ along that direction.
 Optional arguments:
 
 - nk: k-points per direction, by default the ones of the mean-field
-  calculation or of `h.set_filling()`, and 10 without them
+  calculation or of `h.set_filling()`, and the ones of `h.get_filling()`
+  without them
 - kp: a list of k-points, in units of the reciprocal lattice vectors. The
   energy is then the mean over them, and `nk` is not used
 - fermi=0.0: the Fermi energy $\epsilon_F$. Not accepted for a Nambu
@@ -238,7 +243,8 @@ that state and after `h.setup_nambu_spinor()`.
 Optional arguments:
 
 - nk: k-points per direction, by default the ones of the mean-field
-  calculation or of `h.set_filling()`, and 10 without them
+  calculation or of `h.set_filling()`, and the ones of `h.get_filling()`
+  without them
 
 ## h.get_ipr()
 Return the inverse participation ratio of every eigenstate,
@@ -306,7 +312,8 @@ use `np.abs(h.get_vev("spair"))` for a map of the pairing.
 Optional arguments:
 
 - nk: k-points per direction, by default the ones of the mean-field
-  calculation, and 30 without one, also after `h.set_filling()`
+  calculation. Without one, also after `h.set_filling()`, it is the one of
+  `h.get_filling()`, and at least 30
 
 ## h.get_magnetization()
 The magnetization of each site, as an `(nsites,3)` array. There are two
@@ -514,7 +521,8 @@ lattice, with a period of three bonds. It couples the two Dirac points,
 which are folded to $\Gamma$, and opens a gap. `add_kekule(t)` takes the
 amplitude of the modulation. `add_chiral_kekule(t1=...,t2=...)` adds the
 chiral version, with two independent amplitudes. The layer can be buckled, with
-the two sublattices at different heights, up to 0.4 bond lengths.
+the two sublattices at different heights, up to 0.4 bond lengths. A lattice
+with no hexagons raises an error.
 
 ## h.add_valley_exchange()
 Add a valley exchange field $\vec v\cdot\vec\tau$, with
@@ -1049,8 +1057,9 @@ Optional arguments:
 - T=None: temperature, by default equal to `delta`
 - kernel="jackson": `"jackson"`, a Gaussian line, or `"lorentz"`, a
   Lorentzian line
-- ntries=10, trace="stochastic", seed=None: the random vectors, or
-  `trace="exact"` for every basis vector
+- ntries=10, trace=None, seed=None: the random vectors, or
+  `trace="exact"` for every basis vector, the default for a system with at
+  most `ntries` orbitals
 - return_error=False: also return the statistical error
 
 Returns `(energies,chi)`, with `chi` complex of shape `(nw,)`. Nambu
@@ -1749,9 +1758,10 @@ magnetization. Returns `(energies,values)`. See
 
 Optional arguments:
 
-- nk=20: k-points per direction
 - energies: the energies (by default 400 points from -3 to 3)
-- delta=None: broadening, by default $0.01\,t$ with $t$ the largest hopping
+- delta=None: broadening, by default $0.05\,t$ with $t$ the largest hopping,
+  or the one that the k-mesh resolves when you give `nk`
+- nk=None: k-points per direction, by default as many as the broadening needs
 - tol=1e-7: largest spin-mixing matrix element accepted; above it the
   method raises an error, since the spin splitting is not defined with
   spin-orbit coupling or non-collinear order
@@ -2480,8 +2490,9 @@ Optional arguments:
   part, `"bastin"` only. The longitudinal part does not depend on it, and a
   clean metal gives the Drude value $D/\delta$ in both modes. For the Lorentz
   kernel `lorentz_lambda`, 3 by default, has to be at least 1.705
-- ntries=10, trace="stochastic", seed=None: the random vectors, or
-  `trace="exact"` for every basis vector
+- ntries=10, trace=None, seed=None: the random vectors, or
+  `trace="exact"` for every basis vector, the default for a system with at
+  most `ntries` orbitals
 - component=None: for example `"xy"` to return only that component;
   `"singleshot"` gives only `"xx"`, `"yy"` and `"zz"`
 - return_error=False: also return the statistical error
@@ -2524,8 +2535,8 @@ selects the band modes or `"kpm"`. Returns `(energies,epsilon)`, with
 ## h.get_orbital_magnetization()
 Compute the total orbital magnetization of a finite flake,
 $M_z={\rm Tr}[f(H)\,m_z]$ with $m_z=-\frac{1}{2}(\mathbf r\times\mathbf v)_z$,
-for electrons, from a Chebyshev expansion at a cost linear in the number of
-sites. In the bulk gap of a Chern insulator $dM_z/dE_F=CA/(2\pi)$, with $A$
+for electrons, from the eigenstates or from a Chebyshev expansion, whose cost
+is linear in the number of sites. In the bulk gap of a Chern insulator $dM_z/dE_F=CA/(2\pi)$, with $A$
 the area of the flake. See
 [Orbital magnetization of a flake](real-space-topology.md#orbital-magnetization-of-a-flake).
 
@@ -2533,11 +2544,14 @@ Optional arguments:
 
 - fermi=0.: the Fermi level, or an array of them
 - T=0.: temperature
-- mode="kpm": `"kpm"` or `"ED"`, the eigenstates of a small flake
+- mode=None: `"ED"`, the eigenstates, or `"kpm"`, the Chebyshev expansion. By
+  default `"ED"` up to 3000 orbitals, and `"kpm"` above or when a keyword of
+  the expansion is given
 - delta=None: the resolution of the expansion, well below the gap and $T$. By
   default 0.01 times the largest hopping
-- ntries=10, trace="stochastic", seed=None: the random vectors, or
-  `trace="exact"` for every basis vector
+- ntries=10, trace=None, seed=None: the random vectors, or
+  `trace="exact"` for every basis vector, the default for a system with at
+  most `ntries` orbitals
 - volume=None: divide by this volume, for example the area; by default the
   total moment
 - return_error=False: also return the statistical error

@@ -423,8 +423,10 @@ def dos_kpm(h,scale=None,ewindow=4.0,ne=10000,
   larger (kpmtk.bandwidth.default_scale). A given scale is raised to twice
   the largest energy asked for when it is smaller
 
-  The other keywords are ntries, the number of random vectors, frand, their
-  generator, kernel, and kpm_prec and gpu_batch_size of the moments"""
+  The other keywords are ntries, the number of random vectors (20 by
+  default), frand, their generator, kernel, and kpm_prec and gpu_batch_size
+  of the moments. A cell of at most ntries orbitals gets the exact trace,
+  so only the random k-points leave a noise in its DOS"""
   info = verbose # print the progress
   write = filewrite.resolve(write,True) # the call, else the global switch
   if "npol" in kwargs: # it would reach kpm.pdos a second time
@@ -494,7 +496,9 @@ def dos_kpm(h,scale=None,ewindow=4.0,ne=10000,
         y = 0.*y
         if write: np.savetxt("DOS.OUT",np.array([x,y]).T) # save in file
         return (x,y)
-      if maxabs(op - op@op)<=1e-4*size: # a projector
+      exact = h.intra.shape[0]<=kwargs.get("ntries",20) \
+              and kwargs.get("frand") is None # see kpm.random_trace
+      if maxabs(op - op@op)<=1e-4*size and not exact: # a projector
         weight["P"] = op
         # op can be a scipy.sparse matrix as well as a dense ndarray:
         # .diagonal().sum() works for both, np.trace does not

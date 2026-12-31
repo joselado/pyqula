@@ -145,6 +145,24 @@ def kekule_positions(r):
     return out
 
 
+def _require_hexagon_bonds(r1,r2,cs):
+    """Raise unless a first-neighbor bond between the sites r1 of the cell
+    and r2 of the crystal lies on a hexagon of the registry cs. The centers
+    are the midpoints of two sites at distance 2, which a square lattice has
+    too, so cs is not empty there"""
+    from scipy.spatial import cKDTree
+    r1,r2 = np.asarray(r1),np.asarray(r2)
+    if len(cs)>0:
+        near = cKDTree(r1).query_ball_tree(cKDTree(r2),np.sqrt(1.01))
+        ii = np.repeat(np.arange(len(r1)),[len(x) for x in near])
+        jj = np.array([j for x in near for j in x],dtype=int)
+        kept,_ = _registry_centers(r1[ii],r2[jj],_registry_tree(cs))
+        if np.any(kept): return
+    raise ValueError("a Kekule coupling lives on the hexagons of first "
+            "neighbors of a honeycomb-like lattice, and no bond of this "
+            "geometry is on one")
+
+
 def periodic_kekule_positions(g,rcut=6.):
     """The centers of kekule_positions for the geometry g, around every site
     of its cell. They are looked for in every cell with a site closer than
@@ -155,11 +173,15 @@ def periodic_kekule_positions(g,rcut=6.):
     from scipy.spatial import cKDTree
     from .specialhopping import cells_within
     first = kekule_positions(g.multireplicas(2))
-    if g.dimensionality==0 or len(first)==0: return first
+    if g.dimensionality==0:
+        _require_hexagon_bonds(g.r,g.r,first)
+        return first
     cells = set(cells_within(g,rcut))
     cells |= set(tuple(int(x) for x in d) for d in g.neighbor_directions(2))
     r = np.concatenate([g.replicas(d=d) for d in sorted(cells)])
     cs = _fast_remove_duplicated(hexagon_centers(r))
+    if len(first)==0 and len(cs)>0: # too narrow a strip, take the closest one
+        first = cs[[np.argmin(np.sum((cs-np.mean(g.r,axis=0))**2,axis=1))]]
     layer = _layer_index(cs)
     out = []
     for il in np.unique(layer):
@@ -168,7 +190,9 @@ def periodic_kekule_positions(g,rcut=6.):
         found = np.flatnonzero(np.isfinite(dist)) # those in this layer
         if len(found)==0: continue # a layer too far from the cell
         out.append(retain(csi,d=3.0,start_index=j[found[0]]))
-    return np.concatenate(out)
+    out = np.concatenate(out) if len(out)>0 else np.zeros((0,3))
+    _require_hexagon_bonds(g.r,r,out)
+    return out
 
 
 def _registry_tree(cs):
@@ -224,7 +248,10 @@ def kekule_function(r,t=1.,centers=None):
     Returns a function that will compute Kekule hoppings, on the hexagons
     with the given centers, by default those of kekule_positions(r)
     """
-    cs = kekule_positions(r) if centers is None else centers
+    if centers is None:
+        cs = kekule_positions(r)
+        _require_hexagon_bonds(r,r,cs)
+    else: cs = centers
     regtree = _registry_tree(cs)
     ## Define a function to only have hoppings in the hexagon
     ## t can be a number, a function of the bond midpoint t(rmid), or a

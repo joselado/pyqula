@@ -745,8 +745,8 @@ Optional arguments:
 
 - operator=None: a name such as `"sz"`, or a matrix of the supercell
 - nk=None: k-mesh of the ultracell, one number or one per direction; `None`
-  takes the one of the mean field that gave the state, and 30 without one,
-  as `h.get_vev()`
+  takes the one of the mean field that gave the state, and without one the
+  default of `h.get_vev()` of the supercell
 
 Returns an array over the sites of the supercell. With Nambu an electron
 counts once, as in `h.get_vev()`, and `operator="spair"` gives the complex s-wave

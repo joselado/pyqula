@@ -390,8 +390,11 @@ h.set_filling(0.7) # enforce a filling
 a k-mesh of `nk` points per direction, and then adds the onsite energy
 $-E_F$. After this, the Fermi energy is at zero, and every observable is
 computed at the filling you asked for. For a metal the k-mesh matters,
-because the filling changes continuously with $E_F$. For an insulator any
-$E_F$ inside the gap gives the same filling. On a finite island, or on a
+because the filling changes continuously with $E_F$. By default the mesh is
+finer for a smaller cell, with `nk=300` for a chain and at least `nk=10` for a
+large supercell, so for a large cell compare two values of `nk`. After a
+mean-field calculation it is the mesh of that calculation. For an
+insulator any $E_F$ inside the gap gives the same filling. On a finite island, or on a
 coarse k-mesh, the filling times the number of states may not be a whole
 number, for example 0.3 of the 12 states of a small island, 3.6 electrons.
 Then $E_F$ sits on the level that holds the fraction, and the observables

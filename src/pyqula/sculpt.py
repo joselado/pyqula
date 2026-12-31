@@ -309,25 +309,6 @@ def reciprocal(v1,v2,v3=np.array([0.,0.,1.])):
 
 
 
-def build_ribbon(g,n):
-  """ Return a geometry of a ribbon based on this cell"""
-  if g.dimensionality!=2: # if it is not two dimensional
-    raise ValueError("build_ribbon needs a 2d geometry")
-  angle = sculpt.get_angle(g.a1,g.a2)/np.pi*180 # get the angle
-  if np.abs(angle-90)<1.: # if it is square
-    gout = g.copy() # copy geometry
-    gout.dimensionality = 1
-    rs = []
-    for ir in g.r:
-      for i in range(n):
-        rs.append(ir+g.a1*i) # append position
-    gout.r = rs
-    gout.r2xyz() # update
-    raise NotImplementedError("build_ribbon is only implemented for a square "
-            "unit cell")
-    return gout
-
-
 def cells_to_cover(g,x,y):
   """Smallest n for which a block of n unit cells along each lattice vector
   of g, centered at the origin, holds every site of the infinite lattice in

@@ -339,9 +339,10 @@ def select_bands(ek,nv=None,nc=None,occupations=None):
         raise ValueError("no occupied (or no empty) bands at the Fermi "
             "energy, so there are no electron-hole pairs to build")
     gap = np.min(ek[:,nocc]) - np.max(ek[:,nocc-1]) # indirect gap
-    if gap<=0.:
-        raise ValueError("the reference Hamiltonian is not gapped "
-            "(indirect gap %g <= 0), BSE needs a gapped reference"%gap)
+    if gap<=1e-10*np.max(np.abs(ek)): # closed, up to rounding
+        raise ValueError("the reference Hamiltonian is not gapped on this "
+            "mesh (indirect gap %g), and the electron-hole pairs need a gap"
+            %gap)
     vb = list(range(nocc)) # all valence bands
     cb = list(range(nocc,norb)) # all conduction bands
     if any(n is not None and n<1 for n in (nv,nc)):

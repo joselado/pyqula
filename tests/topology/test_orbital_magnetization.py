@@ -59,7 +59,9 @@ def test_streda_slope_is_the_chern_number(t2,tmp_path,monkeypatch):
     for n in [7,10]:
         h = _flake(n,t2)
         area = len(h.geometry.r)*3.*np.sqrt(3.)/4. # area per site
-        m = h.get_orbital_magnetization(fermi=efs,T=0.02,mode="ED")
+        m = h.get_orbital_magnetization(fermi=efs,T=0.02)
+        # electrons and holes are symmetric, so the moment is odd in E_F
+        assert np.max(np.abs(m+m[::-1])) < 1e-6*np.max(np.abs(m))
         ratios.append(np.polyfit(efs,m,1)[0]/(c*area/(2.*np.pi)))
     assert 0.85 < ratios[0] < ratios[1] < 1.
 

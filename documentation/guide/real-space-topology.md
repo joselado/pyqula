@@ -386,9 +386,13 @@ The keywords are:
 - delta=None: the resolution of the Chebyshev expansion, by default 0.01 times
   the largest hopping. The Fermi step is smoothed over about `delta`, so it has
   to be well below the gap and $T$.
-- ntries=10, trace="stochastic": the random vectors of the trace, or
-  `trace="exact"`, every basis vector, for a flake of a few thousand sites.
-- mode="kpm": or `"ED"`, the eigenstates, for a small flake.
+- ntries=None, trace=None: the number of random vectors of the trace, 10 by default. Use
+  `trace="exact"`, every basis vector, for a flake of a few thousand sites. It
+  is the default for a flake of at most `ntries` orbitals.
+- mode=None: `"ED"`, the eigenstates, or `"kpm"`, the Chebyshev expansion. The
+  default is `"ED"` for a flake of at most 3000 orbitals, and `"kpm"` for a
+  larger flake or when you give one of the keywords of the expansion, `delta`,
+  `ntries`, `trace`, `seed` or `scale`.
 - volume=None: divide by a volume, for example the area, to get the moment
   per unit area. By default it is the total moment.
 
@@ -396,7 +400,8 @@ The random vectors converge slowly for this quantity. The operator $m_z$
 grows with the distance to the center of the flake, so one vector has an
 error of the order of the moment itself, at any size. For $1\%$ you need
 roughly $10^4$ vectors, and the slope in the gap needs about ten times
-fewer. For a flake of a few thousand sites `trace="exact"` is cheaper.
+fewer. For a flake of a few thousand sites `trace="exact"` is cheaper. You see
+a warning when the statistical error is larger than $10\%$.
 
 ### Where local markers are useful
 

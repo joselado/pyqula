@@ -35,12 +35,15 @@ def average_spin_splitting(h,nk=20,tol=algebra.error):
 
 
 
-def spin_splitting_density(h,nk=20,energies=None,delta=None,tol=algebra.error):
+def spin_splitting_density(h,nk=None,energies=None,delta=None,tol=algebra.error):
     """Energy-resolved spin splitting as a smooth density: every band pair
     contributes its squared splitting (e_up - e_dn)^2, broadened by a
-    unit-area Lorentzian of width delta, by default 0.01 times the largest
-    hopping, at its mean energy, averaged over the Brillouin zone. Its
-    integral over energy is therefore the squared splitting summed over bands and averaged over k. calculate_dos returns
+    unit-area Lorentzian of width delta at its mean energy, averaged over
+    the Brillouin zone. The mesh nk and delta follow from each other as in
+    the density of states (kpointstk.broadening.mesh_and_delta): without
+    both, delta is 0.05 times the largest hopping, on the mesh that
+    resolves it. Its integral over energy is therefore the squared splitting
+    summed over bands and averaged over k. calculate_dos returns
     pi times a sum of unit-area Lorentzians, so it is divided by pi here, as
     every density of states in the package is.
 
@@ -50,23 +53,26 @@ def spin_splitting_density(h,nk=20,energies=None,delta=None,tol=algebra.error):
     is a lower bound of the one of the primitive cell."""
     if energies is None: energies = np.linspace(-3.0,3.0,400)
     check_collinear(h,tol=tol) # refuse rather than return a wrong number
-    from ..topologytk.green import scaled_energy
-    if delta is None: delta = scaled_energy(h,1e-2)
+    from ..kpointstk.broadening import mesh_and_delta
+    nk,delta = mesh_and_delta(h,nk=nk,delta=delta)
     hup = h.copy() ; hup.remove_spin(channel="up")
     hdn = h.copy() ; hdn.remove_spin(channel="dn")
-    hkup = hup.get_hk_gen() # get generator
-    hkdn = hdn.get_hk_gen() # get generator
-    from ..klist import kmesh
-    ks = kmesh(h.geometry.dimensionality,nk=nk)
+    hkup = hup.get_dense().get_hk_gen() # get generator
+    hkdn = hdn.get_dense().get_hk_gen() # get generator
     from ..dos import calculate_dos
-    def am(k):
+    from ..htk.eigenvectors import peigvalsh_bloch
+    from ..kpointstk.kmesh import kpoint_pieces
+    out,nkp = 0.,0
+    for ks in kpoint_pieces(h,nk=nk):
         # sorted, so that the two channels are paired by band index
-        eup = np.sort(algebra.eigvalsh(hkup(k))) # eigenvalues for up
-        edn = np.sort(algebra.eigvalsh(hkdn(k))) # eigenvalues for dn
+        eup = np.sort(peigvalsh_bloch(hkup,ks),axis=1)
+        edn = np.sort(peigvalsh_bloch(hkdn,ks),axis=1)
         de = (eup-edn)**2 # square difference
         ea = (eup + edn)/2. # average
-        return calculate_dos(ea,energies,delta,w=de)/np.pi
-    out = np.mean([am(k) for k in ks],axis=0) # average altermagnetism
+        out = out + calculate_dos(ea.reshape(-1),energies,delta,
+                w=de.reshape(-1))/np.pi
+        nkp += len(ks)
+    out = out/nkp # average altermagnetism
     return energies,out # return result
 
 

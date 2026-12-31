@@ -33,6 +33,8 @@ is called without nk.
 """
 import numpy as np
 
+from ..kpointstk.kmesh import filling_nk, nk_per_direction
+
 # the tolerances in energy are in units of max(1,max|energy|), as the rounding
 # of the eigenvalues grows with the spectrum. The floor of 1 is for a spectrum
 # narrower than the onsite energies it was shifted from: its rounding is the
@@ -252,7 +254,23 @@ def _loop_mesh(h):
     return nk
 
 
-VEV_NK = 30 # points per direction of an expectation value, by default
+VEV_NK = 30 # the fewest points per direction of an expectation value
+
+
+def vev_nk(h):
+    """The default k-mesh of an expectation value: the one of a count of
+    electrons (kpointstk.kmesh.filling_nk), and at least VEV_NK points per
+    direction. The moment of a metal in a field is off by 4 percent with 30
+    points in two dimensions, and the bond of a chain by the same"""
+    if h.dimensionality==0: return 1
+    return [max(VEV_NK,n) for n in filling_nk(h)]
+
+
+def level_nk(h):
+    """The default k-mesh of a search of the Fermi level: the one of the loop
+    that produced h, on which its filling has the level at zero, and
+    without a loop the one of a count of electrons (kpointstk.kmesh.filling_nk)"""
+    return readout_nk(h,None,filling_nk(h),charge=False)
 
 
 def readout_nk(h,nk,default,charge=True):
@@ -264,8 +282,8 @@ def readout_nk(h,nk,default,charge=True):
     set_filling fixed the charge comes before default too. The expectation
     values (charge=False) keep default there: the charge is a sum the Fermi
     level was fitted to, and the moment of a metal is not. At filling 0.27
-    of a square lattice in a field of 0.3, the 10 points per direction of
-    set_filling give 1.5 times the moment, and 30 points 0.9 times.
+    of a square lattice in a field of 0.3, 10 points per direction give
+    1.5 times the moment, and 30 points 0.9 times.
 
     The points of the mesh of a loop with integration="triangle" or "qtci"
     hold another charge than its simplices, 0.326 instead of 0.3 for a
@@ -277,8 +295,9 @@ def readout_nk(h,nk,default,charge=True):
     if getattr(h,"simplex_filling",None) is not None:
         nk = getattr(h,"nk",None)
         if nk is None: return default
-        nk = np.maximum(nk,default)
-        return nk.tolist() if np.ndim(nk)>0 else int(nk)
+        d = max(h.dimensionality,1) # both with one number per direction
+        return np.maximum(nk_per_direction(nk,d),
+                nk_per_direction(default,d)).tolist()
     nk = _loop_mesh(h)
     if nk is None and charge: nk = getattr(h,"filling_nk",None)
     return default if nk is None else nk

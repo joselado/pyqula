@@ -30,6 +30,7 @@ orbital_magnetization). mode="ED" is the same trace from the eigenstates,
 for a small flake.
 """
 from .. import keywords
+import warnings
 import numpy as np
 import scipy.sparse as sp
 
@@ -104,8 +105,14 @@ def get_mode_names():
     return list(_modes)
 
 
-def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=None,ntries=10,
-        trace="stochastic",seed=None,scale=None,volume=None,
+# up to this number of orbitals the default is the diagonalization of the
+# flake, a few seconds. The random vectors of the expansion have an error of
+# the order of the moment itself, so ten of them are no default
+ED_ORBITALS = 3000
+
+
+def orbital_magnetization(h,fermi=0.,T=0.,mode=None,delta=None,ntries=None,
+        trace=None,seed=None,scale=None,volume=None,
         return_error=False):
     """Total orbital magnetization M_z(E_F) of a finite flake, in the
     commutator form M_z = Tr[f(H) m_z]/V with m_z = -(1/2)(r x v)_z, for
@@ -125,17 +132,21 @@ def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=None,ntries=10,
     T : float
       temperature of the Fermi function, default 0
     mode : str
-      "kpm" (default), the Chebyshev expansion with random vectors, at a
-      cost linear in the number of orbitals, or "ED", the eigenstates of a
-      small flake
+      "ED", the eigenstates of the flake, or "kpm", the Chebyshev expansion
+      with random vectors, at a cost linear in the number of orbitals. The
+      default is "ED" for a flake of at most 3000 orbitals, and "kpm" for a
+      larger one or when a keyword of the expansion is given
     delta : float
       resolution of the Chebyshev expansion ("kpm"), the half width of the
       peak of a single level, which sets the number of polynomials. The
       Fermi step is smoothed over about delta, so delta should be well
       below the gap or T, default 0.01 times the largest hopping
     ntries, trace, seed
-      number of random vectors, "stochastic" (default) or "exact" trace
-      (all the basis vectors, small flakes only), and the seed ("kpm")
+      number of random vectors (10 by default), "stochastic" or "exact"
+      trace (all the basis vectors), by default exact for a flake of at most
+      ntries orbitals, and the seed ("kpm"). One random vector has an error
+      of the order of the moment, so 1% needs about 10^4 of them, and a
+      warning is given when the error of the estimate is above 10%
     scale : float
       half width of the rescaled spectrum, default from Lanczos padded
       by 5%
@@ -150,6 +161,12 @@ def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=None,ntries=10,
     tuple (M_z, error)
     """
     _check_finite(h)
+    if mode is None: # the exact route when it is cheap and nothing of the
+        # expansion is asked for
+        expansion = any(x is not None for x in (delta,ntries,trace,seed,scale))
+        small = h.intra.shape[0]<=ED_ORBITALS
+        mode = "ED" if small and not expansion else "kpm"
+    if ntries is None: ntries = 10
     mode = keywords.canonical(mode,_modes) # any case
     if mode not in _modes: raise ValueError("unknown mode "+repr(mode)
             +" for the orbital magnetization, accepted values are "
@@ -159,6 +176,17 @@ def orbital_magnetization(h,fermi=0.,T=0.,mode="kpm",delta=None,ntries=10,
     fermis = np.atleast_1d(np.array(fermi,dtype=np.float64))
     samples = _modes[mode](h,fermis,T,delta,ntries,trace,seed,scale,volume)
     m,err = kpmkubo._mean_and_error(samples)
+    random = mode=="kpm" and (trace=="stochastic" or
+            (trace is None and h.intra.shape[0]>ntries))
+    if not return_error and random and len(samples)==1:
+        warnings.warn("one random vector gives an orbital magnetization with "
+            "an error of the order of the moment, and no estimate of it; "
+            "use more, or trace='exact' or mode='ED'")
+    elif not return_error and np.max(err)>0.1*np.max(np.abs(m)):
+        warnings.warn("the orbital magnetization has a statistical error of "
+            +"%.2g for a value of %.2g with ntries="%(np.max(err),
+            np.max(np.abs(m)))+str(ntries)+" random vectors; use more, or "
+            "trace='exact' or mode='ED'")
     if np.ndim(fermi)==0: m,err = m[0],err[0]
     if return_error: return m,err
     return m

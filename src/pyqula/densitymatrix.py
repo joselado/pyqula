@@ -2,6 +2,7 @@ from __future__ import print_function, division
 import numpy as np
 from numba import jit
 from . import parallel
+from .kpointstk.kmesh import filling_nk
 
 delta_dm = 1e-6 # default energy smearing for density matrix
 # ds not None does not use it yet
@@ -73,10 +74,11 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
     loops do with h.get_density_matrix(ds=...).
 
     nk is the k-mesh. By default it is the one of the mean-field loop or of
-    the set_filling that produced h, where h holds its filling, and 10 for
-    any other Hamiltonian (temperaturetk.occupations.readout_nk). A routine
+    the set_filling that produced h, where h holds its filling, and for any
+    other Hamiltonian the default of set_filling (kpointstk.kmesh.filling_nk,
+    temperaturetk.occupations.readout_nk). A routine
     that contracts the density matrix with an operator gives its own
-    default_nk, which replaces the 10 and the mesh of set_filling.
+    default_nk, which replaces both the default and the mesh of set_filling.
 
     After a mean field with integration="triangle" or "qtci", the density
     matrix on the mesh of the loop is integrated over the simplices as in
@@ -129,7 +131,7 @@ def full_dm(h,T=None,dm_mode=dm_mode,delta=None,nk=None,default_nk=None,
             return nambu_density_matrix(dm)
         occupations = loop_occupations(h,T)
     from .temperaturetk.occupations import readout_nk
-    if default_nk is None: nk = readout_nk(h,nk,10)
+    if default_nk is None: nk = readout_nk(h,nk,filling_nk(h))
     else: nk = readout_nk(h,nk,default_nk,charge=False)
     kwargs["nk"] = nk
     T = nonzero_smearing(T) # just very small

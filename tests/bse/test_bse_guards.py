@@ -79,3 +79,13 @@ def test_an_empty_band_window_is_refused():
     for kw in (dict(nv=0), dict(nc=0), dict(nc=-1)):
         with pytest.raises(ValueError, match="empty band window"):
             h.get_exciton_energies(nk=4, **kw)
+
+
+def test_a_dirac_point_on_the_mesh_has_no_static_polarizability():
+    """The two levels of the honeycomb lattice at K are equal up to rounding.
+    Their pair has a zero energy denominator, and gave 1e14 for the static
+    polarizability at q=0 on a mesh that holds K."""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    with pytest.raises(ValueError, match="gap"): h.get_polarizability(nk=6)
+    chi = h.get_polarizability(nk=5)[1] # between the points of this mesh
+    assert np.max(np.abs(chi)) < 1.

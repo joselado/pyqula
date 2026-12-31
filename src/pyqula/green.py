@@ -247,25 +247,6 @@ def block_inverse(m,i=0,j=0):
 
 
 
-def full_inverse(m):
-    """ Calculate a certain element of the inverse of a block matrix"""
-    from scipy.sparse import csc_matrix,bmat
-    nb = len(m) # number of blocks
-    if i<0: i += nb
-    if j<0: j += nb
-    mt = [[None for ii in range(nb)] for jj in range(nb)]
-    for ii in range(nb): # diagonal part
-      mt[ii][ii] = csc_matrix(m[ii][ii])
-    for ii in range(nb-1):
-      mt[ii][ii+1] = csc_matrix(m[ii][ii+1])
-      mt[ii+1][ii] = csc_matrix(m[ii+1][ii])
-    mt = bmat(mt).todense() # create dense matrix
-    return algebra.inv(mt) # calculate inverse
-
-
-
-
-
 def green_surface_cells(gs,hop,ons,delta=1e-2,e=0.0,n=0):
     """Compute the surface Green's function for several unit cells"""
     hopH = algebra.H(hop) # Hermitian

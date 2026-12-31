@@ -6,6 +6,27 @@ import numpy as np
 
 
 
+def filling_nk(h):
+    """The default k-mesh of a count of electrons, a list with the points of
+    each direction. The states of a metal below an energy are counted one
+    by one, so a coarse mesh moves its Fermi level: with 10 points per
+    direction by 0.1 to 0.4 of the hopping for the lattices with one site.
+    A cell with one orbital gets about 90000 k-points and at most 300 per
+    direction, and a cell with n orbitals n^2 times fewer, since each of
+    them costs n^3 and holds n states. No direction has fewer than 10, and
+    the numbers are even, so that a bipartite lattice keeps the momentum
+    that joins its two sublattices. Neither the spin nor the holes of a Nambu
+    Hamiltonian are counted, so the two forms of one state get the same
+    mesh"""
+    d = h.dimensionality
+    if d==0: return 1 # a finite system has no mesh
+    n = h.intra.shape[0]/((2. if h.has_spin else 1.)*(2. if h.has_eh else 1.))
+    g = h.geometry
+    L = np.array([np.linalg.norm(a) for a in (g.a1,g.a2,g.a3)[:d]])
+    nk = (90000./n**2*np.prod(L))**(1./d)/L # the same step along each
+    return [min(300,max(10,2*int(round(ni/2.)))) for ni in nk]
+
+
 def kmesh(dimensionality,nk=10,nsuper=1,
         endpoint=False):
     """Return a mesh of k-points for a certain dimensionality. nk is either

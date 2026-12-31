@@ -291,7 +291,8 @@ keywords are
   with $t$ the largest hopping. It sets the number
   of polynomials.
 - `ntries`: the number of random vectors. A large cell needs few, because
-  the trace self-averages.
+  the trace self-averages. A cell with at most `ntries` orbitals gets the exact
+  trace.
 - `return_error`: also return the statistical error over the random vectors.
 
 ## RKKY interaction

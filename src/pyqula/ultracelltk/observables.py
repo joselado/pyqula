@@ -246,11 +246,11 @@ def vev(u,operator=None,nk=None):
     meanfield.frozen_entries at the entries of the operator; every one of
     them must lie below zero energy by meanfield.empty_ratio smearings in
     hs. nk=None is the mesh of the loop that gave hs, on which the charge is
-    the one of the filling, and 30 for a hs that comes from no loop, as in
-    hs.get_vev() (temperaturetk.occupations.readout_nk)"""
+    the one of the filling, and for a hs that comes from no loop the default
+    of hs.get_vev() (temperaturetk.occupations.vev_nk)"""
     from scipy.special import expit
     from ..densitymatrix import default_smearing, nonzero_smearing
-    from ..temperaturetk.occupations import readout_nk, VEV_NK
+    from ..temperaturetk.occupations import readout_nk, vev_nk
     from ..operators import vev_operator, vev_values
     from .meanfield import (empty_ratio, require_kept_above,
             require_frozen_below, periodic_part, frozen_levels)
@@ -268,7 +268,7 @@ def vev(u,operator=None,nk=None):
             raise NotImplementedError("the ultracell takes an operator with "
                     "a matrix on the supercell, not one defined only by its "
                     "action on a state or depending on k")
-    ks = ultracell_kmesh(u,readout_nk(u.hs,nk,VEV_NK,charge=False))
+    ks = ultracell_kmesh(u,readout_nk(u.hs,nk,vev_nk(u.hs),charge=False))
     # the smearing hs.get_vev() reads, so that a level at the Fermi energy
     # (the two degenerate states of a metal the loop left there, or a
     # level at zero up to rounding) shares its electron as it does there,

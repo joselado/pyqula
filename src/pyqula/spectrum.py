@@ -16,9 +16,10 @@ from . import parallel
 from . import kpm
 from . import timing
 from . import algebra
-from .kpointstk.kmesh import nk_per_direction
+from .kpointstk.kmesh import nk_per_direction, filling_nk
 from .temperaturetk.defaults import fermi_sea_temperature
-from .temperaturetk.occupations import readout_nk, simplex_energy, VEV_NK
+from .temperaturetk.occupations import readout_nk, simplex_energy, \
+        vev_nk, level_nk
 from . import densitymatrix
 from . import filesystem as fs
 
@@ -201,9 +202,10 @@ def ev2d(h,nk=50,nsuper=1,reciprocal=False,
 def ev(h,operator=None,nk=None,**kwargs):
   """Calculate the expectation value of a certain number of operators.
   nk is the k-mesh, by default the one of the mean-field loop that
-  produced h, and 30 without one, also after set_filling
-  (temperaturetk.occupations.readout_nk)"""
-  dm = densitymatrix.full_dm(h,nk=nk,default_nk=VEV_NK,**kwargs)
+  produced h, and without one, also after set_filling, at least 30
+  points per direction and more for a small cell
+  (temperaturetk.occupations.vev_nk)"""
+  dm = densitymatrix.full_dm(h,nk=nk,default_nk=vev_nk(h),**kwargs)
   if operator is None: # no operator given on input
     operator = [] # empty list
   elif not isinstance(operator,list): # if it is not a list
@@ -234,7 +236,7 @@ def site_ev(h,operator=None,nk=None,**kwargs):
   stands for the identity, the occupation of each site. A Hermitian matrix
   gives a real array and another one, like a pairing amplitude, a complex
   one (operators.vev_values). nk is the k-mesh, with the default of ev"""
-  dm = densitymatrix.full_dm(h,nk=nk,default_nk=VEV_NK,**kwargs)
+  dm = densitymatrix.full_dm(h,nk=nk,default_nk=vev_nk(h),**kwargs)
   if not isinstance(operator,list): operator = [operator]
   out = []
   for A in operator:
@@ -300,8 +302,9 @@ def total_energy(h,nk=None,nbands=None,use_kpm=False,
   replaces the k-points of the mesh and random modes.
 
   nk=None is the k-mesh of the mean-field loop that produced h
-  (temperaturetk.occupations.readout_nk), and 10 for any other Hamiltonian
-  and in mode="random". On the mesh of a loop with integration="triangle"
+  (temperaturetk.occupations.readout_nk), and for any other Hamiltonian the
+  one of a count of electrons (kpointstk.kmesh.filling_nk). It is 10 in
+  mode="random" and with use_kpm=True. On the mesh of a loop with integration="triangle"
   or "qtci" the energy below fermi is integrated over the simplices, as
   in the loop (temperaturetk.occupations.simplex_energy). On another
   mesh it is the sum over the k-points. The Nambu state and the supercells
@@ -310,10 +313,10 @@ def total_energy(h,nk=None,nbands=None,use_kpm=False,
   in both, which kp=h.geometry.get_kmesh(nk=nk) gives.
 
   use_kpm=True takes the energy of each k-point from a stochastic Chebyshev
-  expansion with 20 random vectors, whose error is one to two percent for a
-  small cell. The expansion covers the spectrum of H(k), between its lowest
+  expansion with 20 random vectors, and up to 20 orbitals from the exact
+  trace, on 10 points per direction by default. The expansion covers the spectrum of H(k), between its lowest
   and its highest eigenvalue, with a resolution of about 1% of its width, so
-  beyond this noise the result depends neither on the unit nor on the zero
+  beyond the noise of the vectors the result depends neither on the unit nor on the zero
   of energy.
 
   For a non-Hermitian Hamiltonian this is the real part of the sum of the
@@ -333,7 +336,8 @@ def total_energy(h,nk=None,nbands=None,use_kpm=False,
   if mode=="mesh" and kp is None and nbands is None and not use_kpm:
       e = simplex_energy(h,nk,fermi=fermi) # of a loop with simplex weights
       if e is not None: return e
-  if mode=="mesh": nk = readout_nk(h,nk,10)
+  if mode=="mesh": # as many points as a count of electrons takes
+      nk = readout_nk(h,nk,10 if use_kpm else filling_nk(h))
   elif nk is None: nk = 10
   if h.non_hermitian:
       if (h.has_eh or use_kpm or nbands is not None or mode!="mesh"
@@ -602,7 +606,7 @@ def get_fermi_energy_T(es,filling,T=0.,fractional=False):
             xtol=1e-10*T,rtol=4*np.finfo(float).eps)
 
 
-def normal_fermi4filling(h,filling,nk=8,T=None,fractional=False):
+def normal_fermi4filling(h,filling,nk=None,T=None,fractional=False):
     """The Fermi energy of get_fermi4filling with the pairing of h left out:
     a Nambu h is counted on its electrons alone, without the pairing. The
     mean-field loops of a Nambu h start from it (bdg_start), and
@@ -614,7 +618,8 @@ def normal_fermi4filling(h,filling,nk=8,T=None,fractional=False):
         h0 = h.copy()
         h0.remove_nambu()
         return normal_fermi4filling(h0,filling,nk=nk,T=T,fractional=fractional)
-    elif h.non_hermitian: # the real parts, see biorthogonal_dm
+    if nk is None: nk = filling_nk(h)
+    if h.non_hermitian: # the real parts, see biorthogonal_dm
         es = densitymatrix.nonhermitian_eigenvalues(h,nk=nk).real
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
     else:
@@ -622,8 +627,9 @@ def normal_fermi4filling(h,filling,nk=8,T=None,fractional=False):
         return get_fermi_energy_T(es,filling,T=T,fractional=fractional)
 
 
-def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
-    """Return the fermi energy for a certain filling. T is the temperature
+def get_fermi4filling(h,filling,nk=None,T=None,fractional=False):
+    """Return the fermi energy for a certain filling. nk=None is the k-mesh
+    of h.set_filling (temperaturetk.occupations.level_nk). T is the temperature
     of the count; None (the default) is temperaturetk.defaults.FERMI_SEA_T,
     T=0, the step. For a non-Hermitian
     Hamiltonian it cuts the real parts of the complex eigenvalues, which
@@ -631,6 +637,7 @@ def get_fermi4filling(h,filling,nk=8,T=None,fractional=False):
     fractional, see get_fermi_energy_T. With a pairing it is the level at
     which the paired state holds the filling, see paired_fermi_energy"""
     T = fermi_sea_temperature(T)
+    if nk is None: nk = level_nk(h) # one mesh for both steps
     mu = normal_fermi4filling(h,filling,nk=nk,T=T,fractional=fractional)
     if not h.has_eh: return mu
     return paired_fermi_energy(h,filling,mu,nk=nk,T=T)
@@ -743,9 +750,13 @@ def _clamp_to_fraction(mu,es,filling):
 
 def _occupations(es,T):
     """Occupations of the energies es at temperature T: a step at zero
-    energy when T is None or 0, the Fermi-Dirac weight otherwise"""
+    energy when T is None or 0, the Fermi-Dirac weight otherwise. A level
+    at zero up to rounding is half full at any T, the limit of T going to
+    zero and what the density matrix gives it"""
     es = np.asarray(es)
-    if T is None or T<=0.: return (es<0.0).astype(float) # T=0 step
+    if T is None or T<=0.: # the step
+        zero = 1e-12*np.max(np.abs(es),initial=0.) # the rounding of es
+        return np.where(np.abs(es)<=zero,0.5,(es<0.).astype(float))
     from scipy.special import expit
     return expit(-es/T) # Fermi-Dirac occupations
 
@@ -785,7 +796,7 @@ def get_filling_spinful_nambu(h,nk=None,T=None,**kwargs):
     if h0 is not None: return get_filling(h0,nk=nk,T=T,**kwargs)
     from . import operators
     pe = operators.get_electron(h) # electron projector, sparse
-    nk = readout_nk(h,nk,10) # the mesh of the loop, if any
+    nk = readout_nk(h,nk,filling_nk(h)) # the mesh of the loop, if any
     (es,ws) = h.get_eigenvectors(nk=nk,**kwargs) # eigenvalues and vectors
     ws = np.array(ws) # one state per row
     fac = h.intra.shape[0]/len(es) # one over the number of kpoints in hand
@@ -804,8 +815,8 @@ def get_filling(h,T=None,nk=None,**kwargs):
 
     nk is the k-mesh of the count. By default it is the one of the
     mean-field loop or of the set_filling that produced h, where h holds
-    its filling, and 10 for any other Hamiltonian
-    (temperaturetk.occupations.readout_nk).
+    its filling, and for any other Hamiltonian the default of
+    set_filling (kpointstk.kmesh.filling_nk).
 
     T is the temperature of the count; None takes the one a
     self-consistent h was converged at (h.temperature), and a Hamiltonian
@@ -823,7 +834,7 @@ def get_filling(h,T=None,nk=None,**kwargs):
         if len(kwargs)==0: # the simplex weights of the loop, if any
             found = loop_simplex(h,T=T,nk=nk)
             if found is not None: return float(found[2])
-        nk = readout_nk(h,nk,10)
+        nk = readout_nk(h,nk,filling_nk(h))
         es = np.array(eigenvalues(h,nk=nk,**kwargs)) # eigenvalues
         ref = loop_occupations(h,T) # the occupations of the loop, if any
         if ref is not None: occ = ref.occupations(es)

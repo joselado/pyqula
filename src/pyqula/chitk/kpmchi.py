@@ -145,7 +145,7 @@ def _pair_vector_moments(H1,H2,A,B,X,a,b,M,memory):
     return mu
 
 
-def pair_moments(st,ntries=10,trace="stochastic",seed=None,memory=2.):
+def pair_moments(st,ntries=10,trace=None,seed=None,memory=2.):
     """Generator of the kernel-weighted moments g_n g_m Tr[A T_n(H~(k+q))
     B T_m(H~(k))]/N_k, one (1,1,M,M) array per random vector (the layout of
     kpmkubo.moments, so that kpmkubo.absorptive takes it). With
@@ -215,7 +215,7 @@ def response(st,mu,energies,T=0.,ne=None,spacing=None):
 
 def kpm_chi(h,energies=None,A=None,B=None,q=None,nk=1,delta=None,T=None,
         npol=None,ntries=10,kernel="jackson",lorentz_lambda=3.,
-        trace="stochastic",seed=None,scale=None,memory=2.,ne=None,
+        trace=None,seed=None,scale=None,memory=2.,ne=None,
         return_error=False):
     """
     Dynamical response chi_AB(q,w) of the total operators A and B from a

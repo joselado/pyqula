@@ -20,7 +20,6 @@ __version__ = "0.0.98"
 # from . import dos
 # from . import sculpt
 # from . import supercell
-# from . import skeleton
 # from . import multilayers
 # from . import junctions
 # from . import multicell

@@ -240,14 +240,18 @@ def projected_generator(nd,P=None,frand=None):
 
 def pdos(m,P=None,**kwargs):
     """Compute the projected density of states, assuming the operator
-    fufills P^2 = P"""
+    fufills P^2 = P. Without a projector and a generator tdos_moments
+    chooses the vectors"""
     frand = kwargs.pop("frand",None) # caller-provided random vector generator
+    if P is None and frand is None: return tdos(m,**kwargs)
     fun = projected_generator(m.shape[0],P=P,frand=frand)
     return tdos(m,frand=fun,**kwargs) # call TDOS with the generator
 
 
 def pdos_moments(m,P=None,frand=None,**kwargs):
-    """The Chebyshev moments behind pdos, see tdos_moments"""
+    """The Chebyshev moments behind pdos, see tdos_moments. Without a
+    projector and a generator tdos_moments chooses the vectors"""
+    if P is None and frand is None: return tdos_moments(m,**kwargs)
     fun = projected_generator(m.shape[0],P=P,frand=frand)
     return tdos_moments(m,frand=fun,**kwargs)
 
@@ -275,11 +279,17 @@ def total_energy(m_in,scale=10.,npol=None,ne=500,ntries=20,fermi=0.,
 
 
 def random_trace(m_in,ntries=20,n=200,fun=None,operator=None,**kwargs):
-  """ Calculates local DOS using the KPM. Extra **kwargs (e.g. kpm_prec)
+  """Chebyshev moments Tr[A T_j(m)]/nd, j=0,...,2n-1, with A the operator
+  or the identity, from ntries random vectors drawn by fun. Without fun,
+  a matrix of at most ntries rows gets the trace over its basis vectors,
+  which is exact and costs no more. Extra **kwargs (e.g. kpm_prec)
   are forwarded to get_moments_batch/get_moments_A_batch; the CPU/GPU
   backend is the package-wide switch of pyqula.gpu."""
   m = csc(m_in) # sparse matrix
   nd = m.shape[0] # length of the matrix
+  if fun is None and nd<=ntries: # the exact trace
+    if operator is None: return full_trace(m,n=n,**kwargs)
+    return full_trace_A(m,n=2*n,A=operator,**kwargs)
   if fun is not None: # check that dimensions are fine
     v0 = fun()
     if len(v0) != m_in.shape[0]:

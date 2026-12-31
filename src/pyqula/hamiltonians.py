@@ -1482,7 +1482,7 @@ class Hamiltonian():
             # the moment is a Brillouin-zone integral, so unlike the field
             # readout it has a k-mesh and needs a fine enough one: a
             # weakly polarized metal whose moment is 0.02 comes out as
-            # exactly 0 on get_vev's default 30-point mesh. A Hamiltonian
+            # exactly 0 on a mesh of 30 points. A Hamiltonian
             # produced by a self-consistent calculation is read on the mesh
             # it was converged on (temperaturetk.occupations.readout_nk)
             # one Brillouin-zone sweep for the three components, rather

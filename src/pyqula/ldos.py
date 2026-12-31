@@ -1047,21 +1047,6 @@ def ldos_defect(h,v,e=0.0,delta=0.001,n=1):
   neighring cells"""
   raise NotImplementedError("ldos_defect is not implemented; use the "
           "Embedding class for a defect in an infinite system")
-  from . import green
-  # number of repetitions
-  rep = 2*n +1
-  # calculate pristine green function
-  g,selfe = green.supercell_selfenergy(h,e=e,delta=delta,nk=100,nsuper=rep)
-  # now calculate defective green function 
-  ez = e + 1j*delta # complex energy
-  emat = np.array(np.identity(len(g)))*ez  # E +i\delta
-  from . import supercell
-  pintra = supercell.intra_super2d(h,n=rep) # pristine
-  vintra = supercell.intra_super2d(h,n=rep,central=v) # defective
-  selfe = emat - pintra - algebra.inv(g) # dyson euqation, get selfenergy
-  gv = algebra.inv(emat - vintra -selfe)   # Green function of a vacancy, with selfener
-  return
-
 
 
 from .ldostk.ldosr import ldosr_generator

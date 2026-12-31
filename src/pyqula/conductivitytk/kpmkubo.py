@@ -346,10 +346,20 @@ def get_trace_names():
     return list(_traces)
 
 
+def _resolve_trace(trace,n,ntries):
+    """trace=None is the exact trace when the n orbitals of the cell are at
+    most the ntries random vectors, since the n basis vectors then cost no
+    more and leave no noise, and the stochastic trace otherwise"""
+    if trace is None: return "exact" if n<=ntries else "stochastic"
+    return trace
+
+
 def _probe_blocks(n,trace,ntries,rng,exact_block=64):
     """Blocks of probe vectors (n,c). The stochastic trace gives one random
     phase vector per sample, <r|A|r> estimating Tr A; the exact trace gives
-    the basis vectors, in blocks, all summed into a single sample"""
+    the basis vectors, in blocks, all summed into a single sample. With
+    trace=None see _resolve_trace"""
+    trace = _resolve_trace(trace,n,ntries)
     if trace=="stochastic":
         for i in range(ntries):
             yield [np.exp(2j*np.pi*rng.random((n,1)))]
@@ -365,7 +375,7 @@ def _probe_blocks(n,trace,ntries,rng,exact_block=64):
 
 
 def _check_trace(trace,what="the KPM conductivity"):
-    if trace not in _traces: raise ValueError("unknown trace '"+str(trace)
+    if trace is not None and trace not in _traces: raise ValueError("unknown trace '"+str(trace)
             +"' for "+what+"; it must be one of "
             +str(get_trace_names()))
 
@@ -493,7 +503,7 @@ def _device_vector_moments(st,memory,kpm_prec):
     return vector
 
 
-def moments(setup,ntries=10,trace="stochastic",seed=None,memory=2.,
+def moments(setup,ntries=10,trace=None,seed=None,memory=2.,
         kpm_prec=None):
     """Generator of the kernel-weighted double moments mu^ab_nm (one array
     (nd,nd,M,M) per random vector, summed over the k-points and divided by
@@ -1329,7 +1339,7 @@ def _imaginary_resolvent(H,D,zs,a,b,memory,nb=32):
         yield j0,np.transpose(Y.reshape((n,nc,len(z))),(2,0,1))
 
 
-def singleshot(st,fermis,eta,ntries=10,trace="stochastic",seed=None,
+def singleshot(st,fermis,eta,ntries=10,trace=None,seed=None,
         memory=2.):
     """Generator of the longitudinal Kubo-Greenwood conductivity at zero
     temperature, one array (len(fermis),nd) per random vector,
@@ -1424,7 +1434,7 @@ def _check_channels(intraband,interband):
 
 def optical_conductivity(h,energies=None,nk=1,T=None,delta=None,
         component=None,npol=None,ntries=10,kernel="jackson",
-        lorentz_lambda=3.,trace="stochastic",seed=None,fermi=0.,
+        lorentz_lambda=3.,trace=None,seed=None,fermi=0.,
         scale=None,memory=2.,volume=None,ne=None,return_error=False,
         intraband=True,interband=True,reactive=True,kpm_prec=None):
     """
@@ -1461,7 +1471,8 @@ def optical_conductivity(h,energies=None,nk=1,T=None,delta=None,
       "jackson" (default, no tails, the width narrows as sqrt(1-x^2)
       towards the band edges) or "lorentz", with lorentz_lambda (default 3)
     ntries, trace, seed
-      number of random vectors, "stochastic" (default) or "exact" trace
+      number of random vectors, "stochastic" or "exact" trace, by default
+      exact for a cell of at most ntries orbitals
       (all the basis vectors, small systems only), and the seed
     fermi : float
       Fermi level, default 0
@@ -1590,7 +1601,7 @@ def get_dc_mode_names():
 
 
 def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=None,npol=None,ntries=10,
-        kernel=None,lorentz_lambda=3.,trace="stochastic",seed=None,
+        kernel=None,lorentz_lambda=3.,trace=None,seed=None,
         scale=None,memory=2.,volume=None,ne=None,component=None,
         return_error=False,mode="bastin",kpm_prec=None):
     """DC conductivity tensor sigma_ab(fermi,T) of a large sparse
@@ -1646,8 +1657,9 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=None,npol=None,ntries=10,
       the other terms of the Hamiltonian the default delta asks for many
       moments, and delta has to be given
     ntries, trace, seed
-      number of random vectors, "stochastic" or "exact" trace, and the
-      seed of the random vectors
+      number of random vectors, "stochastic" or "exact" trace, by default
+      exact for a cell of at most ntries orbitals, and the seed of the
+      random vectors
     scale, memory, volume, ne
       half width of the rescaled spectrum (default from Lanczos, padded by
       5%), the memory budget in GB for the stored polynomials (for
@@ -1695,7 +1707,7 @@ def dc_conductivity(h,fermi=0.,nk=1,T=None,delta=None,npol=None,ntries=10,
 
 
 def sum_rule_weight(h,nk=1,T=None,fermi=0.,npol=200,ntries=10,
-        trace="stochastic",seed=None,scale=None,volume=None):
+        trace=None,seed=None,scale=None,volume=None):
     """Diamagnetic weight W_ab = Tr[f(H) d2H/dK_a dK_b]/V of the f-sum rule,
     int Re sigma_aa(w) dw = pi W_aa over the whole real axis, from a single
     Chebyshev expansion of the Fermi function with the Jackson kernel.

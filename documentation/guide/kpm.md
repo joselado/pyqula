@@ -105,7 +105,8 @@ Three numbers control the result:
   states costs more. The KPM peak is nearly a Gaussian, about 1.5 times
   taller than the Lorentzian and without its long tails.
 - `ntries`: the number of random vectors $R$. The noise in `y` goes as
-  $1/\sqrt R$.
+  $1/\sqrt R$. A cell with at most $R$ orbitals gets the exact trace, with no
+  noise from the vectors.
 - `nk`: for a periodic Hamiltonian, the k-points per direction of the k-mesh
   that the density of states is averaged over. The default is 100 for a cell
   of up to 4 sites, and $\lceil 100\,(4/N)^{1/d}\rceil$ for a cell of $N$

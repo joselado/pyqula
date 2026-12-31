@@ -1,6 +1,8 @@
 import numpy as np
 from . import algebra
 from . import keywords
+from .kpointstk.kmesh import filling_nk
+from .temperaturetk.occupations import level_nk
 
 
 
@@ -52,11 +54,13 @@ def get_fermi_energy(es,filling,fermi_shift=0.0,
 
 
 
-def eigenvalues(h0,nk=10,notime=True):
+def eigenvalues(h0,nk=None,notime=True):
     """Return all the eigenvalues of a Hamiltonian. For a non-Hermitian one
     these are the real parts of its complex eigenvalues, the ones a Fermi
     energy cuts (as spectrum.get_fermi4filling and
-    densitymatrix.biorthogonal_dm occupy the states)"""
+    densitymatrix.biorthogonal_dm occupy the states). nk=None is the mesh
+    of a count of electrons (kpointstk.kmesh.filling_nk)"""
+    if nk is None: nk = filling_nk(h0)
     if h0.non_hermitian: # a Hermitian eigensolver would read half of H
         from .densitymatrix import nonhermitian_eigenvalues
         return nonhermitian_eigenvalues(h0.get_dense(),nk=nk).real
@@ -100,11 +104,17 @@ def _state_temperature(h):
     return 0. if T is None else T
 
 
-def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
+def set_average_filling(h,filling=0.5,nk=None,extrae=0.,
     mode="ED",T=None,scale=None,delta=None):
     """
     Set the filling of a Hamiltonian
-    - nk = 10, number of kpoints in each direction
+    - nk = None, number of kpoints in each direction. By default it follows
+      the size of the cell (kpointstk.kmesh.filling_nk): 300 for a chain or a
+      square lattice with one orbital, 150 for a honeycomb lattice, and
+      at least 10. After a mean-field loop that sums the points of its
+      mesh it is this mesh, so the filling of the loop leaves h as it is.
+      mode="KPM" takes 10, which moves the level of a metal with one site by
+      up to a few tenths of the hopping
     - filling = 0.5, filling of the lattice
     - extrae = 0.0, number of extra electrons per unit cell
     - mode = "ED", exact diagonalization, or "KPM", Chebyshev expansion,
@@ -148,6 +158,10 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
     check_filling(fill)
     T_state = _state_temperature(h)
     if T is None: T = T_state
+    if n>algebra.maxsize and not h.has_eh: # use the KPM method
+        mode="KPM"
+        print("Using KPM in set_filling")
+    if nk is None: nk = 10 if mode=="KPM" else level_nk(h)
     if h.has_eh: # from the Fermi level of the normal state
         if mode=="KPM" or kpm_only:
             raise NotImplementedError("set_filling of a Nambu Hamiltonian is "
@@ -174,9 +188,6 @@ def set_average_filling(h,filling=0.5,nk=10,extrae=0.,
             h.simplex_filling = None # and not the simplices of a loop
             if not paired and not h.non_hermitian: h.filling = fill
         return
-    if n>algebra.maxsize: # use the KPM method
-        mode="KPM"
-        print("Using KPM in set_filling")
     if mode=="KPM": # use KPM
         # the count of the Chebyshev moments of the whole spectrum, with
         # the occupations of the KPM density matrix (no energy window)
@@ -206,7 +217,7 @@ _SITE_FILLING_WIDTH = 1e-2
 _SITE_FILLING_TOL = 1e-5
 
 
-def set_individual_filling(h,filling=0.5,nk=30,T=None):
+def set_individual_filling(h,filling=0.5,nk=None,T=None):
     """Set the fillings of all the sites, with one onsite energy per site.
 
     `filling` keeps the convention of check_filling -- the fraction of all
@@ -215,7 +226,8 @@ def set_individual_filling(h,filling=0.5,nk=30,T=None):
     `filling` is either a scalar, the same on every site, or an array with
     one value per site.
 
-    - nk = 30, number of kpoints in each direction
+    - nk = None, number of kpoints in each direction, by default those of
+      h.get_vev (temperaturetk.occupations.readout_nk)
     - T = None, temperature of the occupations, None for the one of h
       (h.temperature)
 
@@ -233,6 +245,9 @@ def set_individual_filling(h,filling=0.5,nk=30,T=None):
     from scipy.optimize import fsolve
     from .spectrum import normal_fermi4filling
     if T is None: T = _state_temperature(h)
+    if nk is None:
+        from .temperaturetk.occupations import readout_nk, vev_nk
+        nk = readout_nk(h,None,vev_nk(h),charge=False)
     from .multicell import hopping_scale
     t = hopping_scale(h) or 1. # a zero Hamiltonian has no scale of its own
     width = max(T,_SITE_FILLING_WIDTH*min(1.,t))

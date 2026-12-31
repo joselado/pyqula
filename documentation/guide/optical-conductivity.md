@@ -422,7 +422,8 @@ The keywords of this mode are
   excess.
 - `ntries`: the number of random vectors. At $10^5$ orbitals one or two are
   enough, because the trace of a large cell self-averages.
-- `trace`: `"exact"` uses every basis vector, for a small system.
+- `trace`: `"exact"` uses every basis vector, for a small system. It is the
+  default for a cell with at most `ntries` orbitals.
 - `return_error`: also return the statistical error over the random vectors.
 - `reactive`: `False` returns only the absorptive part, at a lower cost.
 - `kpm_prec`: on a GPU, `"double"` (default) or `"single"`, which is
