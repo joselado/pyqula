@@ -15,7 +15,7 @@ from . import superconductivity
 from .algebra import braket_wAw
 
 import numbers
-from .check import require_nambu
+from .check import require_nambu,require_staggering
 
 isnumber = algebra.isnumber
 
@@ -542,9 +542,7 @@ def get_rop(h,fun):
 
 def get_sublattice(h,mode="both"):
   """Sublattice operator"""
-  if not h.geometry.has_sublattice:
-      raise ValueError("the sublattice operator needs a geometry with a "
-              "sublattice index")
+  require_staggering(h,"the sublattice operator")
   s = np.asarray(h.geometry.sublattice,dtype=float)
   if mode=="both": data = s
   elif mode=="A": data = (s+1.)/2.
@@ -658,6 +656,7 @@ def get_sigma_minus(h):
     Note that get_hk_gen adds the Hermitian conjugate of the inter-cell
     hoppings, so the matrix this returns at finite k is not purely
     sigma_minus -- only its intra-cell block is."""
+    require_staggering(h,"the sublattice lowering operator")
     def fun(r1,r2):
         i1 = h.geometry.get_index(r1,replicas=True)
         # get_index returns None for a position that is not in the cell or

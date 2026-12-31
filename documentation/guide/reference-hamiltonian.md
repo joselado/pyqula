@@ -402,7 +402,11 @@ Arguments:
   of its two sites, or the function at its middle
 
 The first neighbors are the sites at distance 1. A geometry without any such
-pair, for example one with its lengths in Å, raises `ValueError`.
+pair, for example one with its lengths in Å, raises `ValueError`. So does a
+strained lattice, made with `g.add_strain()`, where a site has bonds of
+length 1 and other bonds of a different length: only a part of them would get
+the coupling. For a strained system use `h.add_strain()`, which changes the
+hoppings and leaves the positions as they are.
 
 ## h.add_onsite()
 
@@ -461,6 +465,9 @@ lattices the two paths cancel, so the term is zero there. The sum runs
 over every pair of sites with a common first neighbor. On the kagome lattice
 two corners of a triangle share the third one, so the first-neighbor bonds
 also take an imaginary part, of size $t\sqrt3/2$.
+
+The first neighbors are the sites at distance 1, as in `h.add_rashba()`, and
+the same geometries raise `ValueError`.
 
 The term breaks time-reversal symmetry. On the honeycomb lattice it opens a
 gap of $9t$ at both Dirac points, and the result is a Chern insulator
@@ -801,7 +808,8 @@ Optional arguments
 
 A pairing between first neighbors joins the sites at distance 1. A geometry
 without any such pair, for example one with its lengths in Å, raises
-`ValueError`.
+`ValueError`, and so does a strained lattice where only some of the bonds of a
+site have length 1.
 
 A `delta` or `d` that depends on the position must have the periodicity of
 the lattice, otherwise it raises `ValueError`. A modulated pairing is built

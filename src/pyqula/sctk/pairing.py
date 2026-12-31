@@ -2,7 +2,7 @@
 import numpy as np
 import scipy.sparse as sp
 from ..utilities import get_callable
-from ..check import require_sublattice
+from ..check import require_staggering
 from ..neighbor import shell_width,shell_windows
 from .dvector import dvector2delta
 
@@ -28,11 +28,12 @@ from .dvector import dvector2delta
 
 
 def _on_sublattice(H,mode,weightf):
-    """Sublattice-resolved weights need a labeled sublattice. Without one
-    they added zero pairing without saying so (square lattice) or died in
-    get_index with an IndexError or an AttributeError. weightf is the
-    weight of one pair, evaluated pair by pair"""
-    require_sublattice(H,"the '"+mode+"' pairing")
+    """The weights of the sublattice modes, which pair the sites labeled +1,
+    those labeled -1 or both with opposite signs, so they need the labels of
+    two sublattices. With three (kagome) the labels are 0,1,2: swaveA would
+    pair the second sublattice and swaveB nothing. weightf is the weight of
+    one pair, evaluated pair by pair"""
+    require_staggering(H,"the '"+mode+"' pairing")
     return _per_pair(weightf)
 
 
@@ -528,7 +529,7 @@ def swaveA(g,r1,r2):
 
 
 def swaveB(g,r1,r2):
-    """Swave only in A"""
+    """Swave only in B"""
     dr = r1-r2
     dr2 = dr.dot(dr)
     if dr2<0.001: # first neighbor

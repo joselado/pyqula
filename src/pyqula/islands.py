@@ -145,8 +145,8 @@ def carve_island(lattice,ncells,cut,nedges,clean=True,on_site=False,
     g = carve(np.zeros(3))
     if recenter and lattice.dimensionality==2:
         # the largest rotation that the shape and the lattice share
-        order,centers,translations = rotation_centers(lattice,nedges)
-        if len(centers)>0 and not has_rotation(g,order):
+        rot,centers,translations = rotation_centers(lattice,nedges)
+        if len(centers)>0 and not has_rotation(g,rot):
             # the first site of the block is the first one of the lattice
             centers = centers + block.r[0] - lattice.r[0]
             g = carve(closest_image(centers,translations))
@@ -155,10 +155,15 @@ def carve_island(lattice,ncells,cut,nedges,clean=True,on_site=False,
 
 
 def rotation_centers(lattice,nedges):
-    """Return the largest order that divides nedges for which a 2d lattice
-    has a rotation, the points it has it around, one row per point, up to
-    primitive translations, and the two primitive translations, one per
-    row. Without any rotation there are no points.
+    """Return the rotation of largest order that divides nedges among those
+    of a 2d lattice, a 3x3 matrix, the points it has it around, one row per
+    point, up to primitive translations, and the two primitive translations,
+    one per row. Without any rotation there are no points.
+
+    A rotation in the plane can go with z -> -z, which exchanges the two
+    faces of the layer. A buckled honeycomb lattice has the sixfold rotation
+    of the flat one around the center of a hexagon only in this way, since
+    its two sublattices are at different heights.
 
     The rotations are the ones of the crystal, whatever cell of it is
     given."""
@@ -187,12 +192,14 @@ def rotation_centers(lattice,nedges):
     for order in (6,4,3,2): # the rotations that a 2d crystal can have
         if nedges%order!=0: continue
         c,s = np.cos(2*np.pi/order),np.sin(2*np.pi/order)
-        rot = np.array([[c,-s,0.],[s,c,0.],[0.,0.,1.]])
-        ar = a@rot.T # it has to map the translations to translations
-        if np.max(np.abs(ar - np.round(ar@toreduced_primitive)@a))>1e-4:
-            continue
-        ts = shifts_to_sites(r@rot.T) # the rotation is r -> rot@r + t
-        if len(ts)==0: continue
+        for z in (1.,-1.): # the two faces of the layer stay, or exchange
+            rot = np.array([[c,-s,0.],[s,c,0.],[0.,0.,z]])
+            ar = a@rot.T # it has to map the translations to translations
+            if np.max(np.abs(ar - np.round(ar@toreduced_primitive)@a))>1e-4:
+                continue
+            ts = shifts_to_sites(r@rot.T) # the rotation is r -> rot@r + t
+            if len(ts)>0: break
+        else: continue # the lattice does not have this order
         # all the t differ by translations, so one of them is enough. A
         # rotation around x has t = (1-rot)@x, and the translations give at
         # most four different points
@@ -201,8 +208,8 @@ def rotation_centers(lattice,nedges):
         centers = np.zeros((len(ts),3))
         centers[:,:2] = np.linalg.solve(np.identity(2)-rot[:2,:2],
                 ts[:,:2].T).T
-        return order,centers,a
-    return 1,np.zeros((0,3)),a
+        return rot,centers,a
+    return np.identity(3),np.zeros((0,3)),a
 
 
 
@@ -232,12 +239,10 @@ def closest_image(points,a):
 
 
 
-def has_rotation(g,order):
-    """Check that a 0d geometry maps to itself under the rotation of the
-    given order around its center of mass"""
+def has_rotation(g,rot):
+    """Check that a 0d geometry maps to itself under the rotation given by
+    the 3x3 matrix rot around its center of mass"""
     if len(g.r)==0: return False
     r = g.r - np.mean(g.r,axis=0)
-    c,s = np.cos(2*np.pi/order),np.sin(2*np.pi/order)
-    rot = np.array([[c,-s,0.],[s,c,0.],[0.,0.,1.]])
     d = cKDTree(r).query(r@rot.T)[0] # distance to the closest site
     return np.max(d)<1e-4

@@ -88,6 +88,21 @@ def test_the_supercell_is_the_same_model(name):
         h1.get_supercell(n)
 
 
+def test_the_supercell_of_the_conduction_electrons():
+    """The moments on a supercell M of the conduction electrons are the
+    supercell M of the lattice of the unit cell, also when M is not
+    diagonal"""
+    hc = _square()
+    M = [[1, 1], [-1, 1]]
+    out = [h.get_mean_field_hamiltonian(J=_shells([3., 0.6, 0.4]), nk=4,
+                tol=1e-8, return_total_energy=True, **KONDO)
+           for h in (KondoLatticeHamiltonian(hc).get_supercell(M),
+                     KondoLatticeHamiltonian(hc.get_supercell(M)))]
+    assert abs(out[0][1] - out[1][1]) < 1e-8
+    v = [np.sort(np.abs(h.hybridization)) for (h, e) in out]
+    assert np.allclose(v[0], v[1], atol=1e-6) and v[0][-1] > 0.1
+
+
 def test_the_ribbon_before_the_mean_field():
     """The moments of the edges relax: it is the lattice of the ribbon of
     the conduction electrons"""

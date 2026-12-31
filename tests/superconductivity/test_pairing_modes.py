@@ -65,12 +65,13 @@ def test_every_pairing_mode_obeys_fermi_antisymmetry(lattice):
             assert np.max(np.abs(U@np.conj(m)@U.T + m)) < 1e-12, (mode, key)
 
 
-@pytest.mark.parametrize("lattice", [geometry.square_lattice])
+@pytest.mark.parametrize("lattice", [geometry.square_lattice,
+                                     geometry.kagome_lattice])
 @pytest.mark.parametrize("mode", ["swaveA"])
 def test_sublattice_modes_need_a_sublattice(lattice, mode):
-    """Without a labeled sublattice these added zero pairing without saying
-    so (square lattice), or died inside get_index with an IndexError or an
-    AttributeError (triangular lattice, or any supercell)"""
+    """The mode pairs the sites labeled +1. The square lattice has no labels,
+    and the three sublattices of the kagome lattice are labeled 0,1,2, where
+    +1 is not the first of two sublattices"""
     for g in [lattice(), lattice().supercell(2)]:
         h = g.get_hamiltonian()
         with pytest.raises(ValueError, match="sublattice"):

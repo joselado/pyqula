@@ -38,7 +38,8 @@ from scipy.sparse import diags as sparse_diag
 import pickle
 from .htk import mode as hamiltonianmode
 from .htk import symmetry
-from .check import require_hermitian,require_hermitian_term
+from .check import require_hermitian,require_hermitian_term, \
+        require_every_bond
 
 optimal = False
 
@@ -1329,6 +1330,7 @@ class Hamiltonian():
         Add Kekule coupling
         """
         self._require_no_orbital_field("the Kekule coupling",t)
+        require_every_bond(self.geometry,"the Kekule coupling")
         if self.dimensionality==0: # zero dimensional
           m = kekule.kekule_matrix(self.geometry.r,t=t,sparse=self.is_sparse)
           require_hermitian_term(self,m,"the Kekule coupling")
@@ -1343,6 +1345,7 @@ class Hamiltonian():
         """
         self._require_no_orbital_field("the chiral Kekule coupling",
                 *[kwargs.get(k,0.) for k in ("t1","t2")])
+        require_every_bond(self.geometry,"the chiral Kekule coupling")
         fun = kekule.chiral_kekule(self.geometry,**kwargs)
         # fun already does its own complete bond classification (and,
         # if a non-default registry= was passed, its own registry

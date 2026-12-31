@@ -68,3 +68,20 @@ def test_an_island_does_not_depend_on_the_cell_nor_on_a_lattice_shift():
     n0, n1 = [len(islands.get_geometry(name="triangular", n=2, shift=s).r)
               for s in (shift, shift + 4*g.a1)]
     assert n0 == n1
+
+
+def test_a_buckled_flower_is_the_flat_one():
+    """Seen from above, the buckled honeycomb lattice of the diamond structure
+    is the flat one with bonds of length sqrt(8)/3. So the same shape in
+    units of that length keeps the same sites, half of them at each height,
+    although the sixfold rotation of the buckled lattice exchanges the two
+    heights"""
+    f = np.sqrt(8)/3
+    flat, buckled = [islands.get_geometry(geo=g, shape="flower", nedges=6,
+        r=8.*s, dr=s) for (g, s) in ((geometry.honeycomb_lattice(), 1.),
+                                     (geometry.buckled_honeycomb_lattice(), f))]
+    assert len(buckled.r) == len(flat.r)
+    assert np.sum(buckled.z > 0.) == np.sum(buckled.z < 0.)
+    d = [np.sort(np.linalg.norm(r[:, :2], axis=1)) for r in
+         (flat.r, buckled.r/f)]
+    assert np.allclose(d[0], d[1], atol=1e-6)

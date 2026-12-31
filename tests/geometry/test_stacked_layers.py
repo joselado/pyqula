@@ -99,3 +99,16 @@ def test_stacked_graphene_is_bipartite_and_keeps_its_valley(l):
         op = h.get_operator("valley")
         return np.array([np.vdot(w, op(w, k=k)).real for w in v.T])
     assert np.max(np.abs(valley(l) - valley("A")[0])) < 1e-2
+
+
+def test_a_stack_of_kagome_layers_keeps_the_frustrated_order():
+    """The field of the 120-degree order follows the three sublattices, and
+    two kagome layers on top of each other without a coupling have the bands
+    of one layer twice"""
+    def energies(l):
+        g = specialgeometry.multilayer(geometry.kagome_lattice(), l=l,
+                                       dz=[0., 0., 3.])
+        h = g.get_hamiltonian()
+        h.add_antiferromagnetism(0.4)
+        return np.linalg.eigvalsh(h.get_hk_gen()([0.13, 0.21, 0.]))
+    assert np.allclose(energies("AA"), np.repeat(energies("A"), 2), atol=1e-10)

@@ -127,12 +127,20 @@ def test_the_sublattice_sign_needs_two_sublattices(name):
 
 
 def test_the_sublattice_sign_of_a_union():
-    """The sites of a union keep the labels of its parts, so a honeycomb
-    layer next to a kagome layer has the labels 0, 1, 2 of the latter,
-    which are not a sign tau_i=+-1 either"""
+    """A piece of the honeycomb lattice has the labels +1 and -1, and one of
+    the kagome lattice the labels 0, 1, 2. The label 1 of both is not the same
+    sublattice, so their union has no sublattice operator and no sign
+    tau_i=+-1. The union of two pieces of the honeycomb lattice has both"""
     g = geometry.honeycomb_lattice()
-    g = g + (geometry.kagome_lattice() + np.array([0., 0., 5.]))
-    h = g.get_hamiltonian()
+    gk = geometry.kagome_lattice() + np.array([0., 0., 5.])
+    for gi in (g, gk): gi.set_finite()
+    h = (g + g).get_hamiltonian(has_spin=False)
+    h.add_modified_haldane(0.1)
+    s = dense(h.get_operator("sublattice").get_matrix())
+    assert np.allclose(s, np.diag([1., -1., 1., -1.]))
+    h = (g + gk).get_hamiltonian()
+    with pytest.raises(ValueError):
+        h.get_operator("sublattice")
     with pytest.raises(ValueError):
         h.add_modified_haldane(0.1)
 

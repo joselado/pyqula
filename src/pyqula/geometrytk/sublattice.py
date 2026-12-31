@@ -116,3 +116,21 @@ def part_signs(sub,label,ncomp,across):
       fits = all(s[d]==p*s[c] for c in group for (d,p) in links[c])
       if not fits: s[group] = 1 # frustrated, keep the in-cell signs
   return s
+
+
+def join_sublattices(go,gs):
+  """Give the sites of go, those of the geometries gs one after the other,
+  their sublattice labels. go has no sublattice if a geometry has no label
+  per site, or if the numbers of sublattices differ, since the labels are
+  the signs +1 and -1 of two sublattices and the index 0,1,2,... of three
+  or more"""
+  labels = [getattr(g,"sublattice",[]) if g.has_sublattice else [] for g in gs]
+  labeled = all([len(s)==len(g.r) for (s,g) in zip(labels,gs)])
+  numbers = set([g.sublattice_number for g in gs])
+  go.has_sublattice = labeled and len(numbers)==1
+  if go.has_sublattice:
+      go.sublattice = np.concatenate(labels)
+      go.sublattice_number = numbers.pop()
+  else: # not the labels of the first geometry only
+      if hasattr(go,"sublattice"): del go.sublattice
+      go.sublattice_number = 2 # that of a new geometry

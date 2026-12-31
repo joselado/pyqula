@@ -4,7 +4,7 @@ import numpy as np
 from . import algebra
 from .htk.matrixcomponent import spin_mixing_part
 from . import superconductivity
-from .check import require_spin, require_nambu, require_sublattice
+from .check import require_spin, require_nambu, require_staggering
 
 def spin_channel(m,spin_column=None,spin_row=None,has_spin=True):
   """Extract a channel from a matrix"""
@@ -178,7 +178,7 @@ def _extract_swave(self,h0,**kwargs):
 
 def _extract_CDW(self,h0,**kwargs):
     # without a sublattice this used to return None silently
-    require_sublattice(self,"the charge density wave order parameter")
+    require_staggering(self,"the charge density wave order parameter")
     v = self.extract("density")
     v = v - np.mean(v) # remove average
     return v*np.array(self.geometry.sublattice)

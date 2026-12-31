@@ -2,6 +2,7 @@ from __future__ import print_function,division
 import numpy as np
 from . import geometry
 from . import sculpt
+from .geometrytk.sublattice import join_sublattices
 
 def twisted_bilayer(m0,**kwargs):
     """Geomtry of a twisted bilayer
@@ -348,7 +349,8 @@ def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
     The first layer has the sublattice labels of g. A layer has the labels
     of the one below, or the opposite ones when its atoms are right above
     atoms of the same sublattice, so that a vertical hopping always joins
-    opposite sublattices"""
+    opposite sublattices. With three sublattices or more, labeled by an
+    index, every layer has the labels of g"""
     if type(l)==str: # if it is a string, make the replacement
         l = l.replace("A","0")
         l = l.replace("B","1")
@@ -362,7 +364,9 @@ def multilayer(g,l=[0],dr=[1.,0.,0.],dz=[0.,0.,1.]):
     sign = 1 # of the sublattice labels of the layer
     for il in l: # loop over layers
         if g.has_sublattice:
-            if ii>0 and repeats_sublattice(g,(il-l[ii-1])*dr): sign = -sign
+            # the index 0,1,2,... of three sublattices or more has no sign
+            if ii>0 and g.sublattice_number==2 and \
+                    repeats_sublattice(g,(il-l[ii-1])*dr): sign = -sign
             for (ri,si) in zip(g.r,g.sublattice): # loop over positions
                 rs.append(ri + dr*il + ii*dz) # add position
                 ss.append(si*sign) # add sublattice
@@ -462,10 +466,7 @@ def twisted_multimultilayer(m0=3,
   g.a1,g.a2,g.a3 = gcell.a1.copy(),gcell.a2.copy(),gcell.a3.copy()
   g.r = np.concatenate([gi.r for gi in gs]).copy() # all the positions
   sculpt.join_atoms_names(g,gs)
-  g.has_sublattice = all([gi.has_sublattice for gi in gs]) # in every layer
-  if g.has_sublattice:
-    g.sublattice = np.concatenate([gi.sublattice for gi in gs]).copy()
-    g.sublattice_number = max([gi.sublattice_number for gi in gs])
+  join_sublattices(g,gs)
   g.r2xyz() # update
   g.real2fractional() # update fractional coordinates 
   g = sculpt.rotate_a2b(g,g.a1,np.array([1.,0.,0.])) # rotate

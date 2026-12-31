@@ -106,11 +106,15 @@ def require_nambu(h,what):
         "first")
 
 
-def require_bonds(g,what,window=(0.99,1.01)):
+FIRST_NEIGHBORS = (0.99,1.01) # squared distances of the first neighbors
+
+
+def require_bonds(g,what,window=FIRST_NEIGHBORS):
   """Raise unless the geometry g has a pair of sites on the bond length
-  that a term joins, since the term would then add nothing with no error.
-  A system without two sites at different positions, such as a single
-  impurity, has no bond at all and passes
+  that a term joins, since the term would then add nothing with no error,
+  and for the first neighbors also unless it has all of them
+  (require_every_bond). A system without two sites at different positions,
+  such as a single impurity, has no bond at all and passes
 
   what: the noun phrase the message opens with (e.g. "the Rashba coupling")
   window: the range of squared distances that the term takes as this bond
@@ -123,13 +127,62 @@ def require_bonds(g,what,window=(0.99,1.01)):
   for d in cells_within(g,bounds[1]): # the cell 0 first
       R = d[0]*g.a1 + d[1]*g.a2 + d[2]*g.a3
       below,within = tree.count_neighbors(cKDTree(r+R),bounds)
-      if within>below: return # there is such a bond
+      if within>below: # there is such a bond
+          if tuple(window)==FIRST_NEIGHBORS: require_every_bond(g,what)
+          return
   ds = g.neighbor_distances(n=1)
   if len(ds)==0: return # no two sites at different positions
   raise ValueError(str(what)+" joins the sites at distance "
     +str(np.round(np.sqrt(np.mean(window)),2))+", and this geometry has no "
     "such pair, so it would be zero. Lengths have to be in units of the "
     "first-neighbor distance, which in this geometry is "+str(ds[0]))
+
+
+def require_every_bond(g,what,near=(0.8,1.2)):
+  """Raise if a site of the geometry g has first neighbors at distance 1 and
+  others that are slightly closer or farther, as in a strained lattice. A
+  term on the bonds of length 1 would leave out the other ones: the Haldane
+  gap of a honeycomb lattice strained by 0.6 percent is zero.
+
+  Every built-in lattice has its second neighbors beyond sqrt(2), so a
+  distance inside near is a first-neighbor bond of another length. Only the
+  bonds of the same site are compared, so that two layers with different
+  bond lengths pass.
+
+  The distance between layers can be any. Below three dimensions the sites at
+  a height that differs by half a bond or more are in another layer and are
+  not counted. In a 3D crystal the vertical pairs out of the window are not
+  counted, those between planes on top of each other, so a cubic lattice
+  strained along z only is not refused, although its vertical bonds are left
+  out of the term"""
+  from scipy.spatial import cKDTree
+  from .specialhopping import cells_within
+  r = np.array(g.r,dtype=np.float64)
+  tree = cKDTree(r)
+  length = np.zeros(len(r)) # of a bond out of the window, for each site
+  unit = np.zeros(len(r),dtype=bool) # sites with a bond of length 1
+  for d in cells_within(g,near[1]):
+      r2 = r + d[0]*g.a1 + d[1]*g.a2 + d[2]*g.a3
+      m = tree.sparse_distance_matrix(cKDTree(r2),near[1],
+              output_type="ndarray")
+      m = m[m["v"]>near[0]]
+      dr = r[m["i"]] - r2[m["j"]]
+      first = (m["v"]**2>FIRST_NEIGHBORS[0]) & (m["v"]**2<FIRST_NEIGHBORS[1])
+      if g.dimensionality<3: keep = np.abs(dr[:,2])<0.5 # in the same layer
+      else: keep = first | (np.hypot(dr[:,0],dr[:,1])>1e-3) # not vertical
+      m,first = m[keep],first[keep]
+      unit[m["i"][first]] = True
+      length[m["i"][~first]] = m["v"][~first]
+  bad = np.flatnonzero(unit & (length>0.))
+  if len(bad)>0:
+      raise ValueError(str(what)+" joins the sites at distance 1, and the "
+        "site "+str(bad[0])+" of this geometry has first neighbors at "
+        "distance 1 and at distance "+str(np.round(length[bad[0]],4))+", so "
+        "only a part of its bonds would get the term. It needs first "
+        "neighbors of one length, up to 0.5 percent. For a strained lattice "
+        "keep the geometry without strain and change the hoppings with "
+        "h.add_strain, or give the term as a hopping function of the two "
+        "positions")
 
 
 def require_hermitian(h,what):

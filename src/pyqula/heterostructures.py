@@ -88,7 +88,14 @@ class Heterostructure():
       self.right_green = read_matrix(self.file_right_green)
       self.left_green = read_matrix(self.file_left_green)
     def write_heff(self):
-      """ Writes effective hamiltonian in a file"""
+      """Write the effective Hamiltonian HT.heff, the central part with the
+      selfenergies of the leads that was computed last, in the file
+      HT.file_heff"""
+      if getattr(self,"heff",None) is None: # nothing computed yet
+          raise ValueError("write_heff writes the effective Hamiltonian "
+            +"that was computed last, and this junction has none yet; call "
+            +"heterostructures.effective_central_hamiltonian(HT,energy=0.) "
+            +"first, for a junction built with central=[h1,h2]")
       from .green import write_sparse
       write_sparse(self.file_heff,self.heff)
     def eigenvalues(self,numeig = 10,effective=False,full=False):
