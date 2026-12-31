@@ -116,3 +116,18 @@ def test_green_curvature_with_a_strong_potential():
     c = h.get_chern(mode="Green", nk=8, write=False)
     assert abs(h.get_chern(nk=8, write=False) - 1.) < 1e-6
     assert abs(c - 1.) < 0.02
+
+
+def test_a_strong_onsite_energy_does_not_hide_a_small_exchange():
+    """A rotation of the spin leaves rounding of the size of the onsite energy
+    in the elements that break time reversal, and only on that site. An
+    exchange field above that rounding is seen, on either site"""
+    h = geometry.honeycomb_lattice().get_hamiltonian()
+    h.add_kane_mele(0.1)
+    h.add_onsite(lambda r: 1e6*(r[0] > 0.))
+    h.global_spin_rotation(vector=[0.3, 0.5, 0.7], angle=0.123)
+    assert h.get_supercell(2).has_time_reversal_symmetry()
+    for (side, m) in [(1., 1e-5), (-1., 1e-8)]: # the strong site, the other
+        h1 = h.copy()
+        h1.add_exchange(lambda r: [0., 0., m*(side*r[0] > 0.)])
+        assert not h1.has_time_reversal_symmetry()

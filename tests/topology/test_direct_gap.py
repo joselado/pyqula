@@ -356,3 +356,30 @@ def test_states_with_two_real_components_have_no_chern_number():
         h.set_multihopping(multihopping.MultiHopping(ts))
         c = topology.chern_vector(h, nk=20, nt=20)
         assert c[:2] == (0, 0) and abs(c[2]) == 1
+
+
+def test_green_chern_number_of_an_operator_needs_a_gap_where_it_has_weight():
+    """Two decoupled honeycomb layers, written as the two spins, one a Chern
+    insulator and the other one gapless. The Chern number weighted with the
+    projector on the insulator is defined, and with the one on the gapless
+    layer it is not, as in the plaquettes of that layer alone"""
+    h = _honeycomb(has_spin=True)
+    h1 = _honeycomb()
+    h1.add_haldane(0.1)
+    (gapped, gapless) = [x.get_multihopping().get_dict()
+                         for x in (h1, _honeycomb())]
+    zero = np.zeros((2, 2))
+    d = {}
+    for key in gapped:
+        m = np.zeros((4, 4), dtype=np.complex128)
+        for (i, x) in enumerate((gapped, gapless)):
+            mi = x.get(key, zero)
+            m[i::2, i::2] = mi.toarray() if hasattr(mi, "toarray") else mi
+        d[key] = m
+    h.set_multihopping(MultiHopping(d))
+    kw = dict(mode="Green", nk=14, write=False)
+    c = h.get_chern(operator=np.diag([1., 0., 1., 0.]), **kw)
+    assert abs(c - 1.) < 1e-2
+    for operator in (np.diag([0., 1., 0., 1.]), None):
+        with pytest.raises(topology.GapClosedError):
+            h.get_chern(operator=operator, **kw)

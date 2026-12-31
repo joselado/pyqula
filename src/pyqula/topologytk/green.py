@@ -579,82 +579,93 @@ def berry_green_apply_sparse(h0,pairs,e,delta,w):
   return (bw + bhw)/(4.*np.pi)
 
 
-def default_dk(delta):
-  """Finite-difference step in k for a Green's function broadened by delta,
-  given in units of the largest hopping: min(delta/250, 1e-4).
-  It must be small against delta, since the Green's function changes on
-  that scale, and small in itself, since the central difference has an
-  error that goes as dk^2 (in reduced coordinates) whatever delta is:
-  about 19*dk^2 on the spinless Haldane model with t2=0.2, and much more
-  with a small gap. With delta/25 alone, the exact_at result of
-  chern_density was off by 3.1e-4 at delta=0.1 on that model, and by
-  2.6e-2 (2.557 against 2.583, nk=12) on the spinful t2=0.05 model of the
-  user guide.
-  The cost does not depend on dk, and there is no roundoff floor down to
-  dk=1e-6 (future_development/topological_invariants.md)."""
-  return min(delta/250.,1e-4)
+def energy_curvature(h,operator=None,dk=1e-4):
+  """Return a function (ks,zs) -> F(k,z), an array with one row per k-point
+  and one column per complex energy, with
 
+    F(k,z) = Tr[O (G dH1 G dH2 G - G dH2 G dH1 G)]/(2 pi),  G = (z-H(k))^-1
 
-def dOmega_dE_generator(h,operator=None,delta=None,dk=None):
-  """Return a function that generates
-  dOmega/dE (k,E), the derivative of the Berry curvature
-  with respect to the chamical potential. delta is 0.02 times the largest
-  hopping of H by default, see scaled_energy.
+  whose real part at z = e+i delta is dOmega/dE at the energy e. dH1 and dH2
+  are the derivatives of H(k) at fixed positions of the sites, see
+  position_derivative, so F does not depend on the cell each site is folded
+  into. dk is their finite-difference step, 1e-4 for None.
 
-  dk is the finite-difference step in k, in reduced coordinates. It must
-  be small against delta, since near a band edge the bands move by a few
-  times dk in units of t, so the default is min(delta/250, 1e-4), see
-  default_dk; a fixed step of 0.02 underestimated the plateau of
-  chern_density by 0.07 at delta=0.05
-  (future_development/guide_figures_followups.md)"""
-  if delta is None: delta = scaled_energy(h,0.02)
-  if dk is None: dk = default_dk(delta/scaled_energy(h,1.))
+  For a Hermitian H each k-point is diagonalized once. In the eigenbasis G is
+  diagonal, and without an operator F is the sum over n and m of
+  g_n^2 g_m (A_nm B_mn - B_nm A_mn), with A and B the matrices of dH1 and
+  dH2, so many energies cost little more than one. A non-Hermitian H, and an
+  operator that is not linear or that depends on the energy, take one
+  inversion per k-point and energy."""
+  if dk is None: dk = 1e-4
   h = dense_hamiltonian(h,"dOmega/dE")
-  gf = h.get_gk_gen(delta=delta,canonical_phase=True) # green function generator
-  operator = canonical_operator(h,operator) # in the gauge of gf
-  def gI(e=0.,k=[0.,0.,0.]): # exact inverse Green's function, no extra inversion
-      return gf(e=e,k=k,inv=True)
-  # Return dOmega/dE
-  def f(k=[0.,0.,0.],e=0.):
-      fgreen = berry_green_generator(gf,k=k,dk=dk,operator=operator,full=False,gI=gI)
-      # -1: berry_green_generator's raw fint(e), evaluated directly on the
-      # real energy axis, comes out with the opposite sign of the
-      # independently Wilson-loop-validated complex-contour integration in
-      # berry_green (which consumes the very same fint via a change of
-      # variables) -- verified at a single k-point, where the real-axis
-      # integral of dOmega/dE from deep in the band to e=0 reproduces
-      # -berry_green(...) to 5 significant figures. Without this sign flip,
-      # chern_density's cumulative energy integral converges to minus the
-      # Chern number instead of matching it.
-      return -fgreen(e).real
-  return f
+  hk = h.get_hk_gen()
+  positions = orbital_positions(h)
+  derivatives = lambda k: bloch_derivatives(lambda q: algebra.todense(hk(q)),
+          k,dk=dk,positions=positions)
+  iden = np.identity(h.intra.shape[0],dtype=np.complex128)
+  closed = closed_form_applies(h,operator)
+  def eigenbasis(k,zs): # one diagonalization
+      h0,a,b = derivatives(k)
+      (e,U) = np.linalg.eigh(h0)
+      Ud = np.conj(U.T)
+      a = Ud@a@U ; b = Ud@b@U
+      g = 1./(zs[:,None] - e[None,:]) # G, one row per energy
+      if operator is None:
+          c = a*b.T - b*a.T
+          chunk = max(1,2**20//len(e)) # energies done together
+          return np.concatenate([np.sum(((x*x)@c)*x,axis=1)
+              for x in (g[i:i+chunk] for i in range(0,len(g),chunk))])
+      o = (Ud@algebra.todense(operator(iden,k=k))@U).T
+      def weighted(g): # a stack of energies, one matrix for each
+          (row,col) = (g[:,:,None],g[:,None,:])
+          return np.sum(o*row*((a*col)@b - (b*col)@a)*col,axis=(1,2))
+      chunk = max(1,2**18//o.size) # energies done together
+      return np.concatenate([weighted(g[i:i+chunk])
+          for i in range(0,len(g),chunk)])
+  def inversions(k,zs): # one inversion per energy
+      h0,a,b = derivatives(k)
+      out = []
+      chunk = max(1,2**18//h0.size) # energies done together
+      for i in range(0,len(zs),chunk):
+          g = np.linalg.inv(zs[i:i+chunk,None,None]*iden - h0)
+          om = g@(a@g@b - b@g@a)@g
+          if operator is not None:
+              om = np.array([algebra.todense(operator(m,k=k)) for m in om])
+          out.append(np.trace(om,axis1=1,axis2=2))
+      return np.concatenate(out)
+  f = eigenbasis if closed else inversions
+  def curvature(ks,zs):
+      zs = np.array(zs,dtype=np.complex128)
+      return np.array([f(np.array(k,dtype=float),zs)
+          for k in ks])/(2.*np.pi)
+  return curvature
 
 
-def dOmega_dE_vertical(h,x,ks,operator=None,delta=None,dk=None,nodes=8):
-  """Sum over the k-points ks of the integral of the analytic continuation
-  of dOmega/dE along the vertical segment from x to x+i*delta, with a
-  Gauss-Legendre rule of nodes points in the imaginary part y (no node at
+def dOmega_dE_generator(h,operator=None,delta=None,dk=1e-4):
+  """Return a function (k,e) that gives dOmega/dE (k,E), the derivative of
+  the Berry curvature with respect to the chemical potential, with the sign
+  of topology.berry_curvature. delta is the broadening, 0.02 times the
+  largest hopping of H by default, see scaled_energy, and dk the
+  finite-difference step of the derivatives of H(k), in reduced
+  coordinates. H(k) is smooth on the scale of the zone, so the step does not
+  have to follow delta"""
+  if delta is None: delta = scaled_energy(h,0.02)
+  F = energy_curvature(h,operator=operator,dk=dk)
+  return lambda k=[0.,0.,0.],e=0.: F([k],[e+1j*delta])[0,0].real
+
+
+def dOmega_dE_vertical(F,ks,x,delta,nodes=8):
+  """Mean over the k-points ks of the integral of F(k,z), the function of
+  energy_curvature, along the vertical segment from z=x to z=x+i*delta, with
+  a Gauss-Legendre rule of nodes points in the imaginary part y (no node at
   y=0). The cumulative integral of chern_density runs along the line
   Im z = delta; adding this segment at its two ends moves the path down to
   the real axis, which removes the broadening exactly, as long as x is
   below the spectrum or inside a gap, where the integrand is smooth down
-  to y=0. Returns the complex sum, with the normalization of
-  berry_green_generator (not yet divided by the number of k-points)"""
-  if delta is None: delta = scaled_energy(h,0.02)
-  if dk is None: dk = default_dk(delta/scaled_energy(h,1.))
-  ys,ws = np.polynomial.legendre.leggauss(nodes)
+  to y=0. Returns a complex number, the integral over y"""
+  (ys,ws) = np.polynomial.legendre.leggauss(nodes)
   ys = (ys+1.)*delta/2. ; ws = ws*delta/2. # from [-1,1] to [0,delta]
-  h = dense_hamiltonian(h,"dOmega/dE")
-  operator = canonical_operator(h,operator) # in the gauge of gf
-  out = 0.
-  for (y,w) in zip(ys,ws): # loop over the imaginary parts
-      gf = h.get_gk_gen(delta=y,canonical_phase=True) # G(x+iy)
-      def gI(e=0.,k=[0.,0.,0.]): return gf(e=e,k=k,inv=True)
-      for k in ks:
-          f = berry_green_generator(gf,k=k,dk=dk,operator=operator,
-                  full=False,gI=gI)
-          out += w*f(x)
-  return out
+  return np.mean(F(ks,x+1j*ys),axis=0)@ws
 
 
 def dOmega_dE(h,k=[0.,0.,0.],e=0.,**kwargs):

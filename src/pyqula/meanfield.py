@@ -457,6 +457,17 @@ def _spin_parts(m):
     return [MultiHopping(o) for o in out]
 
 
+def _moments_projection(h,dd):
+    """The projection of the difference dd on the magnetic order that has the
+    direction of its own exchange field on every site, any texture. For a
+    ferromagnet it is the projection on the ferromagnetic order"""
+    if not h.has_spin: return 0.
+    fields = [csc_matrix(p.get_dict()[(0,0,0)]).diagonal().real
+            for p in _spin_parts(dd)]
+    fields = np.array(fields).reshape((3,len(h.geometry.r),-1)).sum(axis=2)
+    return 2.*np.sum(np.linalg.norm(fields,axis=0))
+
+
 def _projection(dd,s,d0):
     """The size of the projection of the difference dd on the order s, whose
     reference is d0. A staggered moment, a Kane-Mele and a Rashba coupling
@@ -508,10 +519,23 @@ def _without_symmetric_part(h0,dd):
     return dd
 
 
+def _site_norm(dd,ns):
+    """The size of the multihopping dd, the largest one over the ns sites of
+    the cell of the root of the sum of |dd_ij|^2 over the sites j, so it does
+    not grow with the cell"""
+    from scipy.sparse import coo_matrix
+    out = np.zeros(ns)
+    for m in dd.get_dict().values():
+        m = coo_matrix(m)
+        np.add.at(out,m.row//(m.shape[0]//ns),np.abs(m.data)**2)
+    return np.sqrt(np.max(out))
+
+
 def identify_symmetry_breaking(h0,h,as_string=False,tol=1e-3):
     """Given two Hamiltonians, identify what is the symmetry
     breaking between them. An order is named when the projection of their
-    difference on it is above tol, in units of the largest hopping of h0.
+    difference on it, per site, is above tol, in units of the largest hopping
+    of h0, so the names are the same in a supercell.
     The names do not depend on the phase of the pairing nor on a global
     rotation of the spin, apart from the ones that hold an axis: ferroX,
     ferroY, ferroZ and those of the triplet pairing. A shift of the Fermi
@@ -529,17 +553,20 @@ def identify_symmetry_breaking(h0,h,as_string=False,tol=1e-3):
     dt = h.get_multihopping() # second multihopping
     dd = dt0 - dt # difference between Hamiltonians
     out = [] # empty list
-    if dd.norm()>tol*scale: # non-zero
+    ns = len(h0.geometry.r) # number of sites
+    if _site_norm(dd,ns)>tol*scale: # non-zero
         for s in symmetry_breaking: # loop over contributions
-            proj = [_projection(dd,s,d0) for d0 in _symmetry_references(h,s)]
-            if np.linalg.norm(proj)>tol*scale: out.append(s)
+            if s=="magnetic": proj = [_moments_projection(h0,dd)]
+            else: proj = [_projection(dd,s,d0)
+                    for d0 in _symmetry_references(h,s)]
+            if np.linalg.norm(proj)/ns>tol*scale: out.append(s) # per site
         h1 = h0.copy() # copy
         h1.set_multihopping(dd) # set the difference
         out += superconductivity.identify_superconductivity(h1,tol=tol,
                 scale=scale) # check SC
     else: out = ["No symmetry breaking"]
     if len(out)==0: # none of the known orders
-        if _without_symmetric_part(h0,dd).norm()>tol*scale:
+        if _site_norm(_without_symmetric_part(h0,dd),ns)>tol*scale:
             out = ["Mean field of no known order"]
         else: out = ["No symmetry breaking"]
     if as_string: # return as a string

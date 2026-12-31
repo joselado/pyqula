@@ -13,7 +13,7 @@ from . import inout
 from . import timing
 from . import algebra
 from . import parallel
-from .kpointstk.kmesh import nk_per_direction
+from .kpointstk.kmesh import nk_per_direction,filling_nk
 from .kpointstk.broadening import mesh_delta
 from .check import require_hermitian
 from .htk.eigenvectors import peigh_bloch
@@ -435,8 +435,8 @@ from .topologytk.berry import refined_fluxes,holds_minimum
 from .topologytk.overlap import plaquette_fluxes
 from .topologytk.directgap import Occupations,require_direct_gap
 from .topologytk.directgap import require_gap_regions,gap_regions
-from .topologytk.directgap import GapClosedError
-from .topologytk.directgap import rotation_maxima,SEARCH_MESH
+from .topologytk.directgap import GapClosedError,require_green_gap
+from .topologytk.directgap import rotation_maxima,SEARCH_MESH,mesh_energies
 
 
 def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
@@ -472,8 +472,12 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
             "integrates a Green's function adaptively) or use "
             "h.get_chern(operator=...), which switches for you")
     err = {"epsabs" : 1.0, "epsrel": 1.0,"limit" : 10}
-    if mode=="Green": # build the k -> curvature function once
+    if mode=="Wilson":
+        # a sector is checked where it is built
+        if not h.os_gen: require_green_gap(h)
+    else: # build the k -> curvature function once
         check_green_states(h)
+        require_green_gap(h,operator=operator)
         if delta is None: delta = scaled_energy(h,1e-4)
         fgreen = berry_green_function(h,delta=delta,operator=operator)
     def f(x,y): # function to integrate
@@ -487,7 +491,7 @@ def precise_chern(h,dk=0.01, mode="Wilson",delta=None,operator=None,
     return chern
 
 
-def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
+def mesh_chern(h,dk=-1,nk=None,delta=None,mode="Wilson",
         operator=None,kmesh=None,write=None):
     """ Calculates the chern number of a 2d system on a mesh of nk points
     per direction, one number or [n1,n2]. Unless write=False it
@@ -502,9 +506,23 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
     corrects most of the coarse meshes and it is not a proof, so compare two
     values of nk for a new model. When the bands touch at a point, as in a
     semimetal, a nodal superconductor or at a transition, there is no such
-    integer and this raises (topologytk.directgap). In a metal, where the
+    integer and this raises (topologytk.directgap). With an operator it
+    raises when the operator has weight on the states that touch
+    (directgap.require_green_gap), so two sectors can cross, and a sector
+    where the operator is zero can be gapless. In a metal, where the
     number of states below zero changes over the mesh, the result is the sum
     of the curvature of the occupied states and it is not quantized.
+
+    nk is 10 by default. In a metal without an operator it is the mesh of a
+    count of electrons (kpointstk.kmesh.filling_nk), 150 for a cell of two
+    sites, since each point is there inside or outside of the Fermi line and
+    the sum converges slowly. With this mesh the value of a Haldane model and
+    of a Rashba ferromagnet is 1 to 10 percent too small, and the error goes
+    slowly down with nk. The curvature has every orbital at the origin of its
+    cell. For a filled band this changes nothing, but in a metal with several
+    sites per cell and a low symmetry the converged number depends on
+    the cell each site is in, and it is not the Hall conductivity.
+    h.get_anomalous_hall_conductivity() is the method for a metal.
 
     kmesh=, instead of nk, is an evenly spaced product grid of n1 x n2
     kpoints in reduced coordinates, in any order, such as
@@ -530,7 +548,9 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
     ks = [] # array for kpoints
     bs = [] # array for berrys
     operator = get_operator(h,operator) # accept a name, matrix or callable
-    nks = nk_per_direction(nk,2) # one number or one per direction
+    default_nk = nk is None and kmesh is None
+    given = dict(dk=dk,delta=delta,mode=mode,write=write)
+    nks = nk_per_direction(10 if nk is None else nk,2) # one per direction
     # automatic dk, half the mesh spacing in each direction: the plaquettes
     # then close on the mesh and the sum is an integer (Fukui-Hatsugai-
     # Suzuki); a square plaquette on a rectangular mesh is not
@@ -548,14 +568,16 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
     if kmesh is None: # no kmesh provided
         ks = klist.kmesh(h.dimensionality,nk=nks) # get the mesh
     else: ks = kmesh # use the provided kmesh
+    whole = kmesh is None or abs(den*len(ks)-1.)<1e-6 # the whole zone
+    occupations = Occupations(h)
     if mode=="Wilson":
-        whole = kmesh is None or abs(den*len(ks)-1.)<1e-6 # the whole zone
         if automatic_dk: # the plaquettes close on the mesh
             if kmesh is None:
                 lines = [np.linspace(0.,1.,n,endpoint=False) for n in nks]
                 order = slice(None)
             else: (lines,order) = klist.kmesh_lines(kmesh)
-            bs = _closed_mesh_curvature(h,*lines,whole)[order]
+            bs = _closed_mesh_curvature(h,*lines,whole,
+                    occupations=occupations)[order]
         else:
             # a sector of the states has no energies, and it is checked where
             # it is built
@@ -564,8 +586,17 @@ def mesh_chern(h,dk=-1,nk=10,delta=None,mode="Wilson",
             bs = berry_curvature_mesh(h,ks,dk=dk)
     else: # mode="Green", one diagonalization per kpoint
         check_green_states(h)
+        if whole: require_green_gap(h,operator=operator)
         if delta is None: delta = scaled_energy(h,1e-4)
         bs = berry_green_mesh(h,ks,delta=delta,operator=operator)
+    if default_nk and operator is None:
+        if (mode=="Green" or not automatic_dk) and not (h.os_gen
+                or h.non_hermitian):
+            # at the corners of the plaquettes, as in the Wilson mode
+            occupations.add(mesh_energies(h,nk=nks,shift=0.5/np.array(nks)))
+        if not occupations.constant: # a metal, on the mesh of its filling
+            nk = filling_nk(h)
+            if nk!=nks: return mesh_chern(h,nk=nk,**given)
     if write: # write in file
       fo = open("BERRY_CURVATURE.OUT","w") # open file
       for (k,b) in zip(ks,bs):
@@ -592,15 +623,17 @@ def _fast_regions(h):
     return None,rotation_maxima(lambda ks: occupied_states_batch(h)(ks)[0])
 
 
-def _closed_mesh_curvature(h,k1s,k2s,whole,regions=_fast_regions):
+def _closed_mesh_curvature(h,k1s,k2s,whole,regions=_fast_regions,
+        occupations=None):
     """The Berry curvature on the mesh of the momenta (k1,k2), k1 slowest,
     from plaquettes that close on the mesh, divided where the flux is not
     resolved or a gap has a small minimum. With whole=True the mesh is the
     whole zone, and occupied bands that touch the ones above them raise.
     With whole=False a touching does not raise, and no plaquette is divided.
     regions is the function that
-    gives _fast_regions at the reduced momenta of h"""
-    occupations = Occupations(h)
+    gives _fast_regions at the reduced momenta of h. The numbers of occupied
+    states of the mesh are added to occupations, if given"""
+    if occupations is None: occupations = Occupations(h)
     (bs,es,divide) = berry_curvature_shared_corners(h,k1s,k2s,occupations)
     if es is None: states = lambda ks: occupied_states_batch(h)(ks)[0]
     else: states = lowest_states(h,occupations.low)
@@ -638,7 +671,7 @@ def chern_qtci(h,mode="Wilson",delta=None,dk=-1,operator=None,
     given the Wilson plaquettes have half side 1/(2*2^R), so they tile the
     zone and the sum over the whole mesh is an integer.
 
-    As in mesh_chern, bands that touch at a point raise without an operator. So
+    As in mesh_chern, bands that touch at a point raise. So
     does an interpolation that is not close to an integer in an insulator.
 
     tolerance bounds the error of the interpolation in the Chern number,
@@ -683,6 +716,7 @@ def chern_qtci(h,mode="Wilson",delta=None,dk=-1,operator=None,
         mode = "Green" # operator-resolved curvature needs Green's function mode
     if mode=="Green":
         check_green_states(h)
+        require_green_gap(h,operator=operator)
         if delta is None: delta = scaled_energy(h,1e-4)
         f = berry_green_batch(h,delta=delta,operator=operator)
         minima = None if h.non_hermitian else gap_regions(h)[1]
@@ -1504,11 +1538,11 @@ def Omega_rmap(h,nrep=5,k=[0.,0.,0.],operator=None,nk=None,write=None,**kwargs):
 
 # alias for compatibility
 from .topologytk.green import dOmega_dE
-from .topologytk.green import dOmega_dE_generator
+from .topologytk.green import dOmega_dE_generator,energy_curvature
 
 
 def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
-               delta=None,operator=None,dk=None,write=None):
+               delta=None,operator=None,dk=1e-4,write=None):
   """Map of the energy-resolved Berry curvature dOmega/dE (k,e) at the
   energy e, with a Green's function broadening delta (by default the one
   that the mesh resolves, as in h.get_dos()), returned as (kx,ky,b), nk*nk points.
@@ -1520,8 +1554,8 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
   momenta from -nsuper to nsuper. In both cases np.mean(b)/(2*np.pi) is
   the Brillouin-zone integral that chern_density returns at the energy e,
   whose integral in energy up to the Fermi level gives the Chern number
-  in the limit of a small delta. dk is the finite-difference step in k,
-  see topologytk.green.default_dk"""
+  in the limit of a small delta. dk is the finite-difference step of the
+  derivatives of H(k)"""
   write = filewrite.resolve(write,True) # the call, else the global switch
   (n1,n2) = nk_per_direction(nk,2) # one number, or one per direction
   if delta is None: delta = mesh_delta(h,nk)
@@ -1554,52 +1588,106 @@ def dOmega_dE_kmap(h,nk=40,reciprocal=True,nsuper=1,e=0.0,
 
 
 
-def chern_density(h,nk=10,operator=None,delta=None,dk=None,
+_max_memory = 2e9 # bytes of the densities that chern_density keeps
+
+
+def _divide_energies(es,levels,delta,reach,nks):
+  """The energies es with every interval divided, and the place of each of es
+  among them. The step is at most delta/3 up to a distance reach from the
+  levels, or 100*delta if that is larger. Further away the density is a smooth
+  tail, and the step is 1/300 of the distance to the closest level. nks is the
+  number of k-points, for the memory"""
+  levels = np.concatenate([[-np.inf],np.sort(levels),[np.inf]])
+  reach = max(reach,100.*delta)
+  def distance(a,b): # from each interval to the closest level
+      (a,b) = (np.minimum(a,b),np.maximum(a,b))
+      i = np.searchsorted(levels,a) # the first level that is not below a
+      return np.maximum(np.minimum(a-levels[i-1],levels[i]-b),0.)
+  (a,b,owner) = (es[:-1],es[1:],np.arange(len(es)-1))
+  while True: # halve the intervals that are longer than their distance
+      d = distance(a,b)
+      long = np.abs(b-a)>np.maximum(d,reach)
+      if not np.any(long): break
+      half = (a+b)/2.
+      (a,b,owner) = (np.concatenate([a,half[long]]),
+              np.concatenate([np.where(long,half,b),b[long]]),
+              np.concatenate([owner,owner[long]]))
+  step = np.where(d<reach,delta/3.,d/300.)
+  parts = np.maximum(np.ceil(np.abs(b-a)/step-1e-6),1).astype(int)
+  memory = 8.*np.sum(parts)*nks
+  if memory>_max_memory:
+      raise ValueError("the integral over the energies from "+str(es[0])
+        +" to "+str(es[-1])+" with delta="+str(delta)+" needs "
+        +str(np.sum(parts))+" energies at "+str(nks)+" k-points, "
+        +"%.1f GB, and at most %.1f are taken. "%(memory/1e9,_max_memory/1e9)
+        +"Use a delta of at least %.1g"%(1.5*delta*memory/_max_memory)
+        +", a shorter window es= or a smaller nk")
+  # in the order of es, which can go down in energy
+  order = np.lexsort((np.abs(a-es[owner]),owner))
+  out = [np.linspace(a[i],b[i],parts[i],endpoint=False) for i in order]
+  at = np.cumsum(np.append(0,np.bincount(owner,weights=parts,
+      minlength=len(es)-1))).astype(int)
+  return np.concatenate(out+[es[-1:]]),at
+
+
+def _spectrum(h,ks):
+  """The levels at the points ks, their real parts for a non-Hermitian H"""
+  from .htk.eigenvectors import hk_matrix_batch
+  from .topologytk.green import dense_hamiltonian,levels_at
+  hk = dense_hamiltonian(h,"dOmega/dE").get_hk_gen()
+  return np.array([levels_at(hk_matrix_batch(hk,[k])[0],h.non_hermitian).real
+      for k in ks]).reshape(-1)
+
+
+def chern_density(h,nk=20,operator=None,delta=None,dk=1e-4,
         write=None,
         es=None,exact_at=None,nodes=8):
   """Compute the Chern density as a function of the energy, the Brillouin
   zone integral of dOmega/dE at each energy of es, and its cumulative
-  integral from the first one. es is 40 energies between -1 and 1 times the
-  largest hopping of H by default. delta is the broadening, 0.02 times that
-  hopping by default, and dk the finite-difference step in k, see
-  topologytk.green.default_dk.
+  integral from the first one, returned as (es,cs,csi).
+
+  By default es goes from one hopping below the lowest level to one hopping
+  above the highest one, with a step of delta/3, and delta, the broadening,
+  is 0.02 times the largest hopping of H. A first energy inside a band
+  leaves out of the cumulative integral the states below it. The integral
+  takes steps of at most delta/3, also between two energies of es that are
+  further apart. Further than two hoppings, and 100*delta, from every level the
+  step grows with the distance to it, so a site at a large energy costs
+  little. dk is the finite-difference step of the derivatives of
+  H(k).
 
   The broadening delta moves part of the curvature of the states above an
   energy below it, so the cumulative integral inside a gap is below the
-  Chern number by an amount that goes to zero only slowly with delta.
+  Chern number by an amount that goes to zero linearly with delta. In a
+  Haldane model with C=1 it is between 1 and 2 times delta/gap, so 0.035 for
+  a gap of 0.9 at the default delta. nk has to resolve the gap too.
   exact_at, a list of energies inside gaps (and within es, whose first
   energy must be below the spectrum), returns a fourth array with the
   cumulative integral at those energies without broadening: the path of
   the integral is closed down to the real axis at both ends, with a
-  Gauss-Legendre rule of nodes points, which costs about nodes energies of
-  es per energy of exact_at. The result does not depend on delta, and on a
-  fine enough k-mesh it is the Chern number of the states below each
-  energy, up to the error of the finite difference in k, which goes as
-  dk^2 (see topologytk.green.default_dk).
+  Gauss-Legendre rule of nodes points. The result does not depend on delta,
+  and on a fine enough k-mesh it is the Chern number of the states below each
+  energy.
   Inside a band the closing segment is not smooth and the result is
   meaningless."""
   write = filewrite.resolve(write,False) # the call, else the global switch
   operator = get_operator(h,operator) # accept a name, matrix or callable
   ks = klist.kmesh(h.dimensionality,nk=nk)
-  if es is None: es = scaled_energy(h,np.linspace(-1.,1.,40))
-  cs = np.zeros(es.shape[0]) # initialize
-  # dOmega_dE_generator wraps the same berry_green_generator call this used
-  # to duplicate inline (with the correct sign convention -- see its
-  # docstring/comments -- and the exact, rather than averaged, Green's
-  # function inverse)
-  fdomega = dOmega_dE_generator(h,operator=operator,delta=delta,dk=dk)
-  tr = timing.Testimator("CHERN DENSITY",maxiter=len(ks))
-  from . import parallel
-  def fp(k): # compute berry curvatures
-    if parallel.cores==1: tr.iterate()
-    else: print(k)
-#    k = np.random.random(3)
-    return np.array([fdomega(k=k,e=e) for e in es]) # dOmega/dE at all energies
-  out = parallel.pcall(fp,ks) # compute everything
-  for o in out: cs += o # add contributions
+  if delta is None: delta = scaled_energy(h,0.02)
+  (levels,hopping) = (_spectrum(h,ks),scaled_energy(h,1.))
+  if es is None:
+      es = np.array([np.min(levels)-hopping,np.max(levels)+hopping])
+      es = _divide_energies(es,levels,delta,2.*hopping,len(ks))[0]
+  es = np.array(es,dtype=float)
+  # the energies of the integral
+  (xs,at) = _divide_energies(es,levels,delta,2.*hopping,len(ks))
+  F = energy_curvature(h,operator=operator,dk=dk) # dOmega/dE is its real part
+  # at each k-point, all the energies
+  cs = sum(parallel.pcall(lambda k: F([k],xs+1j*delta)[0].real,ks))
   cs = cs/(len(ks)*np.pi*2) # normalize
   from scipy.integrate import cumulative_trapezoid
-  csi = cumulative_trapezoid(cs,x=es,initial=0) # integrate
+  cxs = cumulative_trapezoid(cs,x=xs,initial=0) # integrate
+  (cs,csi) = (cs[at],cxs[at]) # at the energies es
   if write:
       np.savetxt("CHERN_DENSITY.OUT",np.array([es,cs]).T)
       np.savetxt("CHERN_DENSITY_INTEGRATED.OUT",np.array([es,csi]).T)
@@ -1611,10 +1699,9 @@ def chern_density(h,nk=10,operator=None,delta=None,dk=None,
       raise ValueError("the energies of exact_at must lie within es, from "
               +str(es[0])+" to "+str(es[-1])+", got "+str(exact_at))
   def vertical(x): # closing segment at the energy x
-      return dOmega_dE_vertical(h,x,ks,operator=operator,delta=delta,dk=dk,
-              nodes=nodes)/(len(ks)*np.pi*2)
+      return dOmega_dE_vertical(F,ks,x,delta,nodes=nodes).imag/(np.pi*2)
   c0 = vertical(es[0]) # below the spectrum
-  cex = np.array([np.interp(e,es,csi) + c0.imag - vertical(e).imag
+  cex = np.array([np.interp(e,xs,cxs) - c0 + vertical(e)
       for e in exact_at]) # the path closed on the real axis at both ends
   return (es,cs,csi,cex)
 

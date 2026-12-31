@@ -82,3 +82,37 @@ def test_small_mass_at_a_dirac_point_on_the_mesh():
                                                              fermi=0.3)/1e-2
     assert abs(out[1]/out[0]-1.) < 1e-2, out
     assert np.max(np.abs(np.array(out)/ref-1.)) < 0.5, (out, ref)
+
+
+def test_a_tilted_layer_has_the_hall_conductivity_of_the_flat_one():
+    """The current flows in the plane of the layer, so a rotation of the
+    crystal in space changes nothing, for an insulator and for a metal of two
+    layers whose bands have a velocity across them"""
+    from pyqula import multilayers
+    g = multilayers.bilayer_geometry(geometry.honeycomb_lattice())
+    h = g.get_hamiltonian(has_spin=False)
+    h.add_haldane(0.1)
+    h.add_onsite(lambda r: 0.3*np.sign(r[2]))
+    tilted = h.copy()
+    (c, s) = (np.cos(1.), np.sin(1.))
+    R = np.array([[1., 0., 0.], [0., c, -s], [0., s, c]])
+    gt = tilted.geometry
+    gt.r = gt.r@R.T
+    (gt.a1, gt.a2, gt.a3) = [R@a for a in (gt.a1, gt.a2, gt.a3)]
+    gt.r2xyz()
+    kw = dict(nk=12, fermi=[0., 0.8])
+    out = h.get_anomalous_hall_conductivity(**kw)
+    assert np.min(np.abs(out)) > 0.1
+    assert np.allclose(tilted.get_anomalous_hall_conductivity(**kw), out,
+                       atol=1e-8)
+
+
+def test_the_default_mesh_of_a_metal_reaches_its_hall_conductivity():
+    """One site per cell, so the Berry curvature of get_chern and the one of
+    the Hall conductivity are the same, and the triangles are converged"""
+    h = geometry.square_lattice().get_hamiltonian()
+    h.add_rashba(0.3)
+    h.add_exchange([0., 0., 0.3])
+    h.add_onsite(3.9)
+    ref = h.get_anomalous_hall_conductivity(nk=60)
+    assert abs(h.get_chern(write=False)/ref-1.) < 0.03, ref

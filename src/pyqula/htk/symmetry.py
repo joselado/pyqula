@@ -6,8 +6,13 @@ from ..superconductivity import time_reversal
 
 def has_time_reversal_symmetry(h,tol=1e-10):
     """Check whether a Hamiltonian is time-reversal symmetric, up to tol
-    times its largest matrix element, so that the answer does not depend on
-    the unit of energy or on the size of the cell. The matrix elements of a
+    times its largest hopping (largest_hopping) plus the rounding of the
+    numbers that are compared, so that the answer does not depend on the unit
+    of energy, on the size of the cell or on a strong onsite energy. The
+    rounding is the one of each pair of sites, 1e-13 times the largest matrix
+    element between the two, since time reversal and a rotation of the spin
+    mix the components of a site and not two sites: an exchange field of 1e-7
+    is seen next to an onsite energy of 1e5. The matrix elements of a
     Hamiltonian from a mean-field loop have an error, h.matrix_error, and a
     difference up to 10 times it is not a broken symmetry. For a loop this
     is 100 times its tolerance (scftk.superscf.loop_error), so a term that
@@ -27,9 +32,33 @@ def has_time_reversal_symmetry(h,tol=1e-10):
     a symmetric Delta_0 is the same state in another gauge. That phase is
     removed first, see _remove_pairing_phase."""
     f = time_reversal if h.has_spin else np.conjugate
-    limit = tol*_largest_element(h) + energy_error(h)
+    limit = tol*largest_hopping(h) + energy_error(h)
     if h.has_eh: h = _remove_pairing_phase(h)
-    return _tr_residual(h,f)<=limit
+    h1 = h.copy()
+    h1.modify_hamiltonian_matrices(f) # apply time reversal
+    (hops,hops1) = [x.get_multihopping().get_dict() for x in (h,h1)]
+    return all(_equal_matrices(m,hops1[d],_orbitals_per_site(h),limit)
+            for (d,m) in hops.items())
+
+
+def _equal_matrices(m,m1,nb,limit,rounding=1e-13):
+    """Whether two matrices are equal up to limit, plus rounding times the
+    largest element of m between the same two sites, with nb orbitals each"""
+    (m,d) = (coo_matrix(m),coo_matrix(m-m1))
+    n = m.shape[0]//nb # number of sites
+    def pairs(x): return (x.row//nb).astype(np.int64)*n + x.col//nb
+    (keys,at) = np.unique(np.concatenate([pairs(m),pairs(d)]),
+            return_inverse=True)
+    size = np.zeros(len(keys)) # largest element of m of each pair of sites
+    np.maximum.at(size,at[:m.nnz],np.abs(m.data))
+    return bool(np.all(np.abs(d.data)<=limit + rounding*size[at[m.nnz:]]))
+
+
+def _orbitals_per_site(h):
+    """The orbitals of a site, with its spin and Nambu components, or 1 when
+    the sites do not have the same number"""
+    (n,ns) = (h.intra.shape[0],len(h.geometry.r))
+    return n//ns if n%ns==0 else 1
 
 
 def _largest_element(h):
@@ -41,15 +70,6 @@ def _largest_element(h):
     n = m.shape[0]
     d[(0,0,0)] = m - m.diagonal().sum()/n*identity(n,format="csc")
     return max(_max_abs(m) for m in d.values())
-
-
-def _tr_residual(h,f):
-    """Largest matrix element of H - T H T^-1, with T H T^-1 given by f
-    acting on every hopping matrix"""
-    h1 = h.copy()
-    h1.modify_hamiltonian_matrices(f) # apply time reversal
-    dd = h.get_multihopping() - h1.get_multihopping() # difference
-    return max(_max_abs(m) for m in dd.get_dict().values())
 
 
 def _remove_pairing_phase(h):
@@ -97,8 +117,7 @@ def largest_hopping(h):
     the largest onsite term, without the mean onsite energy. A hopping that is
     only rounding, as in h-h, counts as none"""
     hops = h.get_multihopping().get_dict()
-    (n,ns) = (h.intra.shape[0],len(h.geometry.r))
-    nb = n//ns if n%ns==0 else 1 # orbitals per site, spin and Nambu included
+    nb = _orbitals_per_site(h)
     def between_sites(d,m): # largest element of m that joins two sites
         if tuple(d)!=(0,0,0): return _max_abs(m)
         m = coo_matrix(m)

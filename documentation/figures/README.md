@@ -90,7 +90,7 @@ python3 documentation/figures/hamiltonian_landau.py # one figure
 
 All of them take about two hours on one core, and most of that is
 a few slow scripts, timed on one core:
-`geometry_chern_density` and `transport_stmtip` about 20 minutes,
+`transport_stmtip` about 20 minutes,
 `transport_device` 17, `relaxation_twisted` 10, `spin_tdhf` 8, `spin_rpa`
 and `spin_pair` 6, `transport_andreev` 5, `spin_plasmon` 3.5,
 `realspace_marker` and `pseudofermions_spinliquid` 3, `qpi_impurity` 2.5 (with 3 GB of memory, a dense

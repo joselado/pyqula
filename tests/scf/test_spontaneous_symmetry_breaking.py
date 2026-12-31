@@ -58,3 +58,18 @@ def test_swave_pairing_is_identified_for_any_phase():
         h.add_swave(0.2*np.exp(1j*np.pi*phase))
         out = meanfield.identify_symmetry_breaking(h0, h)
         assert "s-wave superconductivity" in out
+
+
+def test_the_orders_are_the_same_in_a_supercell():
+    """An order is a quantity per site, so its name does not depend on the
+    size of the cell, also for sizes close to the tolerance"""
+    h0 = geometry.honeycomb_lattice().get_hamiltonian()
+    names = []
+    for m in (3e-4, 6e-4, 2e-3):
+        h = h0.copy()
+        h.add_antiferromagnetism(m)
+        (a, b) = [meanfield.identify_symmetry_breaking(
+            h0.get_supercell(n), h.get_supercell(n)) for n in (1, 3)]
+        assert a == b
+        names.append("antiferro" in a)
+    assert names[0] is False and names[-1] is True

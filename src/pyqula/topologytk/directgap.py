@@ -513,3 +513,118 @@ def require_gap_regions(h,what,nocc=None,metal=False,occupations=None,
           +"This is a semimetal, a nodal superconductor or a topological "
           +"transition; add a term that opens the gap")
     return nocc,regions
+
+
+def require_green_gap(h,operator=None,what="the Chern number"):
+    """Raise GapClosedError if the integral of the Green's function
+    curvature, weighted by operator, is not defined because the occupied bands
+    touch the ones above them at zero energy. A touching matters only if the
+    states rotate around it and the operator, the identity by default, has
+    weight on them (_touching_weight): two bands of different sectors can
+    cross, a site can be decoupled at zero energy, and the bands of a sector
+    where the operator is zero can touch, and the number does not change. A
+    metal does not raise. A touching at another energy is inside of a Fermi
+    line, with the two bands on the same side of zero, so it is a metal too,
+    also when the line is too small for the mesh. A non-Hermitian H is checked
+    at every k-point by green.berry_green_kfunction"""
+    if h.non_hermitian: return
+    energies = mesh_energies(h,nk=SEARCH_MESH)
+    occupations = Occupations(h)
+    occupations.add(energies)
+    if occupations.flat: # the rotation of the flat band, away from symmetry
+        k = np.array([0.1234,0.2718,0.])
+        if _level_weight(h,operator,k)>1e-6: require_direct_gap(h,what) # raises
+    nocc = occupations.low
+    if not occupations.constant or nocc<=0 or nocc>=energies.shape[1]: return
+    # a negative limit, so that the search goes on after the first touching
+    minima = gap_search(h,nocc,below=-1e-300,nk=SEARCH_MESH,
+            energies=energies)[0]
+    tol = touching_tolerance(h,h.intra.diagonal())
+    ks = minima.ks[minima.gaps<=tol]
+    if len(ks)==0: return
+    es = np.sort(peigvalsh_bloch(h.get_hk_gen(),ks),axis=1)
+    middle = (es[:,nocc]+es[:,nocc-1])/2.
+    where = "" if operator is None else (" in the states where the operator "
+            +"is not zero")
+    for k in ks[np.abs(middle)<=10.*tol]:
+        if _touching_weight(h,operator,k,nocc)>1e-3:
+            raise GapClosedError(what+" needs a gap between the occupied bands "
+              +"and the ones above them"+where+", and here they touch at k="
+              +str((np.round(k[:h.dimensionality],4)+0.).tolist())
+              +", at the Fermi energy. The value would change with the k-mesh. "
+              +"Add a term that opens the gap")
+
+
+def _operator_matrix(operator,n,k):
+    """The matrix of an operator at k, or the identity without an operator and
+    for one that is not linear or that depends on the energy, which has no
+    matrix"""
+    from .. import algebra
+    iden = np.identity(n,dtype=np.complex128)
+    if operator is None: return iden
+    if not getattr(operator,"linear",True): return iden
+    if getattr(operator,"energy_dependent",False): return iden
+    return np.asarray(algebra.todense(operator(iden,k=k)))
+
+
+def _level_weight(h,operator,k):
+    """How much of an operator is in the rotation of the states at zero
+    energy at k: the size of O X, in units of the one of O, with
+    X = <m|dH|n>/(E_n-E_m) between these states and all the others, per
+    reduced momentum. It is zero for a decoupled site"""
+    from .green import bloch_derivatives,orbital_positions
+    from .. import algebra
+    hkgen = h.get_hk_gen()
+    (h0,*dhs) = bloch_derivatives(lambda q: algebra.todense(hkgen(q)),k,
+            positions=orbital_positions(h))
+    (e,u) = np.linalg.eigh(h0)
+    o = _operator_matrix(operator,len(e),k)
+    size = np.linalg.norm(o,2)
+    zero = np.abs(e)<=touching_tolerance(h,e)
+    if size==0. or not np.any(zero) or np.all(zero): return 0.
+    (u0,u1) = (u[:,zero],u[:,~zero])
+    out = 0.
+    for dh in dhs:
+        x = np.conj(u1.T)@dh@u0/e[~zero][:,None]
+        out = max(out,np.linalg.norm(o@u1@x,2),
+                np.linalg.norm(o@u0@np.conj(x.T),2))
+    return out/size
+
+
+def _touching_weight(h,operator,k,nocc,radius=1e-3):
+    """How much of an operator is in the rotation of the states around the
+    momentum k where the bands nocc and nocc+1 touch.
+
+    At a distance q from a Dirac or a quadratic touching the states of the two
+    sides rotate into each other at the rate X = <m|dH|n>/(E_n-E_m), which
+    grows as 1/q. The curvature inside a gap that opens there is made of these
+    elements, and it is weighted with the operator O. The value is
+    q^2 |X| |O X|/|O|, the largest one over the directions of q, with the
+    states that are degenerate at k. It is of order one for a touching that
+    the operator sees. It goes to zero with q when the bands cross without
+    any matrix element, and when O is zero on them"""
+    from .green import bloch_derivatives,orbital_positions
+    from .. import algebra
+    hkgen = h.get_hk_gen()
+    hk = lambda q: algebra.todense(hkgen(q))
+    positions = orbital_positions(h)
+    e = np.linalg.eigvalsh(hk(k))
+    near = np.abs(e-(e[nocc]+e[nocc-1])/2.)<=10.*touching_tolerance(h,e)
+    side = np.arange(len(e))<nocc # the occupied ones
+    out = 0.
+    for phi in np.pi*np.arange(8)/4.:
+        q = k + radius*np.array([np.cos(phi),np.sin(phi),0.])
+        (h0,*dhs) = bloch_derivatives(hk,q,positions=positions)
+        (e,u) = np.linalg.eigh(h0)
+        o = _operator_matrix(operator,len(e),q)
+        size = np.linalg.norm(o,2)
+        if size==0.: continue
+        (e,s,u) = (e[near],side[near],u[:,near])
+        o = np.conj(u.T)@o@u
+        d = e[None,:]-e[:,None]
+        # between the two sides, without the levels that still touch at q
+        d[(s[:,None]==s[None,:])|(np.abs(d)<=touching_tolerance(h,e))] = np.inf
+        for dh in dhs:
+            x = np.conj(u.T)@dh@u/d
+            out = max(out,np.linalg.norm(x,2)*np.linalg.norm(o@x,2)/size)
+    return radius**2*out

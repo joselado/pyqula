@@ -2123,9 +2123,10 @@ $\sigma_{xy} = C\,e^2/h$, and the number of chiral edge states. It raises
 ones above them. See [Topological invariants](topological-invariants.md).
 
 Optional arguments:
-- nk: k-points per direction, 10 with `integration="grid"` and 20 with
-  `integration="qtci"`; with `integration="wannier"`, k-points along each
-  Wilson loop, 30 by default
+- nk: k-points per direction, 10 with `integration="grid"`, more in a
+  metal without an operator (150 for the honeycomb lattice, 300 for the
+  square lattice), and 20 with `integration="qtci"`; with
+  `integration="wannier"`, k-points along each Wilson loop, 30 by default
 - integration="grid": how the integral is done. `"grid"` sums the Berry
   curvature on an `nk` x `nk` mesh; for a gapped system without an
   operator the result is an integer. `"qtci"` does the sum with tensor cross interpolation, with
@@ -2142,10 +2143,17 @@ Optional arguments:
 - write=True: also write the Chern number to `CHERN.OUT` and the Berry
   curvature to `BERRY_CURVATURE.OUT`
 
-Without an operator it raises `ValueError` when the occupied bands touch the
+It raises `GapClosedError` when the occupied bands touch the
 ones above them at a point, as in graphene or in a nodal superconductor, and
-when a flat band is at the Fermi energy. In a
-metal it returns a number that is not quantized.
+when a flat band is at the Fermi energy. With an operator it raises only when
+the operator is not zero on the states that touch. So a layer with a gap has
+its Chern number, projected on that layer, also next to a decoupled layer
+without a gap. In a
+metal it returns a number that is not quantized. With the default mesh this
+number is 1 to 10% too small for a Haldane model and for a Rashba ferromagnet.
+In a metal with several sites per cell and a low symmetry it also depends on
+the choice of the cell, for any mesh. For the Hall conductivity of a metal use
+`h.get_anomalous_hall_conductivity()`.
 
 ## h.get_anomalous_hall_conductivity()
 Return the intrinsic Hall conductivity of a two- or three-dimensional
@@ -2174,7 +2182,9 @@ Optional arguments:
 - degeneracy_tol=1e-6: bands closer than this, in units of the hopping,
   count as one degenerate multiplet
 - direction="xy": the plane of $\sigma_{ab}$, `"xy"`, `"yz"` or `"zx"`
-  (a reversed pair flips the sign); in 2D only `"xy"` can be nonzero
+  (a reversed pair flips the sign). In 2D only `"xy"` and `"yx"` exist, and
+  $x$ and $y$ are in the plane of the lattice, also for a layer that is
+  tilted in space
 
 It raises `ValueError` if the Hamiltonian is not two or three dimensional, and
 `NotImplementedError` for a Nambu or a non-Hermitian Hamiltonian.

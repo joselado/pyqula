@@ -83,10 +83,12 @@
 # Chern number of h.get_chern() for a right-handed lattice basis (a1 x a2
 # along +z). The curvature here is Cartesian while get_chern works in the
 # reduced coordinates, so for a left-handed basis the two differ by a sign
-# (tests/geometry/test_lattice_handedness.py). conductivity.py and
+# (tests/geometry/test_lattice_handedness.py). A 2D lattice has x and y in its
+# own plane (_current_axes). conductivity.py and
 # conductivitytk/kpmkubo.py give sigma_xy in units of e^2/hbar with
 # sigma_xy 2 pi = -C, so the same physical quantity there is
-# -anomalous_hall_conductivity/(2 pi).
+# -anomalous_hall_conductivity/(2 pi), for a lattice in the xy plane, since
+# they take x and y of space.
 from .. import keywords
 import warnings
 import numpy as np
@@ -109,8 +111,7 @@ def _band_curvature_jit(es,vx,vy,tol,out,sector,near):
     inside a degenerate multiplet (consecutive energies closer than tol) and
     those of two sectors, which a velocity along the lattice does not
     connect. near[k,n] are the mean energies of the neighbours of every point
-    for the pairs that nearly touch, or an empty array. Both velocities are
-    along the lattice in 3D, and in 2D for a lattice in the xy plane"""
+    for the pairs that nearly touch, or an empty array"""
     nk = es.shape[0]; nb = es.shape[1]
     for ik in prange(nk):
         lab = np.zeros(nb,dtype=np.int64)
@@ -171,10 +172,28 @@ def _axes(direction):
     return _directions[direction]
 
 
+def _current_axes(h,direction):
+    """The two unit vectors a and b of sigma_ab. In 3D they are Cartesian
+    axes. In 2D the current flows in the plane of the lattice, so they are x
+    and y turned with the plane, by the smallest rotation that takes z to its
+    normal n. n is the one of the two normals that points up, or to positive y
+    or x for a vertical plane. For a lattice in the xy plane they are x and y"""
+    axes = np.identity(3)
+    if h.dimensionality==2:
+        n = np.cross(h.geometry.a1,h.geometry.a2)
+        n = n/np.linalg.norm(n)
+        n[np.abs(n)<1e-10] = 0.
+        n = n*np.sign(n[np.nonzero(n)[0][-1]]) # the last component positive
+        axes = axes - np.outer(n,n+axes[2])/(1.+n[2]) # x and y turned
+        axes[2] = n
+    return [axes[i] for i in _axes(direction)]
+
+
 def band_curvature_mesh(h,nk=default_nk,degeneracy_tol=1e-6,direction="xy",
         bands=None,ks=None,near=None):
     """Band energies es[k,n] and Kubo Berry curvatures Omega^ab[k,n]
-    (Cartesian, per unit area of k-space, (a,b) set by direction) on the
+    (Cartesian, per unit area of k-space, (a,b) set by direction, in the
+    plane of the lattice in 2D, see _current_axes) on the
     uniform nk^dim mesh, row-major as klist.kmesh, together with the cell
     area (2D) or volume (3D) and the absolute degeneracy tolerance,
     degeneracy_tol times the hopping scale of h.
@@ -185,7 +204,7 @@ def band_curvature_mesh(h,nk=default_nk,degeneracy_tol=1e-6,direction="xy",
     _neighbor_energies, and the term of two bands that nearly touch then has
     the factor of the module comment"""
     check_hamiltonian(h)
-    a,b = _axes(direction)
+    a,b = _current_axes(h,direction)
     dim = h.dimensionality
     from ..conductivitytk import kubo
     from ..dostk.simplexdos import uniform_mesh
@@ -205,8 +224,8 @@ def band_curvature_mesh(h,nk=default_nk,degeneracy_tol=1e-6,direction="xy",
         eb,vb = kubo._bands_and_velocities(h,ks[i0:i0+batch],setup=setup,
                 bands=bands)[:2]
         ob = np.zeros(eb.shape)
-        _band_curvature_jit(eb,np.ascontiguousarray(vb[:,a]),
-                np.ascontiguousarray(vb[:,b]),tol,ob,sector,
+        (va,vb) = [np.einsum("i,kinm->knm",x,vb) for x in (a,b)]
+        _band_curvature_jit(eb,va,vb,tol,ob,sector,
                 near[i0:i0+len(eb)])
         es[i0:i0+len(eb)] = eb
         om[i0:i0+len(eb)] = ob
@@ -284,10 +303,15 @@ def anomalous_hall_conductivity(h,fermi=0.,T=None,nk=default_nk,
     """Intrinsic anomalous Hall conductivity of a 2D or 3D Hamiltonian, the
     Fermi-sea integral of the Berry curvature,
       sigma_xy = (1/2 pi) sum_n int d^2k f(E_n(k) - fermi) Omega_n(k)
-    in 2D, in units of e^2/h. In a gap it is the Chern number of
+    in 2D, in units of e^2/h, with x and y in the plane of the lattice, so
+    a layer that is tilted in space has the Hall conductivity of the same
+    layer in the xy plane. The sign is the one seen from the side of the
+    layer that points up (to positive y or x for a vertical layer), so it
+    changes when the layer is turned over. In a gap it is the Chern number of
     h.get_chern() (right-handed lattice basis); in a metal it is not
     quantized. The conductivity.py and kpmkubo convention, e^2/hbar with
-    sigma_xy 2 pi = -C, is minus this divided by 2 pi.
+    sigma_xy 2 pi = -C, is minus this divided by 2 pi for a lattice in the
+    xy plane; there x and y are the ones of space.
 
     In 3D it is
       sigma_ab = (1/(2 pi)^2) sum_n int d^3k f(E_n(k) - fermi) Omega^ab_n(k),
