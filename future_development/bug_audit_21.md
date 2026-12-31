@@ -48,6 +48,7 @@ Calls that raise now:
 - `h.get_chern(mode="Green")` and an operator-weighted Chern number, when the gap closes where the operator has weight
 - a Rashba, Haldane or Kane-Mele term, or a pairing between first neighbors, on a strained lattice where only some of
   the bonds have length one
+- the default hopping of a strained lattice where it would keep only some of the bonds, or none
 - a Kekule term on a lattice without hexagons, and a pairing or an operator on sublattice A or B of a lattice with three
 - the sum of two geometries with different lattices
 - the exchange mean field of a spinless Hamiltonian, which returned None
@@ -69,8 +70,9 @@ drop it.
   quantity takes the same mesh, so the energy, the filling and the density matrix agree with each other. After a
   mean-field loop the mesh of the loop comes first.
 - **A level at zero energy is half full at T=0.** This is the limit of T going to zero, and what the density matrix gave.
-- **A first-neighbor term is refused on a strained lattice where only some bonds have length one.** A wider window for
-  the bonds would change the model of every strained lattice, so it is a choice of the maintainer.
+- **A first-neighbor term is refused on a strained lattice where only some bonds have length one.** The
+  default hopping of `g.get_hamiltonian()` is refused there too, decided by the maintainer on 31 December 2026, and not a
+  wider window, which would change the model of every strained lattice.
 - **A term added after a mean-field loop is accepted when the density matrix does not change.** The rule was that every
   added term is refused, also a field along the moments of an antiferromagnet, where the old number was right. The state is
   self-consistent with the new term in that case. The rule is the same for the magnons and for the excitons.
@@ -86,20 +88,21 @@ drop it.
 ## What stays open
 
 For the maintainer to decide:
-- The default hopping of a strained lattice depends on the storage. The honeycomb lattice with `g.add_strain(0.03)` keeps
-  one bond of three with `g.get_hamiltonian()`, and the three of them with `is_multicell=True`.
 - `add_kekule` on a cell without the period of the pattern, one function for the unit of energy, and the origin of a
   supercell with an even n, as before this sweep. The second one has one more argument now: the unit is the largest
   matrix element, which depends on the axis of the spin when there is a Rashba coupling. A rotation of all the spins moves
   a default dI/dV by 0.3 percent and the default Berry curvature dipole by 3 to 8 percent.
 
-- The cost of the several starts of the Wannier functions. The median is 3.9 times the old call for superconductors, above the
-  limit of about 3 for a default. Fewer starts cost less and miss the lowest spread more often.
+Decided by the maintainer on 31 December 2026:
+- The default hopping of a strained lattice raises (the entry builders-5).
+- The five starts of the Wannier functions stay the default, although the median cost for superconductors is 3.9 times the
+  old call, above the limit of about 3.
+- `h.get_chern()` keeps its method for a metal. `mode="Green"` is more accurate there, and the docstring says it.
 
 Limits of the repairs:
 - The error of the default Fermi level is about 0.01 t in three dimensions, and 0.03 t for a cell of 36 sites, as before.
 - The default Chern number of a metal is 1 to 10 percent too small in the primitive cell, and 40 percent in a 3x3 cell.
-  `mode="Green"` is within 1 percent on the same mesh, so it could be the default of a metal. The default mode also raises
+  `mode="Green"` is within 1 percent on the same mesh. The default mode also raises
   for a metal whose Fermi line is too small for the mesh.
 - `chern_density` misses 1 to 2 times delta/gap in the gap, from the broadening. `exact_at` gives the exact value.
 - `chern_density` with an operator is slower for a large cell, by about 10 times for 50 orbitals. One product over all the
@@ -115,6 +118,8 @@ Met on the way and not repaired:
   held. The primitive cell converges, and so does the 3x3 cell without the normal channel. The cause was not searched.
 - The example `2d/tbg_kekule` starts from a random guess, and the Broyden loop does not converge for two of four seeds. The
   old code gives the same digits.
+- The example `2d/rpa_triangular` starts from a random guess too, and does not converge for one of six seeds, on the code
+  before the change of the default hopping and after it.
 - The grids of the spin and charge kernels (`chitk/kernelchern.py`, `STATIC_DELTA` of `channelchi.py`) and the occupations of
   `kondotk/spinonspectrum.py` have absolute tolerances, and `pyqula2dmrgpy.py` drops the hoppings below 1e-5. Read in the code,
   not measured.
@@ -126,7 +131,7 @@ Met on the way and not repaired:
 
 ## Tests
 
-The suite has 2377 tests, 47 more than before this sweep. It ran twice in full:
+The suite has 2378 tests, 48 more than before this sweep. It ran twice in full:
 - On a cluster node, four threads per process, on the merged code before the last corrections: 2366 pass, none fails, and
   three files are skipped for packages that are missing there.
 - On a workstation, two threads per process, on the final code: all of them pass. The comparison of thread counts needs four
@@ -143,6 +148,10 @@ The new tests that are written for a wrong number of the old code fail there, ex
 Chern number, whose old value is in the table of its entry. The test of the KPM loop with a narrow kernel starts from the
 density wave that it ends in, and the test that said that the most localized pair of the trivial Kane-Mele model
 is symmetric, which is not true, says now that the symmetric pair is a stationary point.
+
+After the default hopping was made to raise on a strained lattice, the whole suite ran again on a workstation: 2377 tests
+pass, and the comparison of thread counts is not possible with the two threads of the run. Every example and notebook was started
+for 12 s, and none of them meets the new error. 257 of the 620 had not ended by then.
 
 Nothing ran on a GPU, and no timing was taken on an idle machine, so the times in this file give only the order of
 magnitude.
@@ -991,7 +1000,7 @@ neighbors, the valley operator and the valley exchange. A pairing with nn>1 or w
 
 Why a refusal and not a wider window: the window is written in more than ten places of the package, among them the
 default hopping, and the Haldane coupling also depends on the product of two bonds. A wider window would change the
-model of every strained lattice, so it is a choice of the maintainer.
+model of every strained lattice. The maintainer chose the refusal, also for the default hopping (see "Met on the way").
 
 Geometries with several bond lengths on purpose, all of them pass:
 
@@ -1067,8 +1076,13 @@ they are accepted, as [-1,1,0] on the kagome lattice. The guess mf="CDW" keeps t
 - The default hopping of a strained lattice depends on the storage. For the honeycomb lattice with `g.add_strain(0.03)`
   the bands at Gamma are -1 and 1 with `g.get_hamiltonian()`, which takes 0.99<d^2<1.01, and -3 and 3 with
   `g.get_hamiltonian(is_multicell=True)`, which takes 0.9<d^2<1.1. The first one is a set of dimers. At a strain of
-  0.01 it is the same. Not repaired, since either answer changes the model of every strained lattice: a choice of the
-  maintainer.
+  0.01 it is the same. From 0.05 on the second one loses bonds too, and at 0.2 the first one has no bond at all.
+  Repaired after the sweep: the maintainer chose on 31 December 2026 that it raises. `get_hamiltonian` calls
+  `require_every_bond` with the window of the storage that it builds, so 0.03 with `is_multicell=True`, where the three
+  bonds are kept, still works. A site whose bonds have several lengths, none of them in the window, is refused too. The
+  guard looks at distances from 0.8 to 1.2, so a strain above about 0.2 is not seen (0.3 still gives zero hopping, or
+  one bond). The sites at random positions of `geometry.amorphous_lattice()` are refused as well: the default hopping
+  joined only 0.04 bonds per site there, and the model of these lattices has its own hopping function.
 - `test_nambu_wannier_functions_do_not_depend_on_the_starting_pair` (`tests/wannier/test_get_wannier_hamiltonian.py`)
   fails on one machine and not because of these repairs: the code before gives the same total spreads there, 2.2420
   for the default start and 0.9783 for the other pair, so the default start stops at a stationary point with a larger

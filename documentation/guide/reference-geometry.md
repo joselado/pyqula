@@ -7,8 +7,11 @@ first-neighbor hopping $t=1$ and is spinful. See
 
 Optional arguments
 
-- tij=None: the hoppings. `None` is first-neighbor hopping $t=1$. A list
-  gives the 1st, 2nd, 3rd... neighbor hoppings, for example `[1.0,0.2]`.
+- tij=None: the hoppings. `None` is first-neighbor hopping $t=1$, between
+  the sites at distance 1. A strained lattice, made with `g.add_strain()`,
+  has bonds of different lengths, and then `None` raises `ValueError`. Use
+  `h.add_strain()` on the lattice without strain, or give the hopping as a
+  function of the distance. A list gives the 1st, 2nd, 3rd... neighbor hoppings, for example `[1.0,0.2]`.
   Distances that differ by less than 0.4% of the shortest one are the same
   neighbors, so the positions can be rounded to three decimals. `tij`
   can also be a function of the two positions that returns the hopping

@@ -138,11 +138,14 @@ def require_bonds(g,what,window=FIRST_NEIGHBORS):
     "first-neighbor distance, which in this geometry is "+str(ds[0]))
 
 
-def require_every_bond(g,what,near=(0.8,1.2)):
-  """Raise if a site of the geometry g has first neighbors at distance 1 and
-  others that are slightly closer or farther, as in a strained lattice. A
-  term on the bonds of length 1 would leave out the other ones: the Haldane
-  gap of a honeycomb lattice strained by 0.6 percent is zero.
+def require_every_bond(g,what,window=FIRST_NEIGHBORS,near=(0.8,1.2)):
+  """Raise if a site of the geometry g has first neighbors at different
+  distances and not all of them are in the window, as in a strained lattice.
+  A term on the bonds of length 1 would leave out the other ones: the Haldane
+  gap of a honeycomb lattice strained by 0.6 percent is zero, and its default
+  hopping would keep one bond of three.
+
+  window: the range of squared distances that the term takes as this bond
 
   Every built-in lattice has its second neighbors at sqrt(2) or beyond, so a
   distance inside near is a first-neighbor bond of another length. Only the
@@ -160,29 +163,33 @@ def require_every_bond(g,what,near=(0.8,1.2)):
   r = np.array(g.r,dtype=np.float64)
   tree = cKDTree(r)
   length = np.zeros(len(r)) # of a bond out of the window, for each site
-  unit = np.zeros(len(r),dtype=bool) # sites with a bond of length 1
+  low = np.full(len(r),np.inf) # the shortest bond of each site
+  high = np.zeros(len(r)) # and the longest one
   for d in cells_within(g,near[1]):
       r2 = r + d[0]*g.a1 + d[1]*g.a2 + d[2]*g.a3
       m = tree.sparse_distance_matrix(cKDTree(r2),near[1],
               output_type="ndarray")
       m = m[m["v"]>near[0]]
       dr = r[m["i"]] - r2[m["j"]]
-      first = (m["v"]**2>FIRST_NEIGHBORS[0]) & (m["v"]**2<FIRST_NEIGHBORS[1])
+      first = (m["v"]**2>window[0]) & (m["v"]**2<window[1])
       if g.dimensionality<3: keep = np.abs(dr[:,2])<0.5 # in the same layer
       else: keep = first | (np.hypot(dr[:,0],dr[:,1])>1e-3) # not vertical
       m,first = m[keep],first[keep]
-      unit[m["i"][first]] = True
+      np.minimum.at(low,m["i"],m["v"])
+      np.maximum.at(high,m["i"],m["v"])
       length[m["i"][~first]] = m["v"][~first]
-  bad = np.flatnonzero(unit & (length>0.))
+  bad = np.flatnonzero((length>0.) & (high-low>1e-3)) # of several lengths
   if len(bad)>0:
+      i = bad[0]
       raise ValueError(str(what)+" joins the sites at distance 1, and the "
-        "site "+str(bad[0])+" of this geometry has first neighbors at "
-        "distance 1 and at distance "+str(np.round(length[bad[0]],4))+", so "
-        "only a part of its bonds would get the term. It needs first "
-        "neighbors of one length, up to 0.5 percent. For a strained lattice "
-        "keep the geometry without strain and change the hoppings with "
-        "h.add_strain, or give the term as a hopping function of the two "
-        "positions")
+        "site "+str(i)+" of this geometry has first neighbors at distances "
+        "from "+str(np.round(low[i],4))+" to "+str(np.round(high[i],4))+", "
+        "so only a part of its bonds, or none, would get the term. The "
+        "bonds have to be between "+str(np.round(np.sqrt(window[0]),3))
+        +" and "+str(np.round(np.sqrt(window[1]),3))+". For a strained "
+        "lattice keep the geometry without strain and change the hoppings "
+        "with h.add_strain, or give the term as a hopping function of the "
+        "two positions")
 
 
 def require_hermitian(h,what):

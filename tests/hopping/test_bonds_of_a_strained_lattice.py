@@ -6,6 +6,26 @@ import pytest
 from pyqula import geometry, specialgeometry
 
 
+def test_the_default_hopping_keeps_every_bond_or_raises():
+    """At Gamma the energies of the honeycomb lattice are -3 and 3. With a
+    strain the hopping t=1 on the bonds of length 1 kept one bond of three
+    and gave -1 and 1, or no bond and zero. Both storages, whose windows for
+    the length are different, keep the three bonds or raise"""
+    for s in (0., 0.003, 0.03, 0.05, 0.2):
+        g = geometry.honeycomb_lattice()
+        g.add_strain(s)
+        for is_multicell, largest in ((False, 0.004), (True, 0.04)):
+            def energies():
+                h = g.get_hamiltonian(has_spin=False,
+                                      is_multicell=is_multicell)
+                return np.linalg.eigvalsh(h.get_hk_gen()([0., 0., 0.]))
+            if s < largest:
+                assert np.allclose(energies(), [-3., 3.])
+            else:
+                with pytest.raises(ValueError, match="part of its bonds"):
+                    energies()
+
+
 def test_a_term_on_a_part_of_the_bonds_is_refused():
     """With a strain of 0.3 percent every bond is a first neighbor, and the
     gap of the Haldane coupling is 9 t2. With 3 percent it would close,

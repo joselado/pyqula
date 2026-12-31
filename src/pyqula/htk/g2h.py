@@ -8,7 +8,9 @@ def get_hamiltonian(self,tij=None,has_spin=True,
                         non_hermitian = False,
                         is_multicell=False,mgenerator=None,**kwargs):
     """ Create the hamiltonian for this geometry. By default, it assumes
-    first neighbor hopping
+    first neighbor hopping, between the sites at distance 1. A strained
+    lattice, whose bonds have different lengths, raises a ValueError: build
+    it without strain and use h.add_strain, or pass tij as a function
         - has_spin = True, whether if to include spin degree of freedom
         - is_sparse = None, use sparse representation. None is sparse when
           the matrix is larger than limits.densedimension (orbitals per
@@ -94,6 +96,11 @@ def get_hamiltonian(self,tij=None,has_spin=True,
     if self.dimensionality in [1,2] and tij is None and mgenerator is None \
             and not is_multicell and neighbor_outside_cells(self):
         is_multicell = True
+    if tij is None and mgenerator is None: # every first neighbor, or none
+        from ..check import require_every_bond,FIRST_NEIGHBORS
+        from ..multicell import DEFAULT_WINDOW
+        require_every_bond(self,"the default first-neighbor hopping",
+                window=DEFAULT_WINDOW if is_multicell else FIRST_NEIGHBORS)
     if is_sparse is None: # dense, unless the matrix is too large for it
         from .. import limits
         n = len(self.r)*(2 if (has_spin or spinful_generator) else 1)

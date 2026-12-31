@@ -291,6 +291,9 @@ def _has_entries(m):
   return bool(np.any(np.asarray(m)!=0.))
 
 
+DEFAULT_WINDOW = (0.9,1.1) # squared distances of the default hopping
+
+
 def parametric_hopping_hamiltonian(h,cutoff=5,fc=None,rcut=5.0,
         spinful_generator=False,cells=None):
   """The Hamiltonian of the hopping function fc(r1,r2), on the cells of
@@ -319,7 +322,7 @@ def parametric_hopping_hamiltonian(h,cutoff=5,fc=None,rcut=5.0,
     def fc(r1,r2):
       r = r1-r2
       r = r.dot(r)
-      if 0.9<r<1.1: return 1.0
+      if DEFAULT_WINDOW[0]<r<DEFAULT_WINDOW[1]: return 1.0
       else: return 0.0
   r = h.geometry.r    # x coordinate 
   g = h.geometry
