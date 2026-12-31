@@ -3,6 +3,7 @@
 # run.py script, and collect the results it writes back
 
 import os
+import sys
 import dill as pickle
 from .. import filesystem as fs
 
@@ -12,10 +13,13 @@ srcpath = os.path.dirname(os.path.realpath(__file__))+"/../.."
 def build_job(fin,xs,pfolder):
     """Write function.obj/array.obj and the run.py that each array task
     (task index ii, read from SLURM_ARRAY_TASK_ID, defaulting to 0)
-    executes to produce folder_ii/out.obj"""
+    executes to produce folder_ii/out.obj. The task searches its modules also
+    in the folders of this process, so that fin can be a function of a module
+    of the user"""
+    paths = [os.path.abspath(p) for p in sys.path] + [srcpath]
     main = "import dill as pickle\nimport os\n"
     main += "open('START','w').close()\n"
-    main += "import sys ; sys.path.append('"+srcpath+"')\n"
+    main += "import sys ; sys.path += "+repr(paths)+"\n"
     main += "try: ii = int(os.environ['SLURM_ARRAY_TASK_ID'])\n"
     main += "except: ii = 0\n"
     main += "f = pickle.load(open('function.obj','rb'))\n"

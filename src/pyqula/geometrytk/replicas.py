@@ -25,10 +25,10 @@ def replicas(self,d=[0.,0.,0.]):
 
 def replicate_site(self,ri,n=2):
     """Make replicas of a single site"""
-    if n==0: return [self.ri] # return positions
+    if n==0: return [ri] # return positions
     out = [] # empty list with positions
     dl = self.neighbor_directions(n) # list with neighboring cells to take
-    if self.dimensionality==0: return [self.ri]
+    if self.dimensionality==0: return [ri]
     else: # bigger dimensionality
         out = np.array([ri + self.a1*d[0] + self.a2*d[1] + self.a3*d[2] for d in dl])
     return np.array(out) # return positions

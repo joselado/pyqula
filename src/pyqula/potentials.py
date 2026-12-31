@@ -158,11 +158,13 @@ def impurity(r0,v=0.):
 
 
 def fibonacci(n,n0=0):
-    """Generate the Fibonacci sequence"""
+    """The numbers n0 to n0+n-1 of the Fibonacci sequence 0,1,0,0,1,0,1,0,...,
+    the infinite word that stays the same when every 0 is replaced by 0,1 and
+    every 1 by 0"""
     a1 = [0] # first
-    a2 = [0,1] # first
+    a2 = [0,1] # second
     while True:
-      a3 = a1 + a2
+      a3 = a2 + a1 # starts with a2, so the numbers do not depend on n
       a1 = a2
       a2 = a3
       if len(a3)>n+n0: break

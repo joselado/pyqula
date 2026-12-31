@@ -94,7 +94,8 @@ def hopping(h,name="HOPPING.OUT",nrep=3,skip = lambda r1,r2: False,
           (ii,jj,ts) = extract.hopping_spinless(m,cutoff=cutoff)
   else: (ii,jj,ts) = extract.hopping_spinless(h.intra,cutoff=cutoff)
   f = open(name,"w") # write file
-  if mode=="abs": tso = np.abs(ts) 
+  if mode=="abs": # the imbalance keeps its sign
+    tso = ts if spin_imbalance and h.has_spin else np.abs(ts)
   elif mode=="real": tso = ts.real 
   elif mode=="imag": tso = ts.imag
   else:

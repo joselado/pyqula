@@ -146,9 +146,9 @@ class LatticeIsing():
         self.checkpoints = checkpoints
         return np.concatenate(es),np.concatenate(ms)
     def optimize_energy_multistart(self,nstart=10,**kwargs):
-        """Run nstart independent flip-based anneals from independent
-        random seeds (same initial magnetization as the current
-        self.s) and keep the lowest-energy result, mirroring
+        """Run nstart independent runs of optimize_energy from random
+        spins (same initial magnetization as the current self.s) and
+        keep the configuration of lowest energy that any of them visits, as
         latticegas.LatticeGas.optimize_energy_multistart"""
         from . import parallel
         n = self.nsites
@@ -159,10 +159,10 @@ class LatticeIsing():
         def run(seed):
             np.random.seed(seed) # decorrelate restarts sharing a worker process
             x0 = random_spins(n,N_up)
-            x,es,ms,_,_ = optimize_ising(b,pairs,j,x0,adjacency=adjacency,**kwargs)
-            return x,es[-1]
+            return optimize_ising(b,pairs,j,x0,adjacency=adjacency,
+                    **kwargs)[4] # lowest energy visited and its state
         results = parallel.pcall(run,seeds)
-        x_best,e_best = min(results,key=lambda t: t[1])
+        e_best,x_best = min(results,key=lambda t: t[0])
         self.s = x_best
         return e_best
     def add_tensor(self,fun):

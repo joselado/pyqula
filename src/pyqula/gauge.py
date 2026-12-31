@@ -1,4 +1,5 @@
 import numpy as np
+from . import algebra
 
 def to_canonical_gauge(self,m,k):
     """The matrix m of the cell gauge of h.get_hk_gen() at k in the
@@ -12,13 +13,16 @@ def to_canonical_gauge(self,m,k):
 
 
 def hamiltonian_gauge_transformation(h,phis):
+    """The Hamiltonian in which the electron of the site i has the phase
+    exp(2 pi i phis[i]), and its hole the conjugate one"""
     ho = h.copy()
     phis = np.array(phis)
     if len(phis)!=len(h.geometry.r):
         raise ValueError("the gauge transformation needs one phase per site, "
                 "got a different number of phases than sites in the geometry")
-    U = np.diag(np.exp(1j*np.pi*2*phis)) # create the 
-    U = ho.spinless2full(U) # increase the space if necessary
+    # the phase of every orbital, opposite for electrons and holes
+    phis = algebra.todense(ho.spinless2full(np.diag(phis))).diagonal()
+    U = np.diag(np.exp(1j*np.pi*2*phis))
     Uh = np.conjugate(U.T) # transpose
     ho.modify_hamiltonian_matrices(lambda m: U@m@Uh)
     return ho

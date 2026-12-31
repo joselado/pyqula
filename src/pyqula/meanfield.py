@@ -578,7 +578,6 @@ def _raising(engine):
     @wraps(engine)
     def f(*args,check_convergence=True,**kwargs):
         scf = engine(*args,**kwargs)
-        if scf is NotImplemented: return scf # SzSz/SxSx/SySy sentinel
         if check_convergence: require_converged(scf)
         return scf
     return f

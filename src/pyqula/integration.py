@@ -58,7 +58,7 @@ def integrate_matrix_2D(f,xlim=[0.,1.],ylim=[0.,1.],**kwargs):
 
 def simpsons_rule(f,a,b):
     c = (a+b) / 2.0
-    h3 = abs(b-a) / 6.0
+    h3 = (b-a) / 6.0
     return h3*(f(a) + 4.0*f(c) + f(b))
  
 def recursive_asr(f,a,b,eps,whole,fa=None,fm=None,fb=None,test=None):

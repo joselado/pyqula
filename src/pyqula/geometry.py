@@ -392,12 +392,11 @@ def remove_duplicated(g):
   if not g.atoms_have_names:
       raise ValueError("remove_duplicated needs a geometry whose atoms have "
               "names")
-  go = g.copy() # copy geometry
   rs = remove_duplicated_positions(g.r)
-  go.r = np.array(rs)
-  go.r2xyz() # update the other coordinates
-#  go.atoms_names = names
-  return go
+  # the first site at each position, with its name and sublattice
+  store = np.zeros(len(g.r))
+  for r in rs: store[np.argmin(np.sum((g.r-r)**2,axis=1))] = 1
+  return sculpt.remove_sites(g,store)
 
 
 def remove_duplicated_positions(r):

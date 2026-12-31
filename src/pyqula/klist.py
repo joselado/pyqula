@@ -96,15 +96,6 @@ def gen_default(k):
   return k*(b1+b2) # return kpoint 
 
 
-def path_GKMKG(g,nk):
-  """Generate a path G-K-M-K'-G"""
-  a1 = g.a1 # vector
-  a2 = g.a2 # vector
-  raise NotImplementedError("path_GKMKG is not implemented; use the labelled "
-          "k-path machinery in kpointstk instead")
-
-
-
 def kx(g,nk=400,write=None):
   """The line of nk k-points along the first reciprocal lattice vector, from
   -1/2 to one step before 1/2 in reduced coordinates, through Gamma, for a

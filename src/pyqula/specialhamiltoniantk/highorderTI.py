@@ -21,7 +21,9 @@ def square_2OTI(delta=0.):
 
 
 def chain_1OTI(delta=0.):
-    """Return the Hamiltonian of a 2nd order TI in the square lattice"""
+    """Return the Hamiltonian of a dimerized chain, with the hopping 1-delta
+    inside the cell of two sites and 1+delta between cells. For delta>0 it
+    has a zero mode at each end"""
     d = delta # redefine
     g = geometry.chain()
     g = g.get_supercell(2) # make a supercell

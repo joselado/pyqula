@@ -866,11 +866,13 @@ def eigenvalues_kmesh(h,nk=20):
 
 
 def lowest_energies(h,n=4,k=None,**kwargs):
-    """Return the lowest energy states in a k-point"""
+    """Return the n energies closest to zero at the k-point k, in increasing
+    order, or all of them when H(k) has fewer than n"""
     if k is None:
         raise ValueError("lowest_energies needs the k-point to evaluate, pass "
                 "it as k")
-    es,ws = h.get_eigenvectors(kpoints=False,k=k,numw=2*n,**kwargs)
+    numw = min(2*n,h.intra.shape[0]) # not more than the size of H(k)
+    es,ws = h.get_eigenvectors(kpoints=False,k=k,numw=numw,**kwargs)
     es = [y for (x,y) in sorted(zip(np.abs(es),es))][0:n]
     es = np.sort(es)
     return es

@@ -3,6 +3,7 @@
 # is available) or plain local subprocesses otherwise (e.g. a laptop)
 
 import shutil
+import signal
 
 from .paralleltk import clustercommon
 from .paralleltk import slurmbackend
@@ -10,20 +11,18 @@ from .paralleltk import localbackend
 
 
 def pcall(fin,xs,batch_size=1,**kwargs):
-    """Wrapper to allow for a batch size"""
+    """Call fin on every input of xs, each one in a job of its own, or
+    batch_size of them one after the other in the same job. A batch whose job
+    fails gives the value error (None by default) for all its inputs"""
     if batch_size==1: return pcall_single(fin,xs,**kwargs)
     else:
-        xsn = [] # empty list
-        o = []
-        for i in range(len(xs)):
-            o.append(xs[i]) # store
-            if i%batch_size==0: # reached the limit
-                xsn.append(o) # store
-                o = [] # reset
+        xs = list(xs)
+        xsn = [xs[i:i+batch_size] for i in range(0,len(xs),batch_size)]
         def fnew(y): return [fin(x) for x in y] # call this batch
         outs = pcall_single(fnew,xsn,**kwargs) # call the inputs
         out = []
-        for o in outs: out += o # add
+        for (x,o) in zip(xsn,outs): # a failed job returns no list
+            out += o if isinstance(o,list) else [kwargs.get("error")]*len(x)
         return out
 
 
@@ -73,13 +72,19 @@ def pcall_single(fin,xs,time=10,memory=5000,error=None,
     if backend=="auto":
         backend = "slurm" if has_slurm() else "local"
 
-    if backend=="slurm":
-        slurmbackend.submit_and_wait(pfolder,n,time_=time,memory=memory,
-                constraint=constraint)
-    elif backend=="local":
-        localbackend.submit_and_wait(pfolder,n,cores=cores)
-    else:
+    if backend not in ("slurm","local"):
         raise ValueError("Unknown backend '"+str(backend)+"'")
+    # while the jobs run, an interruption of this process stops them; after
+    # them it does again what it did before
+    handlers = [(s,signal.getsignal(s)) for s in (signal.SIGINT,signal.SIGTERM)]
+    try:
+        if backend=="slurm":
+            slurmbackend.submit_and_wait(pfolder,n,time_=time,memory=memory,
+                constraint=constraint)
+        else:
+            localbackend.submit_and_wait(pfolder,n,cores=cores)
+    finally:
+        for (s,f) in handlers: signal.signal(s,f)
 
     ys = clustercommon.collect_results(pfolder,n,error=error)
     if return_mode=="list": return ys

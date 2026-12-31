@@ -23,3 +23,16 @@ def test_written_hopping_is_invariant_under_a_spin_rotation(mode):
         hr.write_hopping(name="H.OUT", mode=mode)
         ts = np.genfromtxt("H.OUT")[:, 4]
         assert len(ts) == 4 and np.max(np.abs(ts - ref)) < 1e-3
+
+
+def test_the_imbalance_has_the_sign_of_the_larger_spin():
+    """The bond t = 1 + 0.5 sigma_z has |t_up|-|t_dn| = 1, and
+    t = 1 - 0.5 sigma_z has -1"""
+    zero = np.zeros((2, 2), dtype=complex)
+    for s in (1., -1.):
+        h = geometry.chain().get_hamiltonian().get_multicell()
+        t = np.diag([1. + 0.5*s, 1. - 0.5*s]) + 0j
+        h.set_multihopping(MultiHopping({(0, 0, 0): zero, (1, 0, 0): t,
+                                         (-1, 0, 0): t.T}))
+        h.write_hopping(name="H.OUT", spin_imbalance=True)
+        assert np.max(np.abs(np.genfromtxt("H.OUT")[:, 4] - s)) < 1e-8

@@ -80,21 +80,6 @@ def eh_operator(m):
   return ehop # return operator
     
 
-def enforce_multihopping_eh_symmetry(MH):
-    """Enforce electron-hole symmetry in a multihopping object"""
-    raise NotImplementedError("enforce_multihopping_eh_symmetry is not "
-            "implemented")
-    from .multihopping import MultiHopping
-    dd = MH.get_dict() # get the dictionary
-    out = dict() # dictionary
-    feh = eh_operator(dd[(0,0,0)]) # eh operator
-    for key in dd: # loop
-        m = dd[key] + feh(dd[tuple(-np.array(key))])
-        m = m/2. # normalize
-        out[key] = m
-    return MultiHopping(out) # return object
-
-
 def enforce_eh_symmetry(cc,cdcd):
     """Enforce electron-hole symmetry, given the two dictionaries
     for the expectation values the anomalous expectation values"""
@@ -119,12 +104,6 @@ def enforce_eh_symmetry(cc,cdcd):
 
 
 
-#    raise # this is not ok
-#    if type(m)==dict: 
-#        from .multihopping import MultiHopping
-#        m = MultiHopping(m)
-#        return enforce_multihopping_eh_symmetry(m).get_dict()
-#    else: raise
 
 
 
@@ -473,22 +452,6 @@ def extract_euphdn(m):
         out[i,j] = m[2*i,2*j]
     return out
 
-
-
-def superconductivity_type(h):
-    """Check the sype of superconductivity"""
-    h.check() # check that everything is ok
-    hk = h.get_hk_gen() # get geenrator
-    k = np.random.random(3) # random kpoint
-    h1 = hk(k) # Hamiltonian at +k
-    h2 = hk(-k) # Hamiltonian at -k
-    (t,t,m1) = extract_pairing(h1)
-    (t,t,m2) = extract_pairing(h2)
-#    m3 = time_reversal(m1) # time reversal in spin space
-    if np.max(np.abs(m1-m2))<1e-5:
-        print("Even pairing")
-    elif np.max(np.abs(m1+m2))<1e-5:
-        print("Odd pairing")
 
 
 def get_nambu2signless(m):

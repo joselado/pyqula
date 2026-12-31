@@ -99,10 +99,11 @@ def write_surface(h,energies=np.linspace(-.5,.5,300),
     write_surface_2d(h,energies=energies,klist=klist,delta=delta,
                          operator=operator,hs=hs,**kwargs)
   elif h.dimensionality==3:
-    write_surface_3d(h,energies=energies,klist=klist,delta=delta)
+    raise NotImplementedError("write_surface is not implemented for 3d "
+            "Hamiltonians, only for 1d and 2d")
   else:
-    raise ValueError("write_surface needs a Hamiltonian of dimensionality 1, "
-            "2 or 3")
+    raise ValueError("write_surface needs a Hamiltonian of dimensionality 1 "
+            "or 2")
 
 
 
@@ -178,28 +179,6 @@ def write_surface_2d(h,energies=None,klist=None,delta=None,
       fo.write(str(k[0])+"   "+str(energy)+"   "+str(ds)+"   "+str(db)+"\n")
       fo.flush()
   fo.close()
-
-
-def write_surface_3d(h,energies=None,klist=None,delta=0.01):
-  raise NotImplementedError("write_surface_3d is not implemented")
-  if h.dimensionality != 3: # only for 3d
-    raise ValueError("write_surface_3d is only for 3d Hamiltonians")
-  ho = h.copy() # copy Hamiltonian
-  ho = ho.turn_multicell() # multicell Hamiltonian
-  bout = [] # empty list, bulk
-  sout = [] # empty list, surface
-  if klist is None:
-    raise ValueError("write_surface_3d needs an explicit k-path, pass it as "
-            "klist")
-  if energies is None: energies = np.linspace(-.5,.5,50)
-  fo  = open("KDOS.OUT","w") # open file
-  for k in klist:
-    for energy in energies:
-      gs,sf = green.green_kchain(h,k=k,energy=energy,delta=delta,only_bulk=False) 
-      db = -algebra.trace(gs).imag # bulk
-      ds = -algebra.trace(sf).imag # surface
-      fo.write(str(k)+"   "+str(energy)+"   "+str(ds)+"   "+str(db)+"\n")
-
 
 
 @keywords.renamed_keywords(use_kpm=keywords.use_kpm_alias)

@@ -33,17 +33,6 @@ def diagram2d(getquantity,x=np.linspace(0.,1.,20),
 
 
 
-def boundary2d(getquantity,xlim=[0.,1.],
-               ylim=[0.,1.],filename="BOUNDARY_PHASE_DIAGRAM.OUT",
-               nite=4,tol=0.1,np=50):
-  x = np.linspace(xlim[0],xlim[1],np)
-  y = np.linspace(ylim[0],ylim[1],4)
-  for ix in x: # loop over s parameter
-    for iy in y: # loop over s parameter
-      raise NotImplementedError("boundary2d is not implemented")
-
-
-
 def selected_interpolation(fin,mx,my,mz,nite=3):
   """Call in a function in a mesh which is two nite times finer, but only
   in those points that are expected to change, in the others interpolate"""

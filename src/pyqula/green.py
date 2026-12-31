@@ -88,7 +88,7 @@ def dyson(intra,inter,energy=0.0,gf=None,is_sparse=False,initial = None):
 
 def read_matrix(f):
   """Read green function from a file"""
-  m = np.genfromtxt(f)
+  m = np.atleast_2d(np.genfromtxt(f)) # also a matrix with one element
   d = int(max(m.transpose()[0]))+1 # dimension of the green functions
   g = np.array([[0.0j for i in range(d)] for j in range(d)]) # create matrix
   for r in m:
@@ -149,36 +149,14 @@ def write_sparse(f,g):
 
 
 def read_sparse(f,sparse=True):
-  """Read green function from a file"""
-  l = open(f,"r").readlines()[0] # first line
-  d = int(l.split("=")[1])
-  m = np.genfromtxt(f)
-  if not sparse:
-# create matrix  
-    g = np.array([[0.0j for i in range(d)] for j in range(d)])
-    for r in m:
-      i = int(r[0])-1
-      j = int(r[1])-1
-      ar = r[2]
-      ai = r[3]
-      g[i,j] = ar +1j*ai # store element
-  if sparse:
-    from scipy.sparse import coo_matrix
-    g = coo_matrix([[0.0j for i in range(d)] for j in range(d)]) 
-    row = np.array([0 for i in range(len(m))])
-    col = np.array([0 for i in range(len(m))])
-    data = np.array([0j for i in range(len(m))])
-    for i in range(len(m)):
-      r = m[i]
-      row[i] = int(r[0])-1
-      col[i] = int(r[1])-1
-      ar = r[2]
-      ai = r[3]
-      data[i] = ar +1j*ai # store element
-    g.col = col
-    g.row = row
-    g.data = data
-  return g # return green function
+  """Read a matrix written by write_sparse, sparse or dense"""
+  from scipy.sparse import coo_matrix
+  with open(f) as fr: d = int(fr.readline().split("=")[1]) # dimension
+  # row, column, real and imaginary part of each element, counted from 1
+  m = np.genfromtxt(f,usecols=range(4)).reshape((-1,4))
+  row,col = m[:,0].astype(int)-1,m[:,1].astype(int)-1
+  g = coo_matrix((m[:,2]+1j*m[:,3],(row,col)),shape=(d,d))
+  return g if sparse else g.toarray()
 
 
 mode_block_inverse = "gauss" # or "full"

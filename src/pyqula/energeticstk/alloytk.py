@@ -114,6 +114,7 @@ def get_energy_ij(self,f,ii,jj):
 
 
 def different_random_index(self):
+    """Two random sites with different species"""
     while True:
        ii = np.random.randint(0,self.n)
        jj = np.random.randint(0,self.n)
@@ -122,6 +123,10 @@ def different_random_index(self):
 
 def minimize_energy(self,n=1000,mode="random",**kwargs):
     """Minimize the energy"""
+    if len(np.unique(self.specie))<2:
+        raise ValueError("the energy is minimized by swapping two different "
+                "species, and this alloy has only one; give them with "
+                "set_species or randomize")
     if mode=="random":
       eold = self.get_energy()
       for i in range(n):
@@ -138,7 +143,7 @@ def minimize_energy(self,n=1000,mode="random",**kwargs):
         eold = self.get_energy()
         while True:
             enew = itene() # iterate
-            if abs(eold-enew)<1e-2: break
+            if eold-enew<=1e-9*abs(eold): break # no swap lowers it
             eold = enew
     else: # not recognized
         raise ValueError("unknown mode; minimize_energy accepts 'random' and "
@@ -254,7 +259,7 @@ def dict2array(d,ns=None):
     """Transform a dictionary into an array"""
     nn = max([di[2] for di in d],default=0) # number of neighbors
     if ns is None:
-      ns = max([di[0] for di in d]) # number of neighbors
+      ns = 1+max([max(di[0],di[1]) for di in d]) # number of species
     m = [np.zeros((ns,ns)) for i in range(nn)] # initialize
     for di in d:
         m[di[2]-1][di[0],di[1]] = d[di] # store value

@@ -54,7 +54,6 @@ def real_graphene():
     return twisted(ti=0.15,lamb=0.5)
 
 
-
 def twisted_matrix(cutoff=None,ti=0.3,lambi=8.0,mint=1e-5,
         t=1.0,lamb=12.0,dl=3.0,lambz=10.0):
   """Function capable of returning the hopping matrix

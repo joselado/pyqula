@@ -68,14 +68,9 @@ def magnon_band_method(method):
 
 
 def _mean_field_scf_result(scf,return_total_energy):
-    """Shared tail for the get_*_mean_field_hamiltonian wrappers below:
-    SzSz/SxSx/SySy return the NotImplemented sentinel (not an SCF object)
-    for spinless/BdG Hamiltonians, which must be checked before touching
-    scf.converged. A loop that did not converge raises
-    MeanFieldConvergenceError (scftk/convergence.py)."""
-    if scf is NotImplemented:
-        if return_total_energy: return (None,None)
-        else: return None
+    """Shared tail for the get_*_mean_field_hamiltonian wrappers below.
+    A loop that did not converge raises MeanFieldConvergenceError
+    (scftk/convergence.py)."""
     from .scftk.convergence import require_converged
     require_converged(scf) # raise if the loop did not converge
     if return_total_energy:
@@ -1002,7 +997,7 @@ class Hamiltonian():
       """ Read the Hamiltonian"""
       return load(output_file) # read Hamiltonian
 
-    def load(self,**kwargs): return self.read(**kwargs)
+    def load(self,*args,**kwargs): return self.read(*args,**kwargs)
 
     @get_docstring(spectrum.total_energy)
     def get_total_energy(self,**kwargs):
@@ -1285,13 +1280,6 @@ class Hamiltonian():
         """
         from . import check
         check.check_hamiltonian(self,**kwargs) # check the Hamiltonian
-    def enforce_eh(self):
-        """Enforce electron-hole symmetry in the Hamiltonian"""
-        # the routine is not written yet, so say so and change nothing: the
-        # two lines that used to run first were a Python-2 absolute import
-        # (which raised ModuleNotFoundError before this guard could fire)
-        # and a turn_multicell() that mutated the Hamiltonian on the way out
-        raise NotImplementedError("enforce_eh is not implemented")
     def turn_sparse(self):
         """
         Transforms the hamiltonian into a sparse hamiltonian

@@ -289,13 +289,6 @@ def ldos_density(h,**kwargs):
     return d
 
 
-def ldos_potential(h,**kwargs):
-    """Return a function that evaluates an LDOS profile"""
-    raise NotImplementedError("ldos_potential is not implemented; use "
-            "ldos_density for a normalized LDOS profile, or "
-            "ldos_projector for an operator projecting onto it")
-
-
 def get_ldos(h,**kwargs):
     """Master method for LDOS"""
     from .utilities import rename_kwarg
@@ -1037,16 +1030,6 @@ def ldos_finite(h,e=0.0,n=10,nwf=4,delta=None,write=None):
   go = h.geometry.supercell(n) # get the supercell
   if write: write_ldos(go.x,go.y,odos) # write in a file
   return odos # return the dos per site
-
-
-
-
-
-def ldos_defect(h,v,e=0.0,delta=0.001,n=1):
-  """Calculates the LDOS of a cell with a defect, writting the n
-  neighring cells"""
-  raise NotImplementedError("ldos_defect is not implemented; use the "
-          "Embedding class for a defect in an infinite system")
 
 
 from .ldostk.ldosr import ldosr_generator

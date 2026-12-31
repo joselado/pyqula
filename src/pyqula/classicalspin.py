@@ -528,7 +528,7 @@ def regroup(ps,js):
       elif jp in dictj: # if the alternative pair is present
         dictj[jp] += j.transpose() # add contribution
       else: # not present
-        dictj[ip] = j # store this j
+        dictj[ip] = np.array(j) # a copy, terms are added to it
     outp = list(dictj.keys()) # dicts preserve insertion order
     outj = [dictj[p] for p in outp] # get all
     return np.array(outp),np.array(outj)

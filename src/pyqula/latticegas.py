@@ -104,11 +104,12 @@ class LatticeGas():
         self.checkpoints = checkpoints
         return np.concatenate(es)
     def optimize_energy_multistart(self,nstart=10,**kwargs):
-        """Run nstart independent anneals from independent random
-        seeds (same filling as the current lg.den) and keep the
-        lowest-energy result, mirroring
-        classicalspin.SpinModel.minimize_energy(tries=...). Each
-        anneal is already a full numba-jitted loop (not itself
+        """Run nstart independent runs of optimize_energy from random
+        configurations (same filling as the current lg.den) and keep the
+        configuration of lowest energy that any of them visits. The
+        temperature of a run is fixed, so its last configuration is a
+        thermal one and not the best. Each
+        run is already a full numba-jitted loop (not itself
         further jittable), so restarts are farmed out with
         parallel.pcall rather than numba parallel=True; whether that
         is actually parallel depends on parallel.set_cores(), same as
@@ -122,10 +123,10 @@ class LatticeGas():
         def run(seed):
             np.random.seed(seed) # decorrelate restarts sharing a worker process
             x0 = random_density(n,N)
-            x,es,_,_ = optimize_discrete(mu,pairs,j,x0,adjacency=adjacency,**kwargs)
-            return x,es[-1]
+            return optimize_discrete(mu,pairs,j,x0,adjacency=adjacency,
+                    **kwargs)[3] # lowest energy visited and its state
         results = parallel.pcall(run,seeds)
-        x_best,e_best = min(results,key=lambda t: t[1])
+        e_best,x_best = min(results,key=lambda t: t[0])
         self.den = x_best
         return e_best
     def optimize_grand_canonical(self,**kwargs):

@@ -18,18 +18,6 @@ def dvector2delta(ds):
 
 dvector2deltas = dvector2delta
 
-def dvector2deltas_old(ds):
-    """Transform a certain dvector into deltauu, deltadd and deltaud"""
-    raise NotImplementedError("dvector2deltas_old is superseded and probably "
-            "has a wrong sign; use dvector2deltas instead")
-    # this function has probably a missing sign somewhere
-    deltas = [0.,0.,0.]
-    deltas[0] = ds[0]+ds[1]
-    deltas[1] = -1j*(ds[0]-ds[1]) # this sign might not be ok
-    deltas[2] = ds[2]
-    return np.array(deltas)
-
-
 def check_spinful_nambu(h):
     """Raise unless h has the electron-hole degree of freedom (a Nambu
     Hamiltonian is always spinful). Everything below reads the pairing out

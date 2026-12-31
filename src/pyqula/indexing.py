@@ -24,8 +24,12 @@ def bulk0d(g0,fac=0.3):
 
 
 def bulk(g,**kwargs):
+    """Array with 1 for the sites away from the boundary and 0 for the rest"""
     if g.dimensionality==0:  return bulk0d(g,**kwargs)
     elif g.dimensionality==1:  return bulk1d(g,**kwargs)
+    else: raise NotImplementedError("the sites of the bulk are only defined for "
+            "0d and 1d geometries, a crystal of dimensionality "
+            +str(g.dimensionality)+" has no boundary")
 
 
 def get_index(g,r,replicas=False):

@@ -103,9 +103,38 @@ class Heterostructure():
       return eigenvalues(self,numeig=numeig,effective=effective,
                           full=full)
     def replace_center(self,ht_replacement):
-        """ Replaces the central part by the second argument"""
+        """Replaces the central part, in place, by the one of the junction
+        ht_replacement, which has the same dimensionality and leads with
+        cells of the same size. The leads and their couplings stay"""
+        if ht_replacement.dimensionality!=self.dimensionality:
+            raise ValueError("replace_center needs two junctions of the same "
+                "dimensionality, and they have "+str(self.dimensionality)
+                +" and "+str(ht_replacement.dimensionality))
+        if self.dimensionality==2: # the slices are built at each momentum
+            for name in ("Hl","Hr"):
+                n1,n2 = [getattr(ht,name).intra.shape[0]
+                        for ht in (self,ht_replacement)]
+                if n1!=n2: raise ValueError("replace_center needs leads with "
+                    "cells of the same dimension in the two junctions, and "
+                    "those of "+name+" are "+str(n1)+" and "+str(n2))
+            self.central_hamiltonians = ht_replacement.central_hamiltonians
+            # the coupling between the central cells belongs to the center
+            new = ht_replacement.build_kwargs
+            kwargs = {n:v for (n,v) in self.build_kwargs.items()
+                    if n!="coupling"}
+            if "coupling" in new: kwargs["coupling"] = new["coupling"]
+            self.build_kwargs = kwargs
+            return
+        for name in ("right_coupling","left_coupling"):
+            shapes = [getattr(ht,name).shape for ht in (self,ht_replacement)]
+            if shapes[0]!=shapes[1]:
+                raise ValueError("the two junctions couple the central part "
+                    "to the leads with matrices of shapes "+str(shapes[0])
+                    +" and "+str(shapes[1])+"; replace_center needs the same "
+                    "shape, so build the junction with the new central part")
         self.central_intra = ht_replacement.central_intra  # make the change
         self.central_geometries = ht_replacement.central_geometries
+        self.block_diagonal = ht_replacement.block_diagonal
     def calculate_surface_green(self,energy=0.0,delta=None):
         """Calculate the surface Green's functions of the two leads, with
         the broadening of the junction by default"""

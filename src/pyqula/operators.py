@@ -56,6 +56,8 @@ class Operator():
         # the columns instead of the rows, so it is False for it
         self.columns = False
         if algebra.ismatrix(m):
+            # an np.matrix times a state is a row, and not a state
+            if isinstance(m,np.matrix): m = np.asarray(m)
             self.m = lambda v,k=None: m@v # create dummy function
             self.matrix = m
             self.linear = True
@@ -161,6 +163,8 @@ class Operator():
             out.energy = self.energy or a.energy
             if self.matrix is not None and a.matrix is not None:
                 out.matrix = self.matrix + a.matrix
+                if isinstance(out.matrix,np.matrix): # sparse plus dense
+                    out.matrix = np.asarray(out.matrix)
                 # one product with the summed matrix, not one per term
                 out.m = lambda v,k=None: out.matrix@v
             else:
@@ -649,31 +653,21 @@ def get_envelop(h,sites=[],d=0.3):
 
 
 def get_sigma_minus(h):
-    """Bloch generator of the sublattice lowering operator: a first
-    neighbor hopping that starts only on sublattice A, so the intra-cell
-    block is sigma_minus in the sublattice pseudospin.
-
-    Note that get_hk_gen adds the Hermitian conjugate of the inter-cell
-    hoppings, so the matrix this returns at finite k is not purely
-    sigma_minus -- only its intra-cell block is."""
+    """Bloch generator of the first-neighbor hopping between sublattice A
+    (rows) and sublattice B (columns) alone, without its Hermitian
+    conjugate: at every k it is the A-B block of the first-neighbor H(k)"""
     require_staggering(h,"the sublattice lowering operator")
     def fun(r1,r2):
         i1 = h.geometry.get_index(r1,replicas=True)
-        # get_index returns None for a position that is not in the cell or
-        # any of its replicas; there is nothing to couple then. This used
-        # to be unreachable, because `fun` was silently dropped by
-        # get_hamiltonian (it is the old name of `tij`) and a plain
-        # first-neighbor Hamiltonian was built instead
+        # None for a position out of the cell and of its replicas
         if i1 is None: return 0.0
         if not h.geometry.sublattice[i1]==1: return 0.0
         dr = r1-r2 # distance
         if 0.9<dr.dot(dr)<1.1: return 1.0 # get first neighbor
         return 0.0
-    import warnings
-    with warnings.catch_warnings(): # not reciprocal on purpose, see above
-        warnings.filterwarnings("ignore",message="the hopping function tij "
-                "is not reciprocal")
-        h0 = h.geometry.get_hamiltonian(has_spin=h.has_spin,fun=fun) # FN coupling
+    # non_hermitian keeps the two directions of a bond apart
+    h0 = h.geometry.get_hamiltonian(has_spin=h.has_spin,tij=fun,
+            non_hermitian=True)
     hk = h0.get_hk_gen() # get generator
     return hk # return function
 

@@ -156,7 +156,6 @@ def circle(r=1.0,out=False):
   return f # return the function
 
 
-
 def rotate(g,angle):
     """ Rotates a geometry"""
     if np.abs(angle)<0.0000001: 
@@ -478,7 +477,7 @@ def sites_in_unit_cell(r,a1,a2,a3,dim=3):
 
 def retain_unit_cell(r,a1,a2,a3,dim=3):
     """Retain position located in the unit cell defined by a1,a2,a3"""
-    retain = sites_in_unit_cell(r,a1,a2,a3,dim=3)
+    retain = sites_in_unit_cell(r,a1,a2,a3,dim=dim)
     return r[retain==1.]
 
 

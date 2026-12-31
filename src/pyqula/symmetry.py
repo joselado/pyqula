@@ -141,14 +141,6 @@ def retain_different(us):
 
 
 
-def retain_generators(us):
-    """
-    Retain the matrices that generate the symmetry algebra
-    """
-    out = [] # output list
-
-
-
 def retain_independent(M):
     """Return linearly independent vectors"""
     from numpy.linalg import matrix_rank

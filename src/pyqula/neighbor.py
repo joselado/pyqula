@@ -373,8 +373,8 @@ def _shells(r,n):
 
 
 def neighbor_cells(num,dim=3):
-  """Return indexes of neighboring cells,
-  ordered from closer to further"""
+  """The cells up to num steps along each of the dim periodic directions, the
+  last index changing fastest"""
   cells = [] # empty list
   if dim==0: return cells
   elif dim==1:
@@ -388,9 +388,6 @@ def neighbor_cells(num,dim=3):
       for j in range(-num,num+1):
         for k in range(-num,num+1):
           cells.append([i,j,k])
-  # now order the cells
-  dis = [np.array(a).dot(np.array(a)) for a in cells] # distances
-  cells = [y for (x,y) in zip(dis,cells)] # sort
   return cells # return the indexes
 
 

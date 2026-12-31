@@ -175,6 +175,7 @@ from .densitydensity_jax import (flatten_mf, unflatten_mf, make_bloch_stack,
 from .spinspin import _build_v, _build_density_v, _channel_is_zero, _AXIS_ROTATION
 from .mfconstrains import obj2mf, record_loop_shift
 from .convergence import loop_tol, largest_coupling
+from ..check import require_spin
 from ..multicell import energy_unit
 from ..multihopping import MultiHopping
 from ..rotate_spin import build_rotation_matrix
@@ -597,8 +598,7 @@ def VJinteraction_jax(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     minimization), and not minimizing the physical free energy directly, is
     what it does."""
     mu = fermi # the fixed chemical potential, None finds it from filling
-    if not h0.has_spin:
-        return NotImplemented  # only for spinful systems, same as VJinteraction
+    require_spin(h0,"the exchange mean field")
     if h0.has_eh:
         raise NotImplementedError("VJinteraction's use_jax=True does not "
                 "support the anomalous/BdG mean field yet; use the default "

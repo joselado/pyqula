@@ -26,44 +26,20 @@ import numpy as np
 from .ribbon import bulk2ribbon
 
 def reflect(g):
-  """ Reflects a certain geometry with respect to the origin"""
-  g.y = g.y - min(g.y) # move to the zero
+  """The geometry g together with its mirror image in y, with the plane of the
+  mirror at the smallest y of g, which is put at y=0. A site on the plane is
+  its own image and appears once"""
+  from .sculpt import (drop_fractional,drop_supercell_record,
+          keep_atoms_names)
+  r = np.array(g.r) # a copy
+  r[:,1] -= np.min(r[:,1]) # the mirror at y=0
+  other = np.flatnonzero(r[:,1]>1e-3) # the sites with an image elsewhere
+  sites = np.concatenate([np.arange(len(r)),other]) # the site of g of each one
   go = g.copy()
-  go.x = (g.x).tolist() + (g.x).tolist()
-  go.y = (g.y).tolist() + (-g.y).tolist()
-  go.z = (g.z).tolist() + (g.z).tolist()
-  go.x = np.array(go.x)
-  go.y = np.array(go.y)
-  go.z = np.array(go.z)
-  go.xyz2r()
-  go = remove_repeated(go) # remove the repeted atoms
-  return go  
-
-
-
-
-def remove_repeated(g):
-  """ Remove repeated coordinates"""
-  go = g.copy() # copy geometry
-  go.r = [] # empty list
-  for i in range(len(g.r)): # only accept
-    unique = True
-    for j in range(len(go.r)):
-      if i!=j:
-        dr = g.r[i] -g.r[j]
-        dr = dr.dot(dr) # distance
-        if dr<0.2:
-          unique=False
-    if unique:
-      go.r.append(g.r[i])
-    else:
-      print("Repeated",i)
-  go.r = np.array(go.r)
+  go.r = np.concatenate([r,r[other]*np.array([1.,-1.,1.])])
   go.r2xyz()
+  drop_fractional(go) # the number of sites changed
+  drop_supercell_record(go) # an image is not a site of the crystal
+  if g.has_sublattice: go.sublattice = np.array(g.sublattice)[sites]
+  keep_atoms_names(g,go,sites)
   return go
-
-
- 
-
-
-

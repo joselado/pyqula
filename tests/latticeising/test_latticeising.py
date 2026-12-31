@@ -194,3 +194,16 @@ def test_anneal_keeps_the_lowest_energy_it_visits():
         es, ms = li.anneal(temps=[8., 6.], ntries=200)
         assert es[199] > np.min(es) and es[-1] > np.min(es) # both stages
         assert np.isclose(li.get_energy(), np.min(es))
+
+
+def test_multistart_of_hot_runs_finds_the_ground_state():
+    """A ferromagnetic ring of 16 spins at a temperature twice its coupling
+    per bond is aligned only about one percent of the time, so the last
+    configuration of a run is a thermal one. The runs visit the ground
+    state, with energy -2J per bond, and that is the one to keep"""
+    np.random.seed(3)
+    li = latticeising.LatticeIsing(geometry.chain().get_supercell(16))
+    li.add_interaction(Jij=[1.])
+    e = li.optimize_energy_multistart(nstart=10, temp=4., ntries=3000)
+    assert np.isclose(e, -32.)
+    assert np.isclose(li.get_energy(), e)

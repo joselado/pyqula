@@ -175,14 +175,6 @@ def rotate90(h):
 
 
 
-def clean(h,cutoff=1e-4):
-  """Remove hoppings smaller than a certain quantity"""
-  ho = h.copy() # copy hamiltonian
-  raise NotImplementedError("multicell.clean is not implemented; use "
-          "Hamiltonian.clean instead")
-
-
-
 def supercell_hamiltonian(hin,nsuper=[1,1,1],sparse=True,ncut=None,
                              **kwargs):
   """The supercell Hamiltonian of nsuper=(n1,n2,n3) repetitions of the

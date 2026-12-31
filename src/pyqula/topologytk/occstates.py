@@ -23,23 +23,6 @@ def states_generator(h,filt=None,max_waves=None):
     return agen
 
 
-def positive_wf(es,wfs):
-    """Return eigenfunctions with positive eigenvalues"""
-    es0 = []
-    wfs0 = []
-    for (e,wf) in zip(es,wfs):
-        if e>0.0: # store
-            es0.append(e)
-            wfs0.append(wf)
-    wfs1 = [wf for (e,wf) in sorted(es0,wfs0)] # sorted wavefunctions
-    es1 = sorted(es) # sorted energies
-    return np.array(wfs1)
-
-
-
-
-
-
 def occ_states_generator(h,k,**kwargs):
     """Return a function that generates the occupied wavefunctions"""
     if not h.os_gen:

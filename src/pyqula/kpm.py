@@ -47,28 +47,6 @@ def python_kpm_moments(v,m,n=100):
     return mus
 
 
-def python_kpm_moments_clear(v,m,n=100):
-  """Python routine to calculate moments"""
-  mus = np.array([0.0j for i in range(2*n)]) # empty arrray for the moments
-  a0 = v.copy() # first vector
-  am = v.copy() # first vector
-  a = m*v  # vector number 1
-  mus[0] = 1.  # mu0
-  mu = (np.transpose(np.conjugate(a0))*a)[0,0] # scalar product
-  mus[1] = mu # mu1
-  for i in range(1,2*n): 
-      ap = 2*m*a - am # recursion relation
-      mu = (np.transpose(np.conjugate(a0))*a)[0,0] # scalar product
-      mus[i] = mu # store
-      am = a.copy() # new variables
-      a = ap.copy() # new variables
-  return mus
-
-
-
-
-
-
 from .kpmtk.kpmnumba import kpm_moments_A_batch as get_moments_A_batch
 
 

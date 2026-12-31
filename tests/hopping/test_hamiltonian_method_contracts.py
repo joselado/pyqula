@@ -1,11 +1,10 @@
-"""Four public Hamiltonian methods and the contract of each.
+"""Three public Hamiltonian methods and the contract of each.
 
 `remove_sites` keeps the matrices, the interaction and the geometry on the same
-sites for every Hilbert space. The other three broke their contract:
-`get_no_multicell` handed back the receiver instead of a new Hamiltonian,
-`print_hamiltonian` read an attribute only a non-multicell 1d
-Hamiltonian carries, and `enforce_eh` died on a Python-2 absolute import two
-lines above the NotImplementedError it meant to raise.
+sites for every Hilbert space. The other two broke their contract:
+`get_no_multicell` handed back the receiver instead of a new Hamiltonian, and
+`print_hamiltonian` read an attribute only a non-multicell 1d Hamiltonian
+carries.
 
 Each test states the invariant rather than a recorded number: a method that
 raises must leave the object as it found it, a get_* must return something

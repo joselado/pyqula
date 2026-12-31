@@ -143,13 +143,14 @@ def write_vasp(g0,s=1.42,namefile="vasp.vasp"):
 
 
 def write_function(self,fun,name="FUNCTION.OUT"):
-    """Write a certain function"""
+    """Write the values of a function of the position, a number or a list
+    of them, at every site"""
     f = open(name,"w")
     ir = 0
     for r in self.r: # loop over positions
       o = fun(r) # evaluate
       f.write(str(ir)+"  ")
-      for io in o:  f.write(str(io)+"  ")
+      for io in np.atleast_1d(o):  f.write(str(io)+"  ")
       f.write("\n")
       ir += 1
     f.close() # close file

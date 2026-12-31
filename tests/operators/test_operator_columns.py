@@ -26,3 +26,13 @@ def test_batched_unfolded_bands_match_state_by_state():
     b2 = h.get_bands(operator=one, kpath=kpath, write=False)
     assert np.allclose(b1, b2, atol=1e-10)
     assert abs(np.max(b1[2]) - 9.) < 1e-8  # the full weight N_c=9
+
+
+def test_a_sparse_operator_plus_a_dense_one_acts_on_a_state():
+    """(A+B)w = Aw + Bw, a state, with A sparse and B dense"""
+    h = geometry.chain().get_supercell(3).get_hamiltonian()
+    a, b = h.get_operator("sz"), h.get_operator(np.diag(np.arange(6.)))
+    w = np.random.default_rng(0).random(6)
+    out = (a + b)(w)
+    assert np.shape(out) == (6,)
+    assert np.max(np.abs(out - a(w) - b(w))) < 1e-12

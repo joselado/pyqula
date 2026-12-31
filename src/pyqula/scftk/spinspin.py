@@ -32,6 +32,7 @@ from .. import keywords
 from .. import specialhopping
 from ..multihopping import MultiHopping
 from ..rotate_spin import global_spin_rotation as _gsr
+from ..check import require_spin
 from ..checkclass import is_iterable
 from ..multicell import energy_unit
 from .convergence import loop_tol, loop_temperature, largest_coupling
@@ -148,7 +149,7 @@ def SzSz(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], callback_mf=None,
     missed by 7.5e-5 when only the mean field was projected, and misses by
     1e-10 now, in SzSz and in SxSx."""
     from .densitydensity import densitydensity
-    if not h.has_spin: return NotImplemented # only for spinful systems
+    require_spin(h,"the exchange mean field")
     h = h.get_multicell().get_dense()
     v = _build_v(h, J1, J2, J3, Jr)
     constrain_cb = _callback_mf_constrains(h, constraints)
@@ -282,7 +283,7 @@ def SxSx(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], **kwargs):
     converged Hamiltonian back -- see the module docstring. Works for BdG
     (Nambu, h.has_eh=True) Hamiltonians too: global_spin_rotation already
     handles the Nambu case correctly (see its docstring)."""
-    if not h.has_spin: return NotImplemented
+    require_spin(h,"the exchange mean field")
     return _rotated_axis_exchange(h, "x", J1, J2, J3, Jr, constraints, **kwargs)
 
 
@@ -295,7 +296,7 @@ def SySy(h, J1=0.0, J2=0.0, J3=0.0, Jr=None, constraints=[], **kwargs):
     converged Hamiltonian back -- see the module docstring. Works for BdG
     (Nambu, h.has_eh=True) Hamiltonians too: global_spin_rotation already
     handles the Nambu case correctly (see its docstring)."""
-    if not h.has_spin: return NotImplemented
+    require_spin(h,"the exchange mean field")
     return _rotated_axis_exchange(h, "y", J1, J2, J3, Jr, constraints, **kwargs)
 
 
@@ -353,7 +354,7 @@ def Jinteraction(h0, J1x=0.0, J2x=0.0, J3x=0.0, J1y=0.0, J2y=0.0, J3y=0.0,
     the anomalous mean field (see _run_anisotropic_scf's total-energy
     tail), so it is the mean-field energy of a paired state too."""
     mu = fermi # the fixed chemical potential, None finds it from filling
-    if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy
+    require_spin(h0,"the exchange mean field")
     h1 = h0.get_multicell().get_dense()
     nd = h1.geometry.neighbor_distances() # shared by all three _build_v calls below
     vz = _build_v(h1, J1z, J2z, J3z, Jzr, nd=nd)
@@ -747,7 +748,7 @@ def VJinteraction(h0, V1=0.0, V2=0.0, V3=0.0, U=0.0, Vr=None,
     not."""
     mu = fermi # the fixed chemical potential, None finds it from filling
     integration = keywords.canonical(integration,_INTEGRATIONS) # any case
-    if not h0.has_spin: return NotImplemented # only for spinful systems, same as SzSz/SxSx/SySy/non-jax below -- checked first so the NotImplemented-sentinel contract holds regardless of use_jax
+    require_spin(h0,"the exchange mean field")
     if use_jax:
         from .densitydensity import require_hermitian, refuse_embedding
         require_hermitian(h0,"use_jax=True")

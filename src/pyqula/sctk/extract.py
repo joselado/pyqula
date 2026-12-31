@@ -163,36 +163,6 @@ def extract_triplet_hamiltonian(h):
 
 
 
-def extract_custom_pairing(m,mode="all"):
-    """Given a matrix, extract the pairing matrix according to some rule"""
-    raise NotImplementedError("extract_custom_pairing is not implemented; use "
-            "extract_absolute_pairing or extract_pairing_kmap instead")
-    if mode=="singlet": # singlet, with sign
-        m = extract_singlet_pairing(m) # matrix with pairings 
-        return m
-    elif mode=="triplet": # triplet, summed over
-        ms = extract_triplet_pairing(m) # matrix with pairings 
-        m = np.sum(np.abs(np.array(ms))**2,axis=0)
-        return m
-    elif mode=="all": # compute all in absolute value
-        ms = extract_triplet_pairing(m) # matrix with pairings (3 of them)
-        mt = np.sum(np.abs(np.array(ms))**2,axis=0)
-        m = extract_singlet_pairing(m) # matrix with pairings 
-        m = mt + np.abs(np.array(m))**2 # singlet plus triplet
-        return m
-    elif mode=="both": # singlet and triplet with interference effects
-        if m.shape[0]==4: # this is a quick fix for single site models
-            m = m@np.conjugate(m.T)
-            return np.array([[np.trace(m)]])
-        else:
-            raise NotImplementedError("the 'both' mode is only implemented "
-                    "for single-site models")
-    else:
-        raise ValueError("unknown mode; the accepted ones are 'all', "
-                "'singlet', 'triplet' and 'both'")
-
-
-
 def extract_pairing_kmap(h,write=None,i=None,j=None,mode="all",**kwargs):
     """Extract the pairing in reciprocal space"""
     write = filewrite.resolve(write,False) # the call, else the global switch

@@ -307,17 +307,21 @@ def get_integration_names():
 
 
 
-def dos3d(h,nk=20,delta=None,ndos=100,
+
+
+def dos3d(h,nk=None,delta=None,ndos=100,
         random=False,energies=None,write=None):
-    """ Calculate density of states of a 3d system"""
-    write = filewrite.resolve(write,True) # the call, else the global switch
-    if h.dimensionality!=3: # only for 2d
+    """Density of states of a 3d system, the one of h.get_dos(), without
+    energies on ndos points over the whole spectrum. nk, delta and random
+    are those of dos_kmesh"""
+    if h.dimensionality!=3: # only for 3d
       raise ValueError("dos3d is only for 3d Hamiltonians")
-    ks = [np.random.random(3) for i in range(nk)] # number of kpoints
-    hkgen = h.get_hk_gen() # get generator
-    if delta is None: delta = scaled_energy(h,10./ndos) # smoothing
-    return calculate_dos_hkgen(hkgen,ks,ndos=ndos,delta=delta,energies=energies,
-            write=write,margin=scaled_energy(h,.5))
+    if energies is None:
+      emin,emax = h.get_bandwidth()
+      margin = scaled_energy(h,.5) # beyond the states on both sides
+      energies = np.linspace(emin-margin,emax+margin,ndos)
+    return dos_kmesh(h,nk=nk,delta=delta,random=random,energies=energies,
+            write=write)
 
 
 
