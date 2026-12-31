@@ -13,7 +13,7 @@ earlier sweeps had not used:
 Each patch was read by an agent that did not write it, and every reading of a whole group found something to correct. Most
 of the corrections are refusals that were too wide: calls that were right before and raised in the first version of the
 repair. The reading of the Wannier repair found that its first version ended at a larger spread than the old code in
-about one of ten random models.
+about one of ten random models. The entry topo-5 was not read in depth, only its test was.
 
 ## What users will see
 
@@ -31,6 +31,8 @@ Numbers that change with the default options:
 - The DOS under a superconducting tip at a strong coupling, by 15 to 19 percent.
 - The surface DOS of a junction whose hoppings reach two cells, which is now the one of the first cell.
 - The Hall conductivity of a 2D lattice that is tilted in space.
+- The names of a broken symmetry, `identify_symmetry_breaking`. The threshold is per site now, so in a cell with n sites an
+  order has to be n times larger than before to be named, and a supercell gives the same names as the primitive cell.
 - The islands of buckled and AB stacked lattices, which have the symmetry that was asked.
 - Every default broadening and the default frequencies, when the largest hopping is not one. This holds for the
   Green's functions, the leads, the exciton maps and the Kondo response.
