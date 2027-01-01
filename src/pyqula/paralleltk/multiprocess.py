@@ -59,7 +59,9 @@ def _task_seeds(n):
     random numbers or they do not average. The cost is one draw, the same as
     any other routine that uses randomness -- and because the draw is the only
     thing pcall takes, seeding numpy makes the whole sweep reproducible."""
-    base = int(np.random.randint(0, 2**32 - 1))
+    # int64 explicitly: the default integer has 32 bits on a 32-bit Python
+    # (Pyodide), where this upper limit does not fit
+    base = int(np.random.randint(0, 2**32 - 1, dtype=np.int64))
     return [int(s.generate_state(1)[0])
             for s in np.random.SeedSequence(base).spawn(n)]
 
